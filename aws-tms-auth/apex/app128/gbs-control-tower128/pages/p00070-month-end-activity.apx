@@ -219,10 +219,7 @@ page 70 (
         source {
             location: localDatabase
             type: sqlQuery
-            sqlQuery:
-                ```sql
-                select * from table(xxme_process_monitor_pkg.get_ca_executions(:P70_CA_LEDGERS,:P70_CA_APPS,:P70_CA_VIEW))
-                ```
+            sqlQuery: select * from table(xxme_process_monitor_pkg.get_ca_executions(:P70_CA_LEDGERS,:P70_CA_APPS,:P70_CA_VIEW))
             pageItemsToSubmit: [
                 P70_CA_LEDGERS
                 P70_CA_APPS
@@ -269,6 +266,14 @@ page 70 (
         }
         advanced {
             savedReportMappingIdentifier: 1287000000000010
+        }
+        genAI {
+            naturalLanguageSupport: true
+            defaultSearchMode: searchModeAI
+            reportContext:
+                ```
+                Concurrent request history for EBS Create Accounting executions by MODULE and LEDGER_NAME, showing STATUS, IS_LATEST, ACCOUNTING_MODE, ERRORS_ONLY, TRANSFER_TO_GL, POST_IN_GL, RUN_MINUTES, HOURS_SINCE_RUN, and GL_BATCH_NAME.
+                ```
         }
 
         column ACCOUNTING_END_DATE (
@@ -692,10 +697,7 @@ page 70 (
         source {
             location: localDatabase
             type: sqlQuery
-            sqlQuery:
-                ```sql
-                select * from table(xxme_process_monitor_pkg.get_reversals(:P70_RS_LEDGERS))
-                ```
+            sqlQuery: select * from table(xxme_process_monitor_pkg.get_reversals(:P70_RS_LEDGERS))
             pageItemsToSubmit: P70_RS_LEDGERS
         }
         layout {
@@ -738,6 +740,14 @@ page 70 (
         }
         advanced {
             savedReportMappingIdentifier: 1287000000000063
+        }
+        genAI {
+            naturalLanguageSupport: true
+            defaultSearchMode: searchModeAI
+            reportContext:
+                ```
+                Most recent GL journal reversal runs per LEDGER_NAME, showing REVERSAL_PERIOD, BATCH_NAME, BATCH_STATUS, JE_SOURCE, JE_CATEGORY, CURRENCY_CODE, ACCOUNTED_DR/CR (in LEDGER_CURRENCY), and original journal/period references.
+                ```
         }
 
         column ACCOUNTED_CR (
@@ -1282,10 +1292,7 @@ page 70 (
         source {
             location: localDatabase
             type: sqlQuery
-            sqlQuery:
-                ```sql
-                select * from table(xxme_process_monitor_pkg.get_revaluations(:P70_RV_LEDGERS))
-                ```
+            sqlQuery: select * from table(xxme_process_monitor_pkg.get_revaluations(:P70_RV_LEDGERS))
             pageItemsToSubmit: P70_RV_LEDGERS
         }
         layout {
@@ -1328,6 +1335,14 @@ page 70 (
         }
         advanced {
             savedReportMappingIdentifier: 1287000000000037
+        }
+        genAI {
+            naturalLanguageSupport: true
+            defaultSearchMode: searchModeAI
+            reportContext:
+                ```
+                Most recent monthly GL FX Revaluation runs per LEDGER_NAME and PERIOD_NAME, including BATCH_NAME, BATCH_STATUS, JOURNAL_NAME, REVALUED_CURRENCY, ACCOUNTED_DR/CR (in LEDGER_CURRENCY), REVERSAL_PERIOD, and REVERSAL_STATUS.
+                ```
         }
 
         column ACCOUNTED_CR (
@@ -1787,9 +1802,6 @@ page 70 (
             label: Applications
             alignment: left
         }
-        settings {
-            displayAs: inlinePopup
-        }
         lov {
             type: staticValues
             staticValues: STATIC2:AP - Payables;AP,AR - Receivables;AR,Cost Management;COST
@@ -1819,9 +1831,6 @@ page 70 (
         label {
             label: Ledgers
             alignment: left
-        }
-        settings {
-            displayAs: inlinePopup
         }
         lov {
             type: sharedComponent
@@ -1887,9 +1896,6 @@ page 70 (
             label: Ledgers *
             alignment: left
         }
-        settings {
-            displayAs: inlinePopup
-        }
         lov {
             type: sharedComponent
             lov: @tms-approved-ledgers
@@ -1923,9 +1929,6 @@ page 70 (
         label {
             label: Ledgers *
             alignment: left
-        }
-        settings {
-            displayAs: inlinePopup
         }
         lov {
             type: sharedComponent
@@ -2019,10 +2022,7 @@ page 70 (
         name: Normalize page filters
         type: executeCode
         source {
-            plsqlCode:
-                ```plsql
-                xxme_process_monitor_pkg.normalize_filters;
-                ```
+            plsqlCode: xxme_process_monitor_pkg.normalize_filters;
         }
         execution {
             sequence: 5
@@ -2037,10 +2037,7 @@ page 70 (
         name: P70_SUMMARY
         type: executeCode
         source {
-            plsqlCode:
-                ```plsql
-                xxme_process_monitor_pkg.emit_summary_json;
-                ```
+            plsqlCode: xxme_process_monitor_pkg.emit_summary_json;
         }
         execution {
             sequence: 10

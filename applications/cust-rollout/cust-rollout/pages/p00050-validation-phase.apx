@@ -33,7 +33,7 @@ page 50 (
             location: localDatabase
             tableName: XXCR_VAL_ERRORS
             whereClause: project_id = :P0_PROJECT_ID
-            pageItemsToSubmit: P0_PROJECT_ID
+            pageItemsToSubmit: P0_PROJECT_ID,P50_ADMIN_OVERRIDE_YN
         }
         layout {
             sequence: 20
@@ -376,6 +376,35 @@ page 50 (
 
     )
 
+    pageItem P50_ADMIN_OVERRIDE_YN (
+        type: checkbox
+        label {
+            label: Admin Break-Glass Override (Bypass Maker-Checker for Self-Edited Rows — Audited)
+        }
+        layout {
+            sequence: 10
+            region: @buttons
+            slot: regionBody
+            columnSpan: 6
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        settings {
+            useDefaults: false
+            checkedValue: Y
+            uncheckedValue: N
+        }
+        default {
+            type: static
+            staticValue: N
+        }
+        security {
+            authorizationScheme: @rollout-admin
+        }
+    )
+
     button btn-ack-warnings (
         buttonName: ACK_ALL_WARNINGS
         label: Sign Off / Acknowledge All Amber Warnings (Finance Checker)
@@ -433,8 +462,10 @@ page 50 (
                 ```plsql
                 begin
                   :P0_PROJECT_ID := xxcr_security_pkg.resolve_active_project(
-                    to_number(:P0_PROJECT_ID default null on conversion error)
+                    to_number(:P0_PROJECT_ID default null on conversion error),
+                    'Y'
                   );
+                  :P50_ADMIN_OVERRIDE_YN := 'N';
                 end;
                 ```
         }
@@ -457,24 +488,32 @@ page 50 (
                   l_proj_id number := xxcr_security_pkg.resolve_active_project(
                     to_number(:P0_PROJECT_ID default null on conversion error)
                   );
+                  l_acked   number := 0;
+                  l_skipped number := 0;
+                  l_ovr_yn  varchar2(1) := case
+                                             when xxcr_security_pkg.is_admin then nvl(:P50_ADMIN_OVERRIDE_YN, 'N')
+                                             else 'N'
+                                           end;
                 begin
                   if l_proj_id is not null then
                     if :REQUEST = 'ACK_ALL_WARNINGS' and xxcr_security_pkg.can_approve_finance(l_proj_id) then
-                      update xxcr_val_errors
-                         set ack_yn = 'Y',
-                             ack_by = coalesce(sys_context('APEX$SESSION','APP_USER'), user),
-                             ack_at = systimestamp
-                       where project_id = l_proj_id
-                         and severity = 'WARNING';
-                      xxcr_security_pkg.log_security_event(
-                        p_event_code => 'WARNINGS_SIGNED_OFF',
-                        p_project_id => l_proj_id,
-                        p_details    => 'Finance Checker acknowledged amber validation warnings'
+                      xxcr_rollout_pkg.acknowledge_all_warnings(
+                        p_project_id        => l_proj_id,
+                        p_acked_cnt         => l_acked,
+                        p_skipped_cnt       => l_skipped,
+                        p_admin_override_yn => l_ovr_yn
                       );
-                    end if;
-                
-                    if :REQUEST = 'REVALIDATE' and xxcr_security_pkg.can_edit_or_approve(l_proj_id) then
+                      :P50_ADMIN_OVERRIDE_YN := 'N';
+                      if l_skipped > 0 then
+                        apex_application.g_print_success_message :=
+                          'Acknowledged ' || l_acked || ' warning(s); skipped ' || l_skipped
+                          || ' row(s) you edited (Maker-Checker SoD).';
+                      end if;
+                    elsif :REQUEST = 'REVALIDATE' and xxcr_security_pkg.can_edit_or_approve(l_proj_id) then
                       xxcr_rollout_pkg.validate_project(l_proj_id);
+                    elsif xxcr_security_pkg.can_approve_finance(l_proj_id) then
+                      xxcr_rollout_pkg.refresh_val_rollup(l_proj_id);
+                      :P50_ADMIN_OVERRIDE_YN := 'N';
                     end if;
                   end if;
                 end;
@@ -499,6 +538,22 @@ page 50 (
         name: Save Validation Warning Acknowledgements
         type: interactiveGridAutoRowProcessing
         editableRegion: @val-errors-ig
+        target {
+            targetType: plsqlCode
+            dmlPlsqlCode:
+                ```plsql
+                begin
+                  if :APEX$ROW_STATUS = 'U' then
+                    xxcr_rollout_pkg.acknowledge_warning(
+                      p_error_id          => :ERROR_ID,
+                      p_ack_yn            => :ACK_YN,
+                      p_admin_override_yn => case when xxcr_security_pkg.is_admin then nvl(:P50_ADMIN_OVERRIDE_YN, 'N') else 'N' end,
+                      p_revalidate        => false
+                    );
+                  end if;
+                end;
+                ```
+        }
         execution {
             sequence: 10
         }

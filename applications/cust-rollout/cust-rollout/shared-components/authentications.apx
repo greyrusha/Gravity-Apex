@@ -11,7 +11,6 @@ authentication ebs-credentials (
     sessionSharing {
         type: custom
         cookieName: XXCR_APP600
-        cookiePath: /ords/
     }
 )
 

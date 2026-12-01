@@ -84,6 +84,28 @@ list navigation-menu (
         }
     )
 
+    entry ai-token-usage-monitor (
+        label: AI Token Usage
+        icon {
+            imageIconCssClasses: fa-bar-chart
+        }
+        layout {
+            sequence: 72
+        }
+        isCurrent {
+            type: pages
+            pages: 75
+        }
+        link {
+            target: {
+                page: 75
+            }
+        }
+        security {
+            authorizationScheme: @tms-application-access
+        }
+    )
+
     entry fixed-assets (
         label: Fixed Assets
         icon {

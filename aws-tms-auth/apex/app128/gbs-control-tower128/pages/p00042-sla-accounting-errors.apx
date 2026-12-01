@@ -184,61 +184,41 @@ page 42 (
             type: sqlQuery
             sqlQuery:
                 ```sql
-                SELECT accounting_error_id,
-                       application_id,
-                       sla_source,
-                       ledger_id,
-                       ledger_name,
-                       organization_id,
-                       entity_code,
-                       source_transaction_id,
-                       transaction_number,
-                       event_id,
-                       event_type_code,
-                       event_status_code,
-                       process_status_code,
-                       transaction_date,
-                       ae_header_id,
-                       ae_line_num,
-                       accounting_date,
-                       accounting_entry_status_code,
-                       gl_transfer_status_code,
-                       message_number,
-                       error_source_code,
-                       error_message,
-                       error_creation_date,
-                       error_age_days,
-                       exception_type,
-                       severity,
-                       refresh_timestamp
-                FROM TABLE(
-                    xxme_sla_error_drill_pkg.get_errors(
-                        :P42_RUN_PERIOD,
-                        TO_NUMBER(:P42_APPLICATION_ID),
-                        TO_NUMBER(:P42_LEDGER_ID),
-                        TO_NUMBER(:P42_ORG_ID),
-                        :P42_ENTITY_CODE,
-                        :P42_DB_LINK
-                    )
-                ) e
-                WHERE (:P42_EXCEPTION_TYPE IS NULL OR UPPER(e.exception_type) = UPPER(:P42_EXCEPTION_TYPE))
-                ORDER BY sla_source,
-                         ledger_id,
-                         transaction_date,
-                         event_id,
-                         accounting_error_id
+                SELECT c.n001 AS accounting_error_id,
+                       c.n002 AS application_id,
+                       c.c001 AS sla_source,
+                       c.n003 AS ledger_id,
+                       c.c002 AS ledger_name,
+                       c.n004 AS organization_id,
+                       c.c003 AS entity_code,
+                       TO_NUMBER(c.c015) AS source_transaction_id,
+                       c.c004 AS transaction_number,
+                       TO_NUMBER(c.c016) AS event_id,
+                       c.c005 AS event_type_code,
+                       c.c006 AS event_status_code,
+                       c.c007 AS process_status_code,
+                       c.d001 AS transaction_date,
+                       TO_NUMBER(c.c017) AS ae_header_id,
+                       TO_NUMBER(c.c018) AS ae_line_num,
+                       c.d002 AS accounting_date,
+                       c.c008 AS accounting_entry_status_code,
+                       c.c009 AS gl_transfer_status_code,
+                       c.c010 AS message_number,
+                       c.c011 AS error_source_code,
+                       c.c012 AS error_message,
+                       c.d003 AS error_creation_date,
+                       c.n005 AS error_age_days,
+                       c.c013 AS exception_type,
+                       c.c014 AS severity,
+                       c.d004 AS refresh_timestamp
+                FROM apex_collections c
+                WHERE c.collection_name = 'P42_SLA_ERR'
+                ORDER BY c.c001,
+                         c.n003,
+                         c.d001,
+                         TO_NUMBER(c.c016),
+                         c.n001
                 ```
-            pageItemsToSubmit: [
-                P42_PERIOD_NAME
-                P42_RUN_PERIOD
-                P42_RUN_SLA
-                P42_APPLICATION_ID
-                P42_LEDGER_ID
-                P42_ORG_ID
-                P42_ENTITY_CODE
-                P42_EXCEPTION_TYPE
-                P42_DB_LINK
-            ]
         }
         layout {
             sequence: 30
@@ -261,9 +241,6 @@ page 42 (
         }
         pagination {
             type: rowRangesXToY
-        }
-        performance {
-            lazyLoading: true
         }
         messages {
             whenNoDataFound:
@@ -289,6 +266,14 @@ page 42 (
         }
         advanced {
             savedReportMappingIdentifier: 20646141499248710
+        }
+        genAI {
+            naturalLanguageSupport: true
+            defaultSearchMode: searchModeAI
+            reportContext:
+                ```
+                Detailed XLA accounting error lines (XLA_ACCOUNTING_ERRORS) showing SLA_SOURCE, LEDGER_NAME, ENTITY_CODE, TRANSACTION_NUMBER, event/accounting/GL transfer statuses, MESSAGE_NUMBER, ERROR_MESSAGE, ERROR_AGE_DAYS, and SEVERITY.
+                ```
         }
 
         column ACCOUNTING_DATE (
@@ -852,20 +837,25 @@ page 42 (
 
     pageItem P42_APPLICATION_ID (
         type: hidden
-        settings {
-            valueProtected: true
-        }
         layout {
             sequence: 80
             slot: body
         }
     )
 
-    pageItem P42_DB_LINK (
+    pageItem P42_CACHE_KEY (
         type: hidden
         settings {
-            valueProtected: true
+            valueProtected: false
         }
+        layout {
+            sequence: 135
+            slot: body
+        }
+    )
+
+    pageItem P42_DB_LINK (
+        type: hidden
         layout {
             sequence: 120
             slot: body
@@ -878,9 +868,6 @@ page 42 (
 
     pageItem P42_ENTITY_CODE (
         type: hidden
-        settings {
-            valueProtected: true
-        }
         layout {
             sequence: 110
             slot: body
@@ -889,9 +876,6 @@ page 42 (
 
     pageItem P42_EXCEPTION_TYPE (
         type: hidden
-        settings {
-            valueProtected: true
-        }
         layout {
             sequence: 120
             slot: body
@@ -900,9 +884,6 @@ page 42 (
 
     pageItem P42_LEDGER_ID (
         type: hidden
-        settings {
-            valueProtected: true
-        }
         layout {
             sequence: 90
             slot: body
@@ -911,9 +892,6 @@ page 42 (
 
     pageItem P42_ORG_ID (
         type: hidden
-        settings {
-            valueProtected: true
-        }
         layout {
             sequence: 100
             slot: body
@@ -922,9 +900,6 @@ page 42 (
 
     pageItem P42_ORG_NAME (
         type: hidden
-        settings {
-            valueProtected: true
-        }
         layout {
             sequence: 105
             slot: body
@@ -967,9 +942,6 @@ page 42 (
 
     pageItem P42_RUN_PERIOD (
         type: hidden
-        settings {
-            valueProtected: true
-        }
         layout {
             sequence: 40
             slot: body
@@ -978,9 +950,6 @@ page 42 (
 
     pageItem P42_RUN_SLA (
         type: hidden
-        settings {
-            valueProtected: true
-        }
         layout {
             sequence: 50
             slot: body
@@ -993,9 +962,6 @@ page 42 (
 
     pageItem P42_SOURCE_PAGE (
         type: hidden
-        settings {
-            valueProtected: true
-        }
         layout {
             sequence: 130
             slot: body
@@ -1014,6 +980,23 @@ page 42 (
             buttonTemplate: @/text
             templateOptions: #DEFAULT#
             icon: fa-arrow-left
+        }
+        behavior {
+            action: definedByDynamicAction
+        }
+    )
+
+    button refresh-sla-errors (
+        buttonName: REFRESH_ERRORS
+        label: Refresh
+        layout {
+            sequence: 20
+            region: @filters
+            slot: create
+        }
+        appearance {
+            buttonTemplate: @/text
+            templateOptions: #DEFAULT#
         }
         behavior {
             action: definedByDynamicAction
@@ -1059,10 +1042,7 @@ page 42 (
                     ```plsql
                     :P42_RETURN_URL :=
                         case :P42_SOURCE_PAGE
-                            when '41' then apex_page.get_url(
-                                p_page        => 41,
-                                p_clear_cache => '41'
-                            )
+                            when '41' then apex_page.get_url(p_page => 41)
                             when '20' then apex_page.get_url(p_page => 20)
                             when '30' then apex_page.get_url(p_page => 30)
                             else null
@@ -1077,6 +1057,101 @@ page 42 (
             }
         )
 
+    )
+
+    dynamicAction refresh-sla-errors (
+        name: Refresh SLA Errors
+        execution {
+            sequence: 20
+        }
+        when {
+            event: click
+            selectionType: button
+            button: @refresh-sla-errors
+        }
+
+        action load-sla-errors-force (
+            name: Force Refresh SLA Errors Cache
+            action: executeServerSideCode
+            settings {
+                plsqlCode:
+                    ```plsql
+                    xxme_exc_cache_pkg.load_sla_errors(
+                        p_period_name    => :P42_RUN_PERIOD,
+                        p_application_id => TO_NUMBER(:P42_APPLICATION_ID default null on conversion error),
+                        p_ledger_id      => TO_NUMBER(:P42_LEDGER_ID default null on conversion error),
+                        p_org_id         => TO_NUMBER(:P42_ORG_ID default null on conversion error),
+                        p_entity_code    => :P42_ENTITY_CODE,
+                        p_exception_type => :P42_EXCEPTION_TYPE,
+                        p_db_link        => :P42_DB_LINK,
+                        p_force_refresh  => 'Y'
+                    );
+                    ```
+                itemsToSubmit: [
+                    P42_RUN_PERIOD
+                    P42_APPLICATION_ID
+                    P42_LEDGER_ID
+                    P42_ORG_ID
+                    P42_ENTITY_CODE
+                    P42_EXCEPTION_TYPE
+                    P42_DB_LINK
+                ]
+                showProcessing: true
+            }
+            execution {
+                sequence: 5
+                fireOnInit: false
+            }
+        )
+
+        action refresh-sla-errors-ir (
+            name: Refresh SLA Errors Report
+            action: refresh
+            affectedElements {
+                selectionType: region
+                region: @sla-accounting-errors
+            }
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+
+    )
+
+    process load-sla-errors-cache (
+        name: Load SLA Accounting Errors Cache
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                xxme_exc_cache_pkg.load_sla_errors(
+                    p_period_name    => :P42_RUN_PERIOD,
+                    p_application_id => TO_NUMBER(:P42_APPLICATION_ID default null on conversion error),
+                    p_ledger_id      => TO_NUMBER(:P42_LEDGER_ID default null on conversion error),
+                    p_org_id         => TO_NUMBER(:P42_ORG_ID default null on conversion error),
+                    p_entity_code    => :P42_ENTITY_CODE,
+                    p_exception_type => :P42_EXCEPTION_TYPE,
+                    p_db_link        => :P42_DB_LINK,
+                    p_force_refresh  => 'N'
+                );
+                ```
+        }
+        execution {
+            sequence: 10
+            point: beforeHeader
+        }
+        advanced {
+            executionMappingIdentifier: 12271822905632230
+        }
+        serverSideCondition {
+            type: expression
+            plsqlExpression:
+                ```plsql
+                :P42_RUN_SLA = 'Y'
+                AND :P42_RUN_PERIOD = :P42_PERIOD_NAME
+                ```
+        }
     )
 
     process resolve-organization-name (

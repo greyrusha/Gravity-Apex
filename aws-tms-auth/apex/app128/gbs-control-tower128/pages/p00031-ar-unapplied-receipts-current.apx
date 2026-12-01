@@ -146,6 +146,14 @@ page 31 (
         advanced {
             savedReportMappingIdentifier: 32591070133405977
         }
+        genAI {
+            naturalLanguageSupport: true
+            defaultSearchMode: searchModeAI
+            reportContext:
+                ```
+                Live current-state AR unapplied and unidentified receipts (not period-bound). ORIGINAL_RECEIPT_AMOUNT, APPLIED_AMOUNT, and UNAPPLIED_AMOUNT are in CURRENCY_CODE; ACCOUNTED_UNAPPLIED_AMOUNT is in LEDGER_CURRENCY_CODE.
+                ```
+        }
 
         column ACCOUNTED_UNAPPLIED_AMOUNT (
             type: plainText
@@ -553,9 +561,6 @@ page 31 (
 
     pageItem P31_DB_LINK (
         type: hidden
-        settings {
-            valueProtected: true
-        }
         layout {
             sequence: 10
             region: @filters

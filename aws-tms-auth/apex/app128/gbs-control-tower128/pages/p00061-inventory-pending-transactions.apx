@@ -106,7 +106,12 @@ page 61 (
                   if (job.kind === 'summary') snapshot = null;
                 } else {
                   job.region.removeClass('p61-failed-content');
-                  job.pane.find('.p61-pane-status').text(job.kind === 'summary' ? 'Summary loaded. Select a nonzero count below.' : 'Details loaded.');
+                  var okMsg = job.kind === 'summary'
+                    ? 'Summary loaded. Select a nonzero count below.'
+                    : (directOrgLabel
+                        ? 'Showing pending transactions for ' + directOrgLabel + ' only. Click Run Analysis above to view all organizations.'
+                        : 'Details loaded.');
+                  job.pane.find('.p61-pane-status').text(okMsg);
                   if(job.kind === 'summary') export$.prop('disabled',false);
                 }
               }
@@ -131,6 +136,7 @@ page 61 (
               }
               // P61_SERVER_CONTEXT_V1: request inputs and accepted state are separate.
               var ownedRunId = null;
+              var directOrgLabel = '';
               function same(a,b) {return String(a == null ? '' : a) === String(b == null ? '' : b);}
               function clearApproval() {
                 ['P61_RUN_ID','P61_RUN_PERIOD','P61_RUN_SOURCE','P61_RUN_RESOLUTION','P61_ORG_ID','P61_TXN_TYPE'].forEach(function (name) {apex.item(name).setValue('',null,true);});
@@ -185,15 +191,52 @@ page 61 (
                 apex.message.clearErrors();
                 detailPane$.hide();
                 snapshot = null;
+                directOrgLabel = '';
                 begin('summary', period + ' · ' + source + ' · ' + resolutionLabel(resolution));
                 clearApproval();
                 context({x01:'RUN',x02:period,x03:source,x06:resolution,x07:ownedRunId||''}, 'summary');
+              }
+              function runDirectOrgDetail(orgId, orgCode) {
+                if (active || !/^\d+$/.test(orgId)) return;
+                var period = apex.item('P61_PERIOD_NAME').getValue();
+                var source = apex.item('P61_DB_LINK').getValue();
+                var resolution = apex.item('P61_RESOLUTION').getValue();
+                if (!period || !source || ['REQUIRED','RECOMMENDED','ALL'].indexOf(resolution) < 0) return;
+                apex.message.clearErrors();
+                summaryPane$.hide();
+                export$.prop('disabled', true);
+                snapshot = null;
+                directOrgLabel = orgCode ? ('Inventory Org ' + orgCode) : ('Inventory Org ID ' + orgId);
+                var ctxLabel = directOrgLabel + ' · ' + resolutionLabel(resolution) + ' Pending Transactions · ' + period + ' · ' + source;
+                begin('detail', ctxLabel);
+                detailPane$.find('.p61-pane-status').text('Loading pending transactions for ' + directOrgLabel + '…');
+                clearApproval();
+                var job = active;
+                var runReq = {x01:'RUN', x02:period, x03:source, x06:resolution, x07:ownedRunId||''};
+                try {
+                  apex.server.process('P61_SET_CONTEXT', runReq, {dataType:'json'}).then(function (runRes) {
+                    if (active !== job) return;
+                    if (!runRes || runRes.ok !== true) { finish(runRes && runRes.message || 'Unable to prepare org context.'); return; }
+                    if (!responseMatches(runRes, runReq) || !filtersMatch(runReq)) {
+                      snapshot = null; clearApproval(); finish('The accepted context does not match this selection. Run Analysis again.'); return;
+                    }
+                    ownedRunId = runRes.run_id;
+                    snapshot = {runId:runRes.run_id, period:runRes.period, source:runRes.source, resolution:runRes.resolution};
+                    var dtlReq = {x01:'DETAIL', x02:snapshot.period, x03:snapshot.source, x04:orgId, x05:'Total', x06:snapshot.resolution, x07:snapshot.runId};
+                    context(dtlReq, 'detail');
+                  }, function (error) {
+                    if (active === job) finish(message(error, 'Unable to prepare org context. Please retry.'));
+                  });
+                } catch (error) {
+                  finish(message(error, 'Unable to start the request.'));
+                }
               }
               $(document).off('.p61Ajax');
               $(document).on('click.p61Ajax', '#run-pending-analysis', function (event) {event.preventDefault();run();});
               $(document).on('click.p61Ajax', '#pending-summary .p61-count', function (event) {
                 event.preventDefault();
                 if (active || !snapshot) return;
+                directOrgLabel = '';
                 var button$ = $(this), org = button$.attr('data-org-id'), type = button$.attr('data-type');
                 var name = button$.attr('data-org-name');
                 begin('detail', name + ' · ' + type + ' · ' + snapshot.period + ' · ' + snapshot.source + ' · ' + resolutionLabel(snapshot.resolution));
@@ -201,6 +244,7 @@ page 61 (
                 context({x01:'DETAIL',x02:snapshot.period,x03:snapshot.source,x04:org,x05:type,x06:snapshot.resolution,x07:snapshot.runId}, 'detail');
               });
               filters$.off('.p61Ajax').on('change.p61Ajax', function () {
+                directOrgLabel = '';
                 snapshot = null;
                 clearApproval();
                 summaryPane$.hide(); detailPane$.hide();
@@ -226,6 +270,16 @@ page 61 (
               $(document).on('ajaxError.p61Ajax', function () {
                 if (active && active.phase === 'refresh') finish('The report request failed. Please retry.');
               });
+              if (apex.item('P61_AUTO_RUN').getValue() === 'Y') {
+                var drillOrg = String(apex.item('P61_DRILL_ORG_ID').getValue() || '').trim();
+                var drillCode = String(apex.item('P61_DRILL_ORG_CODE').getValue() || '').trim();
+                apex.item('P61_AUTO_RUN').setValue('', null, true);
+                apex.item('P61_DRILL_ORG_ID').setValue('', null, true);
+                apex.item('P61_DRILL_ORG_CODE').setValue('', null, true);
+                if (/^\d+$/.test(drillOrg) && apex.item('P61_PERIOD_NAME').getValue()) {
+                  runDirectOrgDetail(drillOrg, drillCode);
+                }
+              }
             })(apex.jQuery);
             
             ```
@@ -327,10 +381,7 @@ page 61 (
         source {
             location: localDatabase
             type: functionBody
-            plsqlFunctionBody:
-                ```plsql
-                return xxme_inv_pending_ui_pkg.details_sql;
-                ```
+            plsqlFunctionBody: return xxme_inv_pending_ui_pkg.details_sql;
             pageItemsToSubmit: P61_RUN_ID
         }
         layout {
@@ -366,6 +417,14 @@ page 61 (
         }
         advanced {
             savedReportMappingIdentifier: 120061000000000200
+        }
+        genAI {
+            naturalLanguageSupport: true
+            defaultSearchMode: searchModeAI
+            reportContext:
+                ```
+                Pending inventory, receiving, and WIP transactions blocking or affecting Inventory Organization period close (ORGANIZATION_NAME, PERIOD_NAME, TRANSACTION_TYPE, TRANSACTION_TYPE_NAME, RESOLUTION [Required vs. Resolution], TRANSACTION_DATE, TRANSACTION_REF, ITEM).
+                ```
         }
 
         column ITEM (
@@ -693,10 +752,7 @@ page 61 (
         source {
             location: localDatabase
             type: functionBody
-            plsqlFunctionBody:
-                ```plsql
-                return xxme_inv_pending_ui_pkg.summary_sql;
-                ```
+            plsqlFunctionBody: return xxme_inv_pending_ui_pkg.summary_sql;
             pageItemsToSubmit: P61_RUN_ID
         }
         layout {
@@ -1009,11 +1065,19 @@ page 61 (
 
     )
 
-    pageItem P61_DB_LINK (
+    pageItem P61_AUTO_RUN (
         type: hidden
         settings {
-            valueProtected: true
+            valueProtected: false
         }
+        layout {
+            sequence: 37
+            slot: body
+        }
+    )
+
+    pageItem P61_DB_LINK (
+        type: hidden
         layout {
             sequence: 20
             region: @pending-filters
@@ -1022,6 +1086,28 @@ page 61 (
         default {
             type: static
             staticValue: ADG
+        }
+    )
+
+    pageItem P61_DRILL_ORG_CODE (
+        type: hidden
+        settings {
+            valueProtected: false
+        }
+        layout {
+            sequence: 39
+            slot: body
+        }
+    )
+
+    pageItem P61_DRILL_ORG_ID (
+        type: hidden
+        settings {
+            valueProtected: false
+        }
+        layout {
+            sequence: 38
+            slot: body
         }
     )
 
@@ -1045,7 +1131,6 @@ page 61 (
         lov {
             type: sharedComponent
             lov: @tms-close-periods
-            displayExtraValues: false
             displayNullValue: false
         }
         layout {
@@ -1225,10 +1310,7 @@ page 61 (
         name: Export Accepted Summary to XLSX
         type: executeCode
         source {
-            plsqlCode:
-                ```plsql
-                xxme_inv_pending_ui_pkg.export_accepted_summary_xlsx;
-                ```
+            plsqlCode: xxme_inv_pending_ui_pkg.export_accepted_summary_xlsx;
         }
         execution {
             sequence: 20
@@ -1245,10 +1327,7 @@ page 61 (
         name: Initialize AJAX Panes
         type: executeCode
         source {
-            plsqlCode:
-                ```plsql
-                xxme_inv_pending_ui_pkg.initialize_panes;
-                ```
+            plsqlCode: xxme_inv_pending_ui_pkg.initialize_panes;
         }
         execution {
             sequence: 10
@@ -1263,10 +1342,7 @@ page 61 (
         name: P61_SET_CONTEXT
         type: executeCode
         source {
-            plsqlCode:
-                ```plsql
-                xxme_inv_pending_ui_pkg.set_context;
-                ```
+            plsqlCode: xxme_inv_pending_ui_pkg.set_context;
         }
         execution {
             sequence: 10

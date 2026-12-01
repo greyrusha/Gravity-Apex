@@ -1,0 +1,770 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?mso-application progid="Excel.Sheet"?>
+<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"
+ xmlns:o="urn:schemas-microsoft-com:office:office"
+ xmlns:x="urn:schemas-microsoft-com:office:excel"
+ xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"
+ xmlns:html="http://www.w3.org/TR/REC-html40">
+ <DocumentProperties xmlns="urn:schemas-microsoft-com:office:office">
+  <Title>Terex Month-End AI Playbook Review</Title>
+  <Author>TMS GBS Control Tower AI Architecture</Author>
+  <Created>2026-11-23T10:40:00Z</Created>
+ </DocumentProperties>
+ <Styles>
+  <Style ss:ID="Default" ss:Name="Normal">
+   <Alignment ss:Vertical="Top"/>
+   <Borders/>
+   <Font ss:FontName="Calibri" ss:Size="10" ss:Color="#111827"/>
+   <Interior/>
+   <NumberFormat/>
+   <Protection/>
+  </Style>
+  <Style ss:ID="HdrCurrent">
+   <Alignment ss:Horizontal="Left" ss:Vertical="Center" ss:WrapText="1"/>
+   <Borders>
+    <Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="2" ss:Color="#0F172A"/>
+    <Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#CBD5E1"/>
+    <Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#CBD5E1"/>
+    <Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#0F172A"/>
+   </Borders>
+   <Font ss:FontName="Calibri" ss:Size="10" ss:Bold="1" ss:Color="#FFFFFF"/>
+   <Interior ss:Color="#1E3A5F" ss:Pattern="Solid"/>
+  </Style>
+  <Style ss:ID="HdrEdit">
+   <Alignment ss:Horizontal="Left" ss:Vertical="Center" ss:WrapText="1"/>
+   <Borders>
+    <Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="2" ss:Color="#78350F"/>
+    <Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#FCD34D"/>
+    <Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#FCD34D"/>
+    <Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#78350F"/>
+   </Borders>
+   <Font ss:FontName="Calibri" ss:Size="10" ss:Bold="1" ss:Color="#FFFFFF"/>
+   <Interior ss:Color="#92400E" ss:Pattern="Solid"/>
+  </Style>
+  <Style ss:ID="RuleId">
+   <Alignment ss:Horizontal="Left" ss:Vertical="Top" ss:WrapText="1"/>
+   <Borders>
+    <Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#CBD5E1"/>
+    <Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#CBD5E1"/>
+    <Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#CBD5E1"/>
+    <Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#CBD5E1"/>
+   </Borders>
+   <Font ss:FontName="Consolas" ss:Size="9" ss:Bold="1" ss:Color="#0F172A"/>
+   <Interior ss:Color="#F8FAFC" ss:Pattern="Solid"/>
+  </Style>
+  <Style ss:ID="MetaCell">
+   <Alignment ss:Horizontal="Left" ss:Vertical="Top" ss:WrapText="1"/>
+   <Borders>
+    <Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#CBD5E1"/>
+    <Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#CBD5E1"/>
+    <Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#CBD5E1"/>
+    <Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#CBD5E1"/>
+   </Borders>
+   <Font ss:FontName="Calibri" ss:Size="9.5" ss:Color="#1E293B"/>
+   <Interior ss:Color="#F8FAFC" ss:Pattern="Solid"/>
+  </Style>
+  <Style ss:ID="FlagReview">
+   <Alignment ss:Horizontal="Left" ss:Vertical="Top" ss:WrapText="1"/>
+   <Borders>
+    <Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#CBD5E1"/>
+    <Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#CBD5E1"/>
+    <Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#CBD5E1"/>
+    <Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#CBD5E1"/>
+   </Borders>
+   <Font ss:FontName="Calibri" ss:Size="9.5" ss:Bold="1" ss:Color="#92400E"/>
+   <Interior ss:Color="#FEF3C7" ss:Pattern="Solid"/>
+  </Style>
+  <Style ss:ID="FlagNew">
+   <Alignment ss:Horizontal="Left" ss:Vertical="Top" ss:WrapText="1"/>
+   <Borders>
+    <Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#CBD5E1"/>
+    <Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#CBD5E1"/>
+    <Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#CBD5E1"/>
+    <Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#CBD5E1"/>
+   </Borders>
+   <Font ss:FontName="Calibri" ss:Size="9.5" ss:Bold="1" ss:Color="#1E40AF"/>
+   <Interior ss:Color="#DBEAFE" ss:Pattern="Solid"/>
+  </Style>
+  <Style ss:ID="FlagOk">
+   <Alignment ss:Horizontal="Left" ss:Vertical="Top" ss:WrapText="1"/>
+   <Borders>
+    <Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#CBD5E1"/>
+    <Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#CBD5E1"/>
+    <Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#CBD5E1"/>
+    <Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#CBD5E1"/>
+   </Borders>
+   <Font ss:FontName="Calibri" ss:Size="9.5" ss:Bold="1" ss:Color="#166534"/>
+   <Interior ss:Color="#DCFCE7" ss:Pattern="Solid"/>
+  </Style>
+  <Style ss:ID="CurrRule">
+   <Alignment ss:Horizontal="Left" ss:Vertical="Top" ss:WrapText="1"/>
+   <Borders>
+    <Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#CBD5E1"/>
+    <Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#CBD5E1"/>
+    <Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#CBD5E1"/>
+    <Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#CBD5E1"/>
+   </Borders>
+   <Font ss:FontName="Calibri" ss:Size="10" ss:Color="#0F172A"/>
+   <Interior ss:Color="#F1F5F9" ss:Pattern="Solid"/>
+  </Style>
+  <Style ss:ID="EditCell">
+   <Alignment ss:Horizontal="Left" ss:Vertical="Top" ss:WrapText="1"/>
+   <Borders>
+    <Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#D97706"/>
+    <Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#FCD34D"/>
+    <Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#FCD34D"/>
+    <Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#FCD34D"/>
+   </Borders>
+   <Font ss:FontName="Calibri" ss:Size="10" ss:Color="#111827"/>
+   <Interior ss:Color="#FFFBEB" ss:Pattern="Solid"/>
+  </Style>
+ </Styles>
+ <Worksheet ss:Name="Playbook Rules Review">
+  <Table ss:DefaultRowHeight="20">
+   <Column ss:AutoFitWidth="0" ss:Width="150"/>
+   <Column ss:AutoFitWidth="0" ss:Width="145"/>
+   <Column ss:AutoFitWidth="0" ss:Width="175"/>
+   <Column ss:AutoFitWidth="0" ss:Width="130"/>
+   <Column ss:AutoFitWidth="0" ss:Width="155"/>
+   <Column ss:AutoFitWidth="0" ss:Width="390"/>
+   <Column ss:AutoFitWidth="0" ss:Width="390"/>
+   <Column ss:AutoFitWidth="0" ss:Width="115"/>
+   <Column ss:AutoFitWidth="0" ss:Width="165"/>
+   <Column ss:AutoFitWidth="0" ss:Width="250"/>
+   <Row ss:Height="34">
+    <Cell ss:StyleID="HdrCurrent"><Data ss:Type="String">Rule ID</Data></Cell>
+    <Cell ss:StyleID="HdrCurrent"><Data ss:Type="String">Module / App 115 Page</Data></Cell>
+    <Cell ss:StyleID="HdrCurrent"><Data ss:Type="String">Topic / Rule Title</Data></Cell>
+    <Cell ss:StyleID="HdrCurrent"><Data ss:Type="String">Review Flag</Data></Cell>
+    <Cell ss:StyleID="HdrCurrent"><Data ss:Type="String">Current Classification</Data></Cell>
+    <Cell ss:StyleID="HdrCurrent"><Data ss:Type="String">Current Rule / Assumption</Data></Cell>
+    <Cell ss:StyleID="HdrEdit"><Data ss:Type="String">Your Corrections / Changes / Adjustments</Data></Cell>
+    <Cell ss:StyleID="HdrEdit"><Data ss:Type="String">Your Decision</Data></Cell>
+    <Cell ss:StyleID="HdrEdit"><Data ss:Type="String">Your Target Classification</Data></Cell>
+    <Cell ss:StyleID="HdrEdit"><Data ss:Type="String">Reviewer Notes / Examples</Data></Cell>
+   </Row>
+   <Row ss:AutoFitHeight="1" ss:Height="95">
+    <Cell ss:StyleID="RuleId"><Data ss:Type="String">UAI:EVIDENCE_DISCIPLINE</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">All Modules / All Pages</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">Universal factual evidence discipline (Item 221, Prio 100)</Data></Cell>
+    <Cell ss:StyleID="FlagOk"><Data ss:Type="String">Baseline - Verify</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">AI / Tool Policy (Mandatory)</Data></Cell>
+    <Cell ss:StyleID="CurrRule"><Data ss:Type="String">Current numeric evidence must come only from the approved factual tools for the selected database source, accounting period, ledger, and page scope. Always preserve returned source status and refresh timestamps. QUEUED, RUNNING, PARTIAL, FAILED, UNAVAILABLE, missing, and null values are not zero. Never invent a balance, count, classification, cause, priority, or recommendation that is not supported by factual evidence and applicable published guidance.</Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+   </Row>
+   <Row ss:AutoFitHeight="1" ss:Height="105">
+    <Cell ss:StyleID="RuleId"><Data ss:Type="String">UAI:TOOL_ROUTING</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">All Modules / All Pages</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">Universal factual-tool routing (Item 223, Prio 99)</Data></Cell>
+    <Cell ss:StyleID="FlagOk"><Data ss:Type="String">Baseline - Verify</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">AI / Tool Policy (Mandatory)</Data></Cell>
+    <Cell ss:StyleID="CurrRule"><Data ss:Type="String">Use the smallest factual tool set that answers the question. AP-only readiness questions use get_ap_readiness. AR-only readiness questions use get_ar_readiness. Combined AP and AR readiness questions use both. Broad close questions use factual close scope, GL, AP, AR, and executive evidence. Use a valid page cache before a live reconciliation. Use the exact-summary tool for reconciliation totals and detail tools only for account-level explanation. AP holds and AR unapplied tools are called only when explicitly requested.</Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String">Note: Expand routing in App 115 to cover Page 60 Period Status, Pages 61-62 Inv Pending, Page 70 Process Monitor, and Pages 71-72 Fixed Assets once rules below are confirmed.</Data></Cell>
+   </Row>
+   <Row ss:AutoFitHeight="1" ss:Height="85">
+    <Cell ss:StyleID="RuleId"><Data ss:Type="String">UAI:PLAIN_LANGUAGE</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">All Modules / All Pages</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">Plain accounting language (Item 232, Prio 90)</Data></Cell>
+    <Cell ss:StyleID="FlagOk"><Data ss:Type="String">Baseline - Verify</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">AI / Tool Policy (Mandatory)</Data></Cell>
+    <Cell ss:StyleID="CurrRule"><Data ss:Type="String">Use concise, plain accounting language for end users. Explain what a returned fact means without exposing tool names, package names, table names, vector identifiers, hidden IDs, credentials, or implementation details. Clearly distinguish factual evidence from published policy guidance and from any suggested investigation step.</Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+   </Row>
+   <Row ss:AutoFitHeight="1" ss:Height="110">
+    <Cell ss:StyleID="RuleId"><Data ss:Type="String">UAI:AP_AR_BLOCKERS</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">AP (200) &amp; AR (222) / Pages 20, 30</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">AP and AR unresolved accounting events (Item 224, Prio 98)</Data></Cell>
+    <Cell ss:StyleID="FlagReview"><Data ss:Type="String">REVIEW NEEDED (Flag #3)</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">Assumed Close Blocker</Data></Cell>
+    <Cell ss:StyleID="CurrRule"><Data ss:Type="String">For the selected accounting period, every unresolved PROCESSING/ACCOUNTING ERROR, ACCOUNTING NOT FINAL, NOT TRANSFERRED TO GL, and UNPROCESSED EVENT is a close blocker in its own module. Keep Payables and Receivables counts separate. Use XLA event date for earliest date, latest date, and any age discussion. Age may help order investigation but must never downgrade blocker status. Do not use RED, AMBER, GREEN, INFORMATIONAL, or ACTIONABLE labels.</Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String">Flag #3 Questions: (1) Which of these 4 categories genuinely lock EBS AP/AR period close vs. Finance Policy Gate? (2) What is Terex policy on sweeping unaccounted AP/AR events to the next period?</Data></Cell>
+   </Row>
+   <Row ss:AutoFitHeight="1" ss:Height="110">
+    <Cell ss:StyleID="RuleId"><Data ss:Type="String">UAI:GL_READINESS</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">General Ledger / Pages 10, 11</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">GL readiness interpretation (Item 225, Prio 97)</Data></Cell>
+    <Cell ss:StyleID="FlagReview"><Data ss:Type="String">REVIEW NEEDED (Flag #1)</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">Mixed (Claims Error &amp; Unbalanced = Blocker; Unposted = Backlog)</Data></Cell>
+    <Cell ss:StyleID="CurrRule"><Data ss:Type="String">Preserve General Ledger categories exactly as returned. Error-status journal headers and unbalanced due batches are close blockers. Unverified batches remain a distinct review category and must never be called unbalanced. Unposted due headers and interface rows are factual readiness backlogs. Future unposted headers remain distinct. Do not use color labels or combine unlike categories.</Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String">Flag #1 Contradiction: EBS technically allows closing a GL period even with unposted, unbalanced, unverified, or error journals open (plus legacy App 119 Table Row 30 marked Unverified Batches = BLOCKER). Specify which items are Policy Sign-Off Gates vs. Backlog.</Data></Cell>
+   </Row>
+   <Row ss:AutoFitHeight="1" ss:Height="95">
+    <Cell ss:StyleID="RuleId"><Data ss:Type="String">UAI:COST_BOUNDARY</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">Inventory &amp; Cost Mgmt / Pages 41-42, 60-62</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">Cost Management close boundary (Item 226, Prio 96)</Data></Cell>
+    <Cell ss:StyleID="FlagReview"><Data ss:Type="String">REVIEW NEEDED (Flag #4)</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">AI Scope Exclusion (App 120 Legacy)</Data></Cell>
+    <Cell ss:StyleID="CurrRule"><Data ss:Type="String">Inventory and Cost Management close is important but is not part of the consolidated GL, Payables, and Receivables result because Cost Management periods are maintained by inventory organization. Every broad or executive close answer must state this exclusion and direct the user to the dedicated Inventory/Cost Management SLA Page 41 analysis.</Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String">Flag #4: App 120 told AI to exclude Cost Management. App 115 has Pages 41-42 &amp; Pages 60-62 (Inventory Pending by Org &amp; Period Matrix). Confirm how App 115 AI should include Inventory Org blockers in overall readiness answers.</Data></Cell>
+   </Row>
+   <Row ss:AutoFitHeight="1" ss:Height="95">
+    <Cell ss:StyleID="RuleId"><Data ss:Type="String">UAI:REFERENCE_ONLY</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">AP Holds &amp; AR Unapplied / Pages 21, 31</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">Reference-only AP holds &amp; AR unapplied (Item 227, Prio 95)</Data></Cell>
+    <Cell ss:StyleID="FlagOk"><Data ss:Type="String">Baseline - Verify</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">Operational / Reference Only</Data></Cell>
+    <Cell ss:StyleID="CurrRule"><Data ss:Type="String">Current AP holds and current AR unapplied or unidentified receipts are operational reference information. They are excluded from close-readiness evidence, blocker conclusions, executive summaries, and priority rankings. Use them only when the user explicitly asks about AP holds or AR unapplied receipts, and state that they are current-state rather than selected-period evidence.</Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String">Confirm if any specific AP hold type or unapplied receipt threshold DOES require month-end review before closing.</Data></Cell>
+   </Row>
+   <Row ss:AutoFitHeight="1" ss:Height="110">
+    <Cell ss:StyleID="RuleId"><Data ss:Type="String">UAI:RECONCILIATION_TOTALS</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">AP &amp; AR Reconciliations / Pages 24, 34</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">Authoritative recon totals &amp; formulas (Item 228, Prio 94)</Data></Cell>
+    <Cell ss:StyleID="FlagOk"><Data ss:Type="String">Baseline - Verify</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">AI / Tool Policy (Mandatory)</Data></Cell>
+    <Cell ss:StyleID="CurrRule"><Data ss:Type="String">For Page 24 AP-to-GL totals use get_ap_reconciliation_exact_summary_v1. For Page 34 AR-to-GL totals use get_ar_reconciliation_exact_summary_v1. Never total rounded detail rows or substitute the broader snapshot total. AP variance equals AP open accounted total minus GL closing balance. AR period net equals Receivables plus revaluation plus non-Receivables activity; GL ending equals beginning plus period net; AR variance equals AR open accounted total minus GL ending. AR not transferred is diagnostic only. A missing GL balance is unknown, not zero. The deterministic balance tolerance is 0.01.</Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String">Verify 0.01 tolerance &amp; sign convention match Controller reconciliation review practice.</Data></Cell>
+   </Row>
+   <Row ss:AutoFitHeight="1" ss:Height="95">
+    <Cell ss:StyleID="RuleId"><Data ss:Type="String">UAI:CURRENCY</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">AP &amp; AR / Pages 21-24, 31-34</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">Currency-safe amount interpretation (Item 229, Prio 93)</Data></Cell>
+    <Cell ss:StyleID="FlagOk"><Data ss:Type="String">Baseline - Verify</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">AI / Tool Policy (Mandatory)</Data></Cell>
+    <Cell ss:StyleID="CurrRule"><Data ss:Type="String">Never total entered or receipt-currency amounts across different currencies. Ledger-functional accounted amounts may be aggregated only within the returned ledger and currency scope. Distinguish original entered amount, original accounted amount, and remaining accounted open balance. For AP holds, deduplicate invoices before totaling outstanding held amount. For AR unapplied receipts, keep receipt currency and ledger currency separately identified.</Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+   </Row>
+   <Row ss:AutoFitHeight="1" ss:Height="95">
+    <Cell ss:StyleID="RuleId"><Data ss:Type="String">UAI:SNAPSHOT_SCOPE</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">AP &amp; AR Snapshots / Pages 22-24, 32-34</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">Historical snapshot &amp; missing source (Item 230, Prio 92)</Data></Cell>
+    <Cell ss:StyleID="FlagOk"><Data ss:Type="String">Baseline - Verify</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">AI / Tool Policy (Mandatory)</Data></Cell>
+    <Cell ss:StyleID="CurrRule"><Data ss:Type="String">AP and AR snapshot tools describe local historical snapshots, not live EBS results. Use only the exact database source, period or as-of date, ledger, company, and configured aging scope returned by the tool. A missing snapshot, stale cache, partial preparation, or unavailable source must be reported explicitly and must never be treated as a zero balance or successful reconciliation.</Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+   </Row>
+   <Row ss:AutoFitHeight="1" ss:Height="95">
+    <Cell ss:StyleID="RuleId"><Data ss:Type="String">UAI:EXECUTIVE_SUMMARY</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">Executive Overview / Page 1</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">Factual executive close presentation (Item 231, Prio 91)</Data></Cell>
+    <Cell ss:StyleID="FlagOk"><Data ss:Type="String">Baseline - Verify</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">AI / Tool Policy (Mandatory)</Data></Cell>
+    <Cell ss:StyleID="CurrRule"><Data ss:Type="String">An executive close answer presents factual GL, Payables, and Receivables evidence by module and ledger without inventing a cross-module ranking or adding event counts across modules. Include database source, period, freshness, and source status. Exclude AP holds and AR unapplied receipts unless explicitly requested. Always include the Cost Management boundary statement and Page 41 direction.</Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String">Needs update if App 115 Executive Summaries should include Inventory Pending (Page 61), Period Status (Page 60), Process Monitor (Page 70), and Fixed Assets (Page 71).</Data></Cell>
+   </Row>
+   <Row ss:AutoFitHeight="1" ss:Height="105">
+    <Cell ss:StyleID="RuleId"><Data ss:Type="String">CORE:NO_CROSS_MODULE_RANKING</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">Executive Overview / Page 1</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">No arbitrary cross-module ledger score (Item 46, Prio 98)</Data></Cell>
+    <Cell ss:StyleID="FlagOk"><Data ss:Type="String">Baseline - Verify</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">AI / Tool Policy (Mandatory)</Data></Cell>
+    <Cell ss:StyleID="CurrRule"><Data ss:Type="String">There is no approved formula that weights General Ledger, Payables, and Receivables into one overall ledger-readiness score. If different modules point to different ledgers, report the least-ready ledger separately for each module and state that one overall least-ready ledger cannot be determined without user-supplied weighting or decision criteria. Never select an overall ledger by informally favoring one module or adding unlike event counts.</Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String">Note: Not bound in App 120 bindings table, carried from Item 46. Confirm whether Terex has a ranking rule or prefers per-module breakdown.</Data></Cell>
+   </Row>
+   <Row ss:AutoFitHeight="1" ss:Height="70">
+    <Cell ss:StyleID="RuleId"><Data ss:Type="String">SCOPE:APPROVED_LEDGERS</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">Global / Shared LOV TMS_APPROVED_LEDGERS</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">Approved ledgers in close scope</Data></Cell>
+    <Cell ss:StyleID="FlagOk"><Data ss:Type="String">Baseline - Verify</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">Operational / Reference Only</Data></Cell>
+    <Cell ss:StyleID="CurrRule"><Data ss:Type="String">Approved Ledgers in Control Tower scope are 1003 (TEREX US), 5001 (TEREX UK 120), and 10001 (TEREX CH), loaded dynamically via TMS_APPROVED_LEDGERS.</Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+   </Row>
+   <Row ss:AutoFitHeight="1" ss:Height="95">
+    <Cell ss:StyleID="RuleId"><Data ss:Type="String">SEC:DATA_RESTRICTIONS</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">All Modules / Security Policy</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">Restricted fields &amp; advisory disclaimer</Data></Cell>
+    <Cell ss:StyleID="FlagOk"><Data ss:Type="String">Baseline - Verify</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">AI / Tool Policy (Mandatory)</Data></Cell>
+    <Cell ss:StyleID="CurrRule"><Data ss:Type="String">Allowed: Supplier/customer names &amp; numbers, site code, invoice/trx numbers, dates, GL account combinations, and report amounts.&#10;Never expose: Bank details, tax IDs, addresses, contacts, passwords, API keys, credentials, hidden IDs, table/package names, or raw SQL.&#10;AI guidance is advisory and must be verified in TMS/EBS before any close decision.</Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+   </Row>
+   <Row ss:AutoFitHeight="1" ss:Height="100">
+    <Cell ss:StyleID="RuleId"><Data ss:Type="String">AP:SNAPSHOT_MEASURES</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">Payables / Page 22</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">AP Trial Balance measures, signs &amp; grain</Data></Cell>
+    <Cell ss:StyleID="FlagOk"><Data ss:Type="String">Baseline - Verify</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">AI / Tool Policy</Data></Cell>
+    <Cell ss:StyleID="CurrRule"><Data ss:Type="String">Local historical snapshot (XX_AP_TRIAL_BALANCE_SNAP) bounded by db_link, as_of_date, ledger_id, and company_segment. Accounted/open/reconciliation amounts are ledger-functional and credit-positive. OPEN_ACCOUNTED_AMOUNT = remaining open balance; INVOICE_AMOUNT = entered currency; ACCT_INVOICE_AMOUNT = original functional amount (never describe original amounts as outstanding). Snapshot invoice detail repeats open values at GL liability CCID + XLA entity + currency grain.</Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+   </Row>
+   <Row ss:AutoFitHeight="1" ss:Height="95">
+    <Cell ss:StyleID="RuleId"><Data ss:Type="String">AP:AGING_MEASURE</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">Payables / Page 23</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">AP supplier aging measure &amp; buckets</Data></Cell>
+    <Cell ss:StyleID="FlagReview"><Data ss:Type="String">REVIEW NEEDED (Flag #2)</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">Stale Tool Contract in App 120</Data></Cell>
+    <Cell ss:StyleID="CurrRule"><Data ss:Type="String">App 120 tool contract currently claims AP aging buckets (Current, 1 Year, 2 Years, 3+ Years, Unknown) measure original ACCT_INVOICE_AMOUNT (&quot;not remaining open balances&quot;), whereas App 115 Wave 1/P0-2 was already fixed to age remaining OPEN_ACCOUNTED_AMOUNT.</Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String">Flag #2: Confirm switching AI contract to OPEN_ACCOUNTED_AMOUNT and confirm exact bucket labels displayed on App 115 Page 23 (e.g. Current, 1 Year, 2 Years, 3+ Years, 4+ Years, Unknown).</Data></Cell>
+   </Row>
+   <Row ss:AutoFitHeight="1" ss:Height="95">
+    <Cell ss:StyleID="RuleId"><Data ss:Type="String">AP:GL_RECON_FORMULA</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">Payables / Page 24</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">AP-to-GL reconciliation formula &amp; measures</Data></Cell>
+    <Cell ss:StyleID="FlagOk"><Data ss:Type="String">Baseline - Verify</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">AI / Tool Policy</Data></Cell>
+    <Cell ss:StyleID="CurrRule"><Data ss:Type="String">Use exact P24 session summary over detail rows or snapshot total. VARIANCE_AMOUNT = AP_OPEN_ACCOUNTED_AMOUNT - GL_CLOSING_BALANCE (abs(variance) &lt; 0.01 = Balanced; NULL GL closing = GL BALANCE NOT RETURNED, unknown not zero). Keep period activity (payables, revaluation, non-payables) separate from YTD/inception-to-date (gl_ytd_*). AP_NOT_TRANSFERRED_AMOUNT is diagnostic only.</Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+   </Row>
+   <Row ss:AutoFitHeight="1" ss:Height="105">
+    <Cell ss:StyleID="RuleId"><Data ss:Type="String">AR:SNAPSHOT_AND_CTRL_ACCTS</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">Receivables / Pages 32-34</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">AR snapshot sign, control accounts &amp; aging headings</Data></Cell>
+    <Cell ss:StyleID="FlagOk"><Data ss:Type="String">Baseline - Verify</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">AI / Tool Policy</Data></Cell>
+    <Cell ss:StyleID="CurrRule"><Data ss:Type="String">Local snapshot (XXME_AR_RECON_V2_SNAP). ACCOUNTED_BALANCE_ASOF is ledger-functional and debit-positive; ENTERED_BALANCE_ASOF may only be summed within CURRENCY_CODE. Aging headings come from TMS ar_aging_bucket_lines_* config. Shared Finance-approved receivable natural accounts (XXME_AR_RECON_V2_CTRL_ACCTS) classify Control vs Outside Control Account. Page 34 GL/AR recon is AR-driven (only CCIDs with non-zero AR open balance), so Page 34 total differs from broader Page 32 snapshot total.</Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+   </Row>
+   <Row ss:AutoFitHeight="1" ss:Height="100">
+    <Cell ss:StyleID="RuleId"><Data ss:Type="String">AR:GL_RECON_FORMULA</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">Receivables / Page 34</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">AR-to-GL V3 reconciliation formula</Data></Cell>
+    <Cell ss:StyleID="FlagOk"><Data ss:Type="String">Baseline - Verify</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">AI / Tool Policy</Data></Cell>
+    <Cell ss:StyleID="CurrRule"><Data ss:Type="String">Use exact P34 session summary over detail rows or snapshot totals. GL_PERIOD_NET = GL_PERIOD_RECEIVABLES_ACTIVITY + GL_PERIOD_REVALUATION_ACTIVITY + GL_PERIOD_NON_RECEIVABLES_ACTIVITY. GL_ENDING_BALANCE = GL_BEGINNING_BALANCE + GL_PERIOD_NET. VARIANCE_AMOUNT = AR_OPEN_ACCOUNTED_AMOUNT - GL_ENDING_BALANCE (abs(variance) &lt; 0.01 = Balanced; NULL GL = unknown). AR_NOT_TRANSFERRED_AMOUNT (cumulative app_id=222 through as-of date) is timing diagnostic only and never subtracted from variance.</Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+   </Row>
+   <Row ss:AutoFitHeight="1" ss:Height="95">
+    <Cell ss:StyleID="RuleId"><Data ss:Type="String">NEW:P60_PERIOD_STATUS_SEQ</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">Period Status Matrix / Page 60</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">Module close sequence &amp; prior-period status</Data></Cell>
+    <Cell ss:StyleID="FlagNew"><Data ss:Type="String">NEW APP 115 MODULE</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">Placeholder Draft</Data></Cell>
+    <Cell ss:StyleID="CurrRule"><Data ss:Type="String">[Draft Placeholder - Missing in App 120] Define Terex expected close sequence across Operating Units, Inventory Orgs, and Ledgers (e.g., Inventory/Receiving/WIP -&gt; PO -&gt; AP/AR -&gt; FA -&gt; GL) and whether an OPEN prior period blocks current-period close readiness.</Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String">Flag #4: Enter your actual Terex module close sequence, target close-day SLA (if any), and prior-period check rule.</Data></Cell>
+   </Row>
+   <Row ss:AutoFitHeight="1" ss:Height="95">
+    <Cell ss:StyleID="RuleId"><Data ss:Type="String">NEW:P61_INV_PENDING_COST</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">Inventory &amp; Cost Mgmt / Pages 61-62 &amp; 41-42</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">Inventory pending txns &amp; costing close rules</Data></Cell>
+    <Cell ss:StyleID="FlagNew"><Data ss:Type="String">NEW APP 115 MODULE</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">Placeholder Draft</Data></Cell>
+    <Cell ss:StyleID="CurrRule"><Data ss:Type="String">[Draft Placeholder - Replaces UAI:COST_BOUNDARY] Define which uncosted material transactions, stuck MTL interfaces, pending WIP move/resource/cost rows, or uninvoiced/unprocessed receiving transactions technically lock an Inventory Org period close in EBS vs. warning/backlog.</Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String">Flag #4: Specify Resolution vs. Required Inventory Close Rules (EBS strictly locks INV period close if pending resolution txns exist).</Data></Cell>
+   </Row>
+   <Row ss:AutoFitHeight="1" ss:Height="95">
+    <Cell ss:StyleID="RuleId"><Data ss:Type="String">NEW:P70_PROCESS_MONITOR</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">Month-End Process Monitor / Page 70</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">Create Accounting, FX Revaluation &amp; Accrual Reversals</Data></Cell>
+    <Cell ss:StyleID="FlagNew"><Data ss:Type="String">NEW APP 115 MODULE</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">Placeholder Draft</Data></Cell>
+    <Cell ss:StyleID="CurrRule"><Data ss:Type="String">[Draft Placeholder - Missing in App 120] Define when errored/missing Create Accounting runs, unrun or unposted monthly FX Revaluation batches, or unrun/unposted Accrual Reversals gate Finance close sign-off per ledger.</Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String">Flag #4: Confirm Policy Gate criteria for Page 70 checks across TEREX US / UK 120 / CH.</Data></Cell>
+   </Row>
+   <Row ss:AutoFitHeight="1" ss:Height="95">
+    <Cell ss:StyleID="RuleId"><Data ss:Type="String">NEW:P71_FA_CLOSE_BRIDGE</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">Fixed Assets / Pages 71-72</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">FA depreciation, mass additions &amp; FA-to-GL bridge</Data></Cell>
+    <Cell ss:StyleID="FlagNew"><Data ss:Type="String">NEW APP 115 MODULE</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">Placeholder Draft</Data></Cell>
+    <Cell ss:StyleID="CurrRule"><Data ss:Type="String">[Draft Placeholder - Missing in App 120] Define Fixed Assets close readiness rules: mandatory Depreciation completion (Close Period in FA), Mass Additions / CIP backlog handling, Create Accounting / Transfer to GL, and how to interpret Page 72 FA-to-GL Bridge variances.</Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String">Flag #4: Confirm Corp/Tax book scope and depreciation lock behavior in Terex FA.</Data></Cell>
+   </Row>
+   <Row ss:AutoFitHeight="1" ss:Height="80">
+    <Cell ss:StyleID="RuleId"><Data ss:Type="String">NEW:P73_INV_RECON_APP128</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">Inventory Valuation vs. GL / Page 73 (App 128 only)</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">Inventory-to-GL valuation reconciliation scope</Data></Cell>
+    <Cell ss:StyleID="FlagNew"><Data ss:Type="String">NEW APP 115 MODULE</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">Future Placeholder (App 128)</Data></Cell>
+    <Cell ss:StyleID="CurrRule"><Data ss:Type="String">[Optional App 128 Placeholder] Rules for Inventory valuation vs. GL reconciliation (selected Inventory Orgs, WIP/Intransit exclusions, shared ownership CCIDs) once Page 73 is promoted from App 128 to App 115.</Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String">Optional for Wave 4 Phase 1 unless Page 73 is promoted early.</Data></Cell>
+   </Row>
+  </Table>
+  <WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel">
+   <FreezePanes/>
+   <FrozenNoSplit/>
+   <SplitHorizontal>1</SplitHorizontal>
+   <TopRowBottomPane>1</TopRowBottomPane>
+   <ActivePane>2</ActivePane>
+   <Panes>
+    <Pane>
+     <Number>3</Number>
+    </Pane>
+    <Pane>
+     <Number>2</Number>
+     <ActiveRow>1</ActiveRow>
+     <ActiveCol>6</ActiveCol>
+    </Pane>
+   </Panes>
+   <ProtectObjects>False</ProtectObjects>
+   <ProtectScenarios>False</ProtectScenarios>
+  </WorksheetOptions>
+  <AutoFilter x:Range="R1C1:R25C10" xmlns="urn:schemas-microsoft-com:office:excel"/>
+  <DataValidation xmlns="urn:schemas-microsoft-com:office:excel">
+   <Range>R2C8:R25C8</Range>
+   <Type>List</Type>
+   <Value>&quot;Keep As-Is,Modify,Delete,Add New&quot;</Value>
+  </DataValidation>
+  <DataValidation xmlns="urn:schemas-microsoft-com:office:excel">
+   <Range>R2C9:R25C9</Range>
+   <Type>List</Type>
+   <Value>&quot;EBS Technical Lock,Terex Finance Policy Gate,Readiness Backlog,Operational / Reference Only,AI / Tool Policy&quot;</Value>
+  </DataValidation>
+ </Worksheet>
+ <Worksheet ss:Name="Legacy 10 Rules (App 119)">
+  <Table ss:DefaultRowHeight="20">
+   <Column ss:AutoFitWidth="0" ss:Width="50"/>
+   <Column ss:AutoFitWidth="0" ss:Width="175"/>
+   <Column ss:AutoFitWidth="0" ss:Width="105"/>
+   <Column ss:AutoFitWidth="0" ss:Width="170"/>
+   <Column ss:AutoFitWidth="0" ss:Width="135"/>
+   <Column ss:AutoFitWidth="0" ss:Width="340"/>
+   <Column ss:AutoFitWidth="0" ss:Width="360"/>
+   <Column ss:AutoFitWidth="0" ss:Width="145"/>
+   <Column ss:AutoFitWidth="0" ss:Width="260"/>
+   <Row ss:Height="34">
+    <Cell ss:StyleID="HdrCurrent"><Data ss:Type="String">Seq</Data></Cell>
+    <Cell ss:StyleID="HdrCurrent"><Data ss:Type="String">Rule Code</Data></Cell>
+    <Cell ss:StyleID="HdrCurrent"><Data ss:Type="String">Scope</Data></Cell>
+    <Cell ss:StyleID="HdrCurrent"><Data ss:Type="String">Condition Type</Data></Cell>
+    <Cell ss:StyleID="HdrCurrent"><Data ss:Type="String">Legacy Close Impact</Data></Cell>
+    <Cell ss:StyleID="HdrCurrent"><Data ss:Type="String">Legacy Rule Text (XXME_AI_MONTH_END_RULES)</Data></Cell>
+    <Cell ss:StyleID="HdrEdit"><Data ss:Type="String">Your Corrections / Changes / Adjustments</Data></Cell>
+    <Cell ss:StyleID="HdrEdit"><Data ss:Type="String">Your Decision</Data></Cell>
+    <Cell ss:StyleID="HdrEdit"><Data ss:Type="String">Notes / Contradictions Found</Data></Cell>
+   </Row>
+   <Row ss:AutoFitHeight="1" ss:Height="58">
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="Number">10</Data></Cell>
+    <Cell ss:StyleID="RuleId"><Data ss:Type="String">GL_UNBALANCED_DUE_BATCH</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">PERIOD_CLOSE</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">GL_UNBALANCED_BATCH</Data></Cell>
+    <Cell ss:StyleID="FlagReview"><Data ss:Type="String">BLOCKER</Data></Cell>
+    <Cell ss:StyleID="CurrRule"><Data ss:Type="String">An unbalanced due GL batch is a confirmed close blocker.</Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String">EBS GL allows period close anyway; verify if Terex treats as Policy Sign-Off Gate vs Backlog.</Data></Cell>
+   </Row>
+   <Row ss:AutoFitHeight="1" ss:Height="58">
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="Number">20</Data></Cell>
+    <Cell ss:StyleID="RuleId"><Data ss:Type="String">GL_ERROR_STATUS_HEADER</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">PERIOD_CLOSE</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">GL_ERROR_HEADER</Data></Cell>
+    <Cell ss:StyleID="FlagReview"><Data ss:Type="String">BLOCKER</Data></Cell>
+    <Cell ss:StyleID="CurrRule"><Data ss:Type="String">A GL journal header in error status is a confirmed close blocker.</Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String">Does not lock EBS GL period close; verify if Policy Gate.</Data></Cell>
+   </Row>
+   <Row ss:AutoFitHeight="1" ss:Height="68">
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="Number">30</Data></Cell>
+    <Cell ss:StyleID="RuleId"><Data ss:Type="String">GL_UNVERIFIED_DUE_BATCH</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">PERIOD_CLOSE</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">GL_UNVERIFIED_BATCH</Data></Cell>
+    <Cell ss:StyleID="FlagReview"><Data ss:Type="String">BLOCKER</Data></Cell>
+    <Cell ss:StyleID="CurrRule"><Data ss:Type="String">An unverified due GL batch is a confirmed close blocker.</Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String">CONTRADICTION: Tab 1 UAI:GL_READINESS explicitly says unverified batches are NOT unbalanced and remain a distinct review category.</Data></Cell>
+   </Row>
+   <Row ss:AutoFitHeight="1" ss:Height="58">
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="Number">40</Data></Cell>
+    <Cell ss:StyleID="RuleId"><Data ss:Type="String">AP_AR_RED_ACCOUNTING_EVENT</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">PERIOD_CLOSE</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">SUBLEDGER_ACCOUNTING_EVENT</Data></Cell>
+    <Cell ss:StyleID="FlagReview"><Data ss:Type="String">BLOCKER</Data></Cell>
+    <Cell ss:StyleID="CurrRule"><Data ss:Type="String">A period-bound RED AP or AR accounting event is a close blocker; preserve module and ledger counts.</Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String">Note: App 120 UAI:PLAIN_LANGUAGE forbids RED/AMBER labels.</Data></Cell>
+   </Row>
+   <Row ss:AutoFitHeight="1" ss:Height="58">
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="Number">50</Data></Cell>
+    <Cell ss:StyleID="RuleId"><Data ss:Type="String">GL_UNPOSTED_DUE_HEADER</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">PERIOD_CLOSE</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">GL_UNPOSTED_HEADER</Data></Cell>
+    <Cell ss:StyleID="FlagOk"><Data ss:Type="String">READINESS_BACKLOG</Data></Cell>
+    <Cell ss:StyleID="CurrRule"><Data ss:Type="String">An unposted due GL header is readiness backlog requiring review, not by itself a confirmed accounting failure.</Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+   </Row>
+   <Row ss:AutoFitHeight="1" ss:Height="58">
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="Number">60</Data></Cell>
+    <Cell ss:StyleID="RuleId"><Data ss:Type="String">GL_INTERFACE_BACKLOG</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">PERIOD_CLOSE</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">GL_INTERFACE_BACKLOG</Data></Cell>
+    <Cell ss:StyleID="FlagOk"><Data ss:Type="String">READINESS_BACKLOG</Data></Cell>
+    <Cell ss:StyleID="CurrRule"><Data ss:Type="String">GL interface rows or groups are readiness backlog unless returned data explicitly proves a blocking error.</Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+   </Row>
+   <Row ss:AutoFitHeight="1" ss:Height="58">
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="Number">70</Data></Cell>
+    <Cell ss:StyleID="RuleId"><Data ss:Type="String">AP_AR_AMBER_ACCOUNTING_EVENT</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">PERIOD_CLOSE</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">SUBLEDGER_ACCOUNTING_EVENT</Data></Cell>
+    <Cell ss:StyleID="FlagOk"><Data ss:Type="String">READINESS_BACKLOG</Data></Cell>
+    <Cell ss:StyleID="CurrRule"><Data ss:Type="String">A period-bound AMBER AP or AR event requires review but is not a confirmed accounting failure.</Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+   </Row>
+   <Row ss:AutoFitHeight="1" ss:Height="58">
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="Number">80</Data></Cell>
+    <Cell ss:StyleID="RuleId"><Data ss:Type="String">AP_ACTIVE_HOLD</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">CURRENT_STATE</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">AP_HOLD</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">OPERATIONAL_ONLY</Data></Cell>
+    <Cell ss:StyleID="CurrRule"><Data ss:Type="String">AP active holds do not prevent month-end close based only on severity, age, amount, or volume. Include only when requested or explicit close impact is proven.</Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+   </Row>
+   <Row ss:AutoFitHeight="1" ss:Height="58">
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="Number">90</Data></Cell>
+    <Cell ss:StyleID="RuleId"><Data ss:Type="String">AR_UNAPPLIED_RECEIPT</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">CURRENT_STATE</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">AR_UNAPPLIED_RECEIPT</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">OPERATIONAL_ONLY</Data></Cell>
+    <Cell ss:StyleID="CurrRule"><Data ss:Type="String">AR unapplied or unidentified receipts do not prevent month-end close based only on severity, age, amount, or volume. Include only when requested or explicit close impact is proven.</Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+   </Row>
+   <Row ss:AutoFitHeight="1" ss:Height="52">
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="Number">100</Data></Cell>
+    <Cell ss:StyleID="RuleId"><Data ss:Type="String">GL_FUTURE_UNPOSTED_HEADER</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">PERIOD_CLOSE</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">GL_FUTURE_UNPOSTED_HEADER</Data></Cell>
+    <Cell ss:StyleID="MetaCell"><Data ss:Type="String">INFORMATIONAL</Data></Cell>
+    <Cell ss:StyleID="CurrRule"><Data ss:Type="String">A future-dated unposted GL header is informational and must not be described as overdue.</Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+   </Row>
+  </Table>
+  <WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel">
+   <FreezePanes/>
+   <FrozenNoSplit/>
+   <SplitHorizontal>1</SplitHorizontal>
+   <TopRowBottomPane>1</TopRowBottomPane>
+   <ActivePane>2</ActivePane>
+   <Panes>
+    <Pane>
+     <Number>3</Number>
+    </Pane>
+    <Pane>
+     <Number>2</Number>
+     <ActiveRow>1</ActiveRow>
+     <ActiveCol>6</ActiveCol>
+    </Pane>
+   </Panes>
+   <ProtectObjects>False</ProtectObjects>
+   <ProtectScenarios>False</ProtectScenarios>
+  </WorksheetOptions>
+  <AutoFilter x:Range="R1C1:R11C9" xmlns="urn:schemas-microsoft-com:office:excel"/>
+  <DataValidation xmlns="urn:schemas-microsoft-com:office:excel">
+   <Range>R2C8:R11C8</Range>
+   <Type>List</Type>
+   <Value>&quot;Retire / Replaced by Tab 1,Keep As-Is,Modify&quot;</Value>
+  </DataValidation>
+ </Worksheet>
+ <Worksheet ss:Name="Add New Rules">
+  <Table ss:DefaultRowHeight="24">
+   <Column ss:AutoFitWidth="0" ss:Width="170"/>
+   <Column ss:AutoFitWidth="0" ss:Width="170"/>
+   <Column ss:AutoFitWidth="0" ss:Width="185"/>
+   <Column ss:AutoFitWidth="0" ss:Width="440"/>
+   <Column ss:AutoFitWidth="0" ss:Width="320"/>
+   <Row ss:Height="34">
+    <Cell ss:StyleID="HdrEdit"><Data ss:Type="String">Rule ID / Short Name</Data></Cell>
+    <Cell ss:StyleID="HdrEdit"><Data ss:Type="String">Module / App 115 Page</Data></Cell>
+    <Cell ss:StyleID="HdrEdit"><Data ss:Type="String">Rule Category / Classification</Data></Cell>
+    <Cell ss:StyleID="HdrEdit"><Data ss:Type="String">New Rule / Policy Text</Data></Cell>
+    <Cell ss:StyleID="HdrEdit"><Data ss:Type="String">Examples / Edge Cases / Notes</Data></Cell>
+   </Row>
+   <Row ss:Height="40">
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+   </Row>
+   <Row ss:Height="40">
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+   </Row>
+   <Row ss:Height="40">
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+   </Row>
+   <Row ss:Height="40">
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+   </Row>
+   <Row ss:Height="40">
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+   </Row>
+   <Row ss:Height="40">
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+   </Row>
+   <Row ss:Height="40">
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+   </Row>
+   <Row ss:Height="40">
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+   </Row>
+   <Row ss:Height="40">
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+   </Row>
+   <Row ss:Height="40">
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+   </Row>
+   <Row ss:Height="40">
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+   </Row>
+   <Row ss:Height="40">
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+   </Row>
+   <Row ss:Height="40">
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+   </Row>
+   <Row ss:Height="40">
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+   </Row>
+   <Row ss:Height="40">
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+    <Cell ss:StyleID="EditCell"><Data ss:Type="String"></Data></Cell>
+   </Row>
+  </Table>
+  <WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel">
+   <FreezePanes/>
+   <FrozenNoSplit/>
+   <SplitHorizontal>1</SplitHorizontal>
+   <TopRowBottomPane>1</TopRowBottomPane>
+   <ActivePane>2</ActivePane>
+   <Panes>
+    <Pane>
+     <Number>3</Number>
+    </Pane>
+    <Pane>
+     <Number>2</Number>
+     <ActiveRow>1</ActiveRow>
+     <ActiveCol>0</ActiveCol>
+    </Pane>
+   </Panes>
+   <ProtectObjects>False</ProtectObjects>
+   <ProtectScenarios>False</ProtectScenarios>
+  </WorksheetOptions>
+  <DataValidation xmlns="urn:schemas-microsoft-com:office:excel">
+   <Range>R2C3:R16C3</Range>
+   <Type>List</Type>
+   <Value>&quot;EBS Technical Lock,Terex Finance Policy Gate,Readiness Backlog,Operational / Reference Only,AI / Tool Policy&quot;</Value>
+  </DataValidation>
+ </Worksheet>
+</Workbook>

@@ -131,6 +131,14 @@ page 32 (
         advanced {
             savedReportMappingIdentifier: 932160000000686645
         }
+        genAI {
+            naturalLanguageSupport: true
+            defaultSearchMode: searchModeAI
+            reportContext:
+                ```
+                Local historical AR Open Balance snapshot (XXME_AR_RECON_V2_SNAP). ACCOUNTED_BALANCE_ASOF is ledger-functional open balance (debit-positive); ENTERED_BALANCE_ASOF is in CURRENCY_CODE. BUCKET_HEADING comes from TMS aging bucket config; CONTROL_ACCOUNT_STATUS flags Control Account vs. Outside Control Account.
+                ```
+        }
 
         column ACCOUNTED_BALANCE_ASOF (
             type: plainText
@@ -693,9 +701,6 @@ page 32 (
 
     pageItem P32_DB_LINK (
         type: hidden
-        settings {
-            valueProtected: true
-        }
         layout {
             sequence: 10
             region: @snapshot-parameters

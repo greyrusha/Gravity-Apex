@@ -123,6 +123,14 @@ page 10 (
         advanced {
             savedReportMappingIdentifier: 15243277752408605
         }
+        genAI {
+            naturalLanguageSupport: true
+            defaultSearchMode: searchModeAI
+            reportContext:
+                ```
+                Ledger-level GL period readiness summary for the selected period and EBS source: UNPOSTED_DUE_HEADERS, ERROR_STATUS_HEADERS, UNBALANCED_DUE_BATCHES, INTERFACE_ROW_COUNT, oldest/newest unposted dates, and PERIOD_STATUS_DESCRIPTION.
+                ```
+        }
 
         column EARLIEST_UNPOSTED_DUE_DATE (
             type: plainText
@@ -372,9 +380,6 @@ page 10 (
 
     pageItem P10_DB_LINK (
         type: hidden
-        settings {
-            valueProtected: true
-        }
         layout {
             sequence: 20
             region: @filters

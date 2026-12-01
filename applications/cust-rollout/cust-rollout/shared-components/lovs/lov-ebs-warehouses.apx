@@ -8,6 +8,16 @@ lov lov-ebs-warehouses (
               from xxcr_ebs_ref_lovs
              where domain_code = 'WAREHOUSE'
                and active_yn = 'Y'
+               and (
+                 org_id is null
+                 or org_id = (
+                   select coalesce(p.tgt_org_id, p.src_org_id)
+                     from xxcr_projects p
+                    where p.project_id = xxcr_security_pkg.resolve_active_project(
+                      to_number(:P0_PROJECT_ID default null on conversion error)
+                    )
+                 )
+               )
             ```
     }
     columnMapping {

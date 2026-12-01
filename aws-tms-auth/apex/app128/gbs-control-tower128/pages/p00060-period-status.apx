@@ -556,9 +556,6 @@ page 60 (
 
     pageItem P60_DB_LINK (
         type: hidden
-        settings {
-            valueProtected: true
-        }
         layout {
             sequence: 20
             region: @period-status-filters

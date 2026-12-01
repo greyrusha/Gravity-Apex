@@ -9,6 +9,15 @@ page 20 (
     navigation {
         warnOnUnsavedChanges: false
     }
+    javaScript {
+        executeWhenPageLoads:
+            ```javascript-browser
+            if (apex.item('P20_HAS_CACHE').getValue() !== 'Y') {
+                apex.jQuery('#ap-exceptions-ir').hide();
+                apex.jQuery('#refresh-ap-btn').trigger('click');
+            }
+            ```
+    }
     css {
         inline:
             ```css
@@ -97,23 +106,26 @@ page 20 (
             type: sqlQuery
             sqlQuery:
                 ```sql
-                SELECT s.*,
+                SELECT c.n001 AS ledger_id,
+                       c.c001 AS ledger_name,
+                       c.n002 AS org_id,
+                       c.c002 AS operating_unit,
+                       c.c003 AS entity_code,
+                       c.c004 AS exception_type,
+                       c.n003 AS event_count,
+                       c.n004 AS transaction_count,
+                       c.d001 AS earliest_exception_date,
+                       c.d002 AS latest_exception_date,
+                       c.n005 AS oldest_exception_age_days,
+                       c.c005 AS severity,
+                       c.d003 AS refresh_timestamp,
                        CASE
-                           WHEN s.exception_type = 'PROCESSING/ACCOUNTING ERROR'
+                           WHEN c.c004 = 'PROCESSING/ACCOUNTING ERROR'
                            THEN 'View Details'
                        END AS detail_action
-                FROM TABLE(
-                    xxme_ap_ar_detail_pkg.get_summary(
-                        200,
-                        :P20_PERIOD_NAME,
-                        :P20_DB_LINK
-                    )
-                ) s
+                FROM apex_collections c
+                WHERE c.collection_name = 'P20_AP_EXC'
                 ```
-            pageItemsToSubmit: [
-                P20_PERIOD_NAME
-                P20_DB_LINK
-            ]
         }
         layout {
             sequence: 30
@@ -130,7 +142,7 @@ page 20 (
             type: rowRangesXToY
         }
         performance {
-            lazyLoading: true
+            lazyLoading: false
         }
         messages {
             whenNoDataFound:
@@ -153,6 +165,7 @@ page 20 (
                 ```
         }
         advanced {
+            htmlDomId: ap-exceptions-ir
             savedReportMappingIdentifier: 11876291524291841
         }
 
@@ -168,14 +181,14 @@ page 20 (
                 target: {
                     page: 42
                     items: {
-                        P42_PERIOD_NAME: &P20_PERIOD_NAME.
+                        P42_PERIOD_NAME: &P20_RUN_PERIOD.
                         P42_APPLICATION_ID: 200
                         P42_LEDGER_ID: #LEDGER_ID#
                         P42_ORG_ID: #ORG_ID#
                         P42_ENTITY_CODE: #ENTITY_CODE#
                         P42_EXCEPTION_TYPE: #EXCEPTION_TYPE#
                         P42_RUN_SLA: Y
-                        P42_RUN_PERIOD: &P20_PERIOD_NAME.
+                        P42_RUN_PERIOD: &P20_RUN_PERIOD.
                         P42_SOURCE_PAGE: 20
                         P42_DB_LINK: &P20_DB_LINK.
                     }
@@ -568,6 +581,32 @@ page 20 (
         }
     )
 
+    pageItem P20_RUN_PERIOD (
+        type: hidden
+        settings {
+            valueProtected: false
+        }
+        layout {
+            sequence: 40
+            slot: body
+        }
+    )
+
+    pageItem P20_HAS_CACHE (
+        type: hidden
+        settings {
+            valueProtected: false
+        }
+        layout {
+            sequence: 45
+            slot: body
+        }
+        default {
+            type: static
+            staticValue: N
+        }
+    )
+
     button back-to-dashboard (
         buttonName: BACK_TO_DASHBOARD
         label: Close
@@ -617,6 +656,9 @@ page 20 (
         }
         behavior {
             action: definedByDynamicAction
+        }
+        advanced {
+            htmlDomId: refresh-ap-btn
         }
     )
 
@@ -682,6 +724,32 @@ page 20 (
             button: @refresh-gl
         }
 
+        action load-ap-cache (
+            name: Load AP Exceptions Cache
+            action: executeServerSideCode
+            settings {
+                showProcessing: true
+                plsqlCode:
+                    ```plsql
+                    xxme_exc_cache_pkg.refresh_ap_ar_summary(
+                        p_application_id  => 200,
+                        p_collection_name => 'P20_AP_EXC',
+                        p_period_name     => :P20_PERIOD_NAME,
+                        p_db_link         => :P20_DB_LINK,
+                        p_run_period      => :P20_RUN_PERIOD,
+                        p_has_cache       => :P20_HAS_CACHE
+                    );
+                    ```
+                itemsToSubmit: P20_PERIOD_NAME,P20_DB_LINK
+                itemsToReturn: P20_RUN_PERIOD,P20_HAS_CACHE
+            }
+            execution {
+                sequence: 5
+                fireOnInit: false
+                waitForResult: true
+            }
+        )
+
         action native-refresh (
             action: refresh
             affectedElements {
@@ -690,6 +758,18 @@ page 20 (
             }
             execution {
                 sequence: 10
+                fireOnInit: false
+            }
+        )
+
+        action show-ap-ir (
+            name: Show AP Exceptions Region
+            action: executeJsCode
+            settings {
+                jsCode: apex.jQuery('#ap-exceptions-ir').show();
+            }
+            execution {
+                sequence: 15
                 fireOnInit: false
             }
         )
@@ -720,5 +800,25 @@ page 20 (
 
     )
 
-)
+    process init-ap-cache (
+        name: Initialize AP Exceptions Cache
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                xxme_exc_cache_pkg.init_ap_ar_page(
+                    p_collection_name => 'P20_AP_EXC',
+                    p_period_name     => :P20_PERIOD_NAME,
+                    p_db_link         => :P20_DB_LINK,
+                    p_run_period      => :P20_RUN_PERIOD,
+                    p_has_cache       => :P20_HAS_CACHE
+                );
+                ```
+        }
+        execution {
+            sequence: 10
+            point: beforeHeader
+        }
+    )
 
+)

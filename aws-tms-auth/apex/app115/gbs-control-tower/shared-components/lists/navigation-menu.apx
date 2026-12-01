@@ -221,6 +221,28 @@ list navigation-menu (
         }
     )
 
+    entry inventory-reconciliation (
+        label: Inventory Reconciliation
+        icon {
+            imageIconCssClasses: fa-balance-scale
+        }
+        layout {
+            sequence: 67
+        }
+        isCurrent {
+            type: pages
+            pages: 73
+        }
+        link {
+            target: {
+                page: 73
+            }
+        }
+        security {
+            authorizationScheme: @tms-application-access
+        }
+    )
+
     entry month-end-activity (
         label: Month-End Activity
         icon {

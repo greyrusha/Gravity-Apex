@@ -32,6 +32,10 @@ app CUST-ROLLOUT (
         globalPage: 0
         addBuiltWithApexToFooter: false
     }
+    databaseSession {
+        initPlsqlCode: xxcr_ctx_pkg.reset_system_update;
+        cleanupPlsqlCode: xxcr_ctx_pkg.reset_system_update;
+    }
     appFormatMasks {
         date: DS
         timestamp: DS
@@ -47,6 +51,9 @@ app CUST-ROLLOUT (
     runtime {
         allowFeedback: true
         compatibilityMode: 24.2
+    }
+    availability {
+        status: available
     }
     advanced {
         modernizeApp: true

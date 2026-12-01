@@ -79,7 +79,7 @@ begin
         updated_by         varchar2(100) default coalesce(sys_context('APEX$SESSION','APP_USER'), user) not null,
         updated_at         timestamp with time zone default systimestamp not null,
         constraint xxcr_proj_acc_uk1 unique (project_id, user_name),
-        constraint xxcr_proj_acc_role_ck check (project_role_code in ('ROLLOUT_ADMIN', 'FINANCE_APPROVER', 'DATA_STEWARD', 'VIEWER')),
+        constraint xxcr_proj_acc_role_ck check (project_role_code in ('FINANCE_APPROVER', 'DATA_STEWARD', 'VIEWER')),
         constraint xxcr_proj_acc_enab_ck check (enabled_yn in ('Y', 'N'))
       )
     ]';
@@ -175,8 +175,11 @@ create or replace package xxcr_security_pkg authid definer as
   function can_approve_finance(p_project_id in number default null) return boolean;
   function can_edit_or_approve(p_project_id in number default null) return boolean;
 
-  -- Active Project Session Resolver (returns valid authorized project_id or minimum authorized project_id)
-  function resolve_active_project(p_requested_id in number default null) return number;
+  -- Active Project Session Resolver (returns requested project_id if authorized, NULL if unauthorized, or fallback first authorized project when p_fallback_yn='Y')
+  function resolve_active_project(
+    p_requested_id in number   default null,
+    p_fallback_yn  in varchar2 default 'N'
+  ) return number;
 
   -- Administration & Provisioning APIs (Restricted to ROLLOUT_ADMIN)
   procedure save_user(
@@ -554,6 +557,8 @@ create or replace package body xxcr_security_pkg as
           from xxcr_project_access
          where user_name = l_user
            and enabled_yn = 'Y'
+         order by decode(project_role_code, 'FINANCE_APPROVER', 1, 'DATA_STEWARD', 2, 'VIEWER', 3, 9),
+                  project_id
          fetch first 1 row only;
         return l_proj_role;
       exception
@@ -609,7 +614,10 @@ create or replace package body xxcr_security_pkg as
        and provisioned(current_app_user, true);
   end is_admin;
 
-  function resolve_active_project(p_requested_id in number default null) return number is
+  function resolve_active_project(
+    p_requested_id in number   default null,
+    p_fallback_yn  in varchar2 default 'N'
+  ) return number is
     l_user varchar2(100) := current_app_user;
     l_id   number;
   begin
@@ -619,7 +627,7 @@ create or replace package body xxcr_security_pkg as
         from xxcr_projects p
        where p.project_id = p_requested_id
          and effective_role(p.project_id, l_user) is not null;
-      if l_id is not null then
+      if l_id is not null or upper(nvl(p_fallback_yn, 'N')) <> 'Y' then
         return l_id;
       end if;
     end if;
@@ -778,25 +786,56 @@ create or replace package body xxcr_security_pkg as
     p_enabled_yn        in varchar2 default 'Y',
     p_notes             in varchar2 default null
   ) is
-    l_user    varchar2(100) := upper(trim(p_username));
-    l_actor   varchar2(100) := current_app_user;
-    l_enabled varchar2(1)   := case when upper(trim(p_enabled_yn)) = 'N' then 'N' else 'Y' end;
-    l_cnt     pls_integer;
+    l_user        varchar2(100) := upper(trim(p_username));
+    l_actor       varchar2(100) := current_app_user;
+    l_enabled     varchar2(1)   := case when upper(trim(p_enabled_yn)) = 'N' then 'N' else 'Y' end;
+    l_global_role xxcr_app_users.role_code%type;
+    l_proj_rank   pls_integer;
+    l_glob_rank   pls_integer;
   begin
     if not is_admin then
       raise_application_error(-20520, 'Rollout Administrator access is required to assign project roles.');
     end if;
 
-    if p_project_id is null
-       or not valid_username(l_user)
-       or p_project_role_code is null
-       or p_project_role_code not in ('ROLLOUT_ADMIN', 'FINANCE_APPROVER', 'DATA_STEWARD', 'VIEWER') then
+    if p_project_id is null or not valid_username(l_user) then
       raise_application_error(-20524, 'Select a valid Conversion Project, EBS User, and Project Role.');
     end if;
 
-    select count(*) into l_cnt from xxcr_app_users where user_name = l_user;
-    if l_cnt = 0 then
-      raise_application_error(-20525, 'Add EBS user "' || l_user || '" on Tab 1 (EBS Users & Global Roles) before granting per-project overrides.');
+    if p_project_role_code is null
+       or p_project_role_code not in ('FINANCE_APPROVER', 'DATA_STEWARD', 'VIEWER') then
+      raise_application_error(-20534, 'Per-project overrides cannot grant ROLLOUT_ADMIN; choose FINANCE_APPROVER, DATA_STEWARD, or VIEWER.');
+    end if;
+
+    begin
+      select role_code
+        into l_global_role
+        from xxcr_app_users
+       where user_name = l_user;
+    exception
+      when no_data_found then
+        raise_application_error(-20525, 'Add EBS user "' || l_user || '" on Tab 1 (EBS Users & Global Roles) before granting per-project overrides.');
+    end;
+
+    l_proj_rank := case p_project_role_code
+                     when 'FINANCE_APPROVER' then 3
+                     when 'DATA_STEWARD'     then 2
+                     when 'VIEWER'           then 1
+                     else 9
+                   end;
+    l_glob_rank := case l_global_role
+                     when 'ROLLOUT_ADMIN'    then 4
+                     when 'FINANCE_APPROVER' then 3
+                     when 'DATA_STEWARD'     then 2
+                     when 'VIEWER'           then 1
+                     else 0
+                   end;
+
+    if l_proj_rank > l_glob_rank then
+      raise_application_error(
+        -20534,
+        'Segregation of Duties Guard: Project role "' || p_project_role_code
+        || '" cannot exceed user "' || l_user || '" global role ("' || l_global_role || '").'
+      );
     end if;
 
     merge into xxcr_project_access t
@@ -834,6 +873,10 @@ create or replace package body xxcr_security_pkg as
   begin
     if not is_admin then
       raise_application_error(-20520, 'Rollout Administrator access is required to update EBS Auth Origin.');
+    end if;
+
+    if l_enabled = 'N' then
+      raise_application_error(-20531, 'Anti-Lockout Guard: EBS Authentication cannot be disabled from the UI; use SQLcl maintenance if intentionally taking App 600 offline.');
     end if;
 
     if l_origin is null or not regexp_like(l_origin, '^https://[A-Za-z0-9.-]+(:[0-9]+)?$', 'c') then

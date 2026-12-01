@@ -8,7 +8,7 @@ authorization administration-rights (
         errorMessage: Rollout Administrator privileges are required to perform this action.
     }
     advanced {
-        evaluationType: always
+        evaluationType: perPageView
     }
 )
 
@@ -22,7 +22,7 @@ authorization application-access (
         errorMessage: Your Oracle EBS account has not been provisioned in EBS Customer OU Rollout Workbench (App 600), or access is disabled. Contact a Rollout Administrator.
     }
     advanced {
-        evaluationType: always
+        evaluationType: perPageView
     }
 )
 
@@ -36,7 +36,7 @@ authorization can-admin-project (
         errorMessage: Segregation of Duties: Rollout Administrator (ROLLOUT_ADMIN) role on the active project is required to run @ADG extracts.
     }
     advanced {
-        evaluationType: always
+        evaluationType: perPageView
     }
 )
 
@@ -50,7 +50,7 @@ authorization can-approve-finance (
         errorMessage: Segregation of Duties: Finance Approver (FINANCE_APPROVER) or Rollout Admin role on the active project is required to set Target OU/BSV scope, apply bulk GL remapping, or sign off validation warnings.
     }
     advanced {
-        evaluationType: always
+        evaluationType: perPageView
     }
 )
 
@@ -64,7 +64,7 @@ authorization can-edit-data (
         errorMessage: Segregation of Duties: Data Steward (DATA_STEWARD) or Rollout Admin role on the active project is required to edit customer master data, upload Excel workbooks, or resolve duplicates.
     }
     advanced {
-        evaluationType: always
+        evaluationType: perPageView
     }
 )
 
@@ -78,7 +78,7 @@ authorization can-edit-or-approve (
         errorMessage: Read-Only Viewers cannot trigger validation runs on the active project.
     }
     advanced {
-        evaluationType: always
+        evaluationType: perPageView
     }
 )
 
@@ -92,7 +92,7 @@ authorization rollout-admin (
         errorMessage: Segregation of Duties: Only a Rollout Administrator (ROLLOUT_ADMIN) can create conversion projects, run @ADG extracts, or manage user roles.
     }
     advanced {
-        evaluationType: always
+        evaluationType: perPageView
     }
 )
 

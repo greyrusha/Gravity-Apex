@@ -173,37 +173,32 @@ page 41 (
             sqlQuery:
                 ```sql
                 SELECT CASE
-                           WHEN s.exception_type = 'PROCESSING/ACCOUNTING ERROR'
+                           WHEN c.c004 = 'PROCESSING/ACCOUNTING ERROR'
                            THEN 'View Details'
                        END AS detail_action,
-                       s.ledger_id,
-                       s.ledger_name,
-                       s.org_id,
-                       s.operating_unit,
-                       s.application_id,
-                       s.sla_source,
-                       s.entity_code,
-                       s.exception_type,
-                       s.event_count,
-                       s.transaction_count,
-                       s.earliest_exception_date,
-                       s.latest_exception_date,
-                       s.oldest_exception_age_days,
-                       s.refresh_timestamp
-                FROM TABLE(
-                    xxme_sla_summary_pkg.get_summary(:P41_PERIOD_NAME, :P41_DB_LINK)
-                ) s
-                ORDER BY ledger_id,
-                         application_id,
-                         org_id,
-                         entity_code,
-                         exception_type
+                       c.n001 AS ledger_id,
+                       c.c001 AS ledger_name,
+                       c.n002 AS org_id,
+                       c.c002 AS operating_unit,
+                       TO_NUMBER(c.c007) AS application_id,
+                       c.c006 AS sla_source,
+                       c.c003 AS entity_code,
+                       c.c004 AS exception_type,
+                       c.n003 AS event_count,
+                       c.n004 AS transaction_count,
+                       c.d001 AS earliest_exception_date,
+                       c.d002 AS latest_exception_date,
+                       c.n005 AS oldest_exception_age_days,
+                       c.d003 AS refresh_timestamp
+                FROM apex_collections c
+                WHERE c.collection_name = 'P41_CM_SLA'
+                ORDER BY c.n001,
+                         TO_NUMBER(c.c007),
+                         c.n002,
+                         c.c003,
+                         c.c004
                 ```
-            pageItemsToSubmit: [
-                P41_PERIOD_NAME
-                P41_DB_LINK
-                P41_RUN_SLA
-            ]
+            pageItemsToSubmit: P41_RUN_SLA
         }
         layout {
             sequence: 30
@@ -225,7 +220,7 @@ page 41 (
             type: rowRangesXToY
         }
         performance {
-            lazyLoading: true
+            lazyLoading: false
         }
         messages {
             whenNoDataFound:
@@ -280,14 +275,14 @@ page 41 (
                 target: {
                     page: 42
                     items: {
-                        P42_PERIOD_NAME: &P41_PERIOD_NAME.
+                        P42_PERIOD_NAME: &P41_RUN_PERIOD.
                         P42_APPLICATION_ID: #APPLICATION_ID#
                         P42_LEDGER_ID: #LEDGER_ID#
                         P42_ORG_ID: #ORG_ID#
                         P42_ENTITY_CODE: #ENTITY_CODE#
                         P42_EXCEPTION_TYPE: #EXCEPTION_TYPE#
                         P42_RUN_SLA: Y
-                        P42_RUN_PERIOD: &P41_PERIOD_NAME.
+                        P42_RUN_PERIOD: &P41_RUN_PERIOD.
                         P42_SOURCE_PAGE: 41
                         P42_DB_LINK: &P41_DB_LINK.
                     }
@@ -658,6 +653,17 @@ page 41 (
         }
     )
 
+    pageItem P41_RUN_PERIOD (
+        type: hidden
+        settings {
+            valueProtected: true
+        }
+        layout {
+            sequence: 45
+            slot: body
+        }
+    )
+
     button back-to-dashboard (
         buttonName: BACK_TO_DASHBOARD
         label: Close
@@ -721,7 +727,15 @@ page 41 (
         name: Enable SLA Report
         type: executeCode
         source {
-            plsqlCode: :P41_RUN_SLA := 'Y';
+            plsqlCode:
+                ```plsql
+                xxme_exc_cache_pkg.refresh_cm_sla_summary(
+                    p_period_name => :P41_PERIOD_NAME,
+                    p_db_link     => :P41_DB_LINK,
+                    p_run_period  => :P41_RUN_PERIOD,
+                    p_run_sla     => :P41_RUN_SLA
+                );
+                ```
         }
         execution {
             sequence: 10
@@ -735,4 +749,3 @@ page 41 (
     )
 
 )
-

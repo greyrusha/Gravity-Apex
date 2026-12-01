@@ -27,9 +27,9 @@ page 1 (
         }
     )
 
-    region bulk-manipulate (
-        name: Step 2: Bulk Data Manipulation & Target OU Remapping
-        title: Step 2: Bulk Data Manipulation Across Extracted Staging Records
+    region bulk-bsv-remap (
+        name: Step 2A: Bulk GL Balancing Segment (BSV) Remap
+        title: Step 2A: Bulk GL Balancing Segment (BSV) Remap (Finance Approver — System Scope)
         type: staticContent
         layout {
             sequence: 30
@@ -38,6 +38,26 @@ page 1 (
         appearance {
             template: @/standard
             templateOptions: #DEFAULT#
+        }
+        security {
+            authorizationScheme: @can-approve-finance
+        }
+    )
+
+    region bulk-manipulate (
+        name: Step 2B: Bulk Operational Defaults (Data Steward)
+        title: Step 2B: Bulk Operational Defaults Across Extracted Staging Records (Data Steward — Maker Edits)
+        type: staticContent
+        layout {
+            sequence: 35
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+        security {
+            authorizationScheme: @can-edit-data
         }
     )
 
@@ -518,9 +538,9 @@ page 1 (
         }
         layout {
             sequence: 10
-            region: @bulk-manipulate
+            region: @bulk-bsv-remap
             slot: regionBody
-            columnSpan: 3
+            columnSpan: 4
         }
         appearance {
             template: @/optional-floating
@@ -539,11 +559,11 @@ page 1 (
             nullDisplayValue: — Unchanged —
         }
         layout {
-            sequence: 40
+            sequence: 30
             region: @bulk-manipulate
             slot: regionBody
             startNewRow: false
-            columnSpan: 3
+            columnSpan: 4
         }
         appearance {
             template: @/optional-floating
@@ -562,11 +582,10 @@ page 1 (
             nullDisplayValue: — Unchanged —
         }
         layout {
-            sequence: 20
+            sequence: 10
             region: @bulk-manipulate
             slot: regionBody
-            startNewRow: false
-            columnSpan: 3
+            columnSpan: 4
         }
         appearance {
             template: @/optional-floating
@@ -585,11 +604,56 @@ page 1 (
             nullDisplayValue: — Unchanged —
         }
         layout {
-            sequence: 30
+            sequence: 20
             region: @bulk-manipulate
             slot: regionBody
             startNewRow: false
-            columnSpan: 3
+            columnSpan: 4
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P1_BULK_PRICE_LIST (
+        type: popupLov
+        label {
+            label: Set Target Price List (EBS Lookup)
+        }
+        lov {
+            type: sharedComponent
+            lov: @lov-ebs-price-lists
+            nullDisplayValue: — Unchanged —
+        }
+        layout {
+            sequence: 40
+            region: @bulk-manipulate
+            slot: regionBody
+            columnSpan: 4
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P1_BULK_TAX_CODE (
+        type: popupLov
+        label {
+            label: Set Target Tax Rate Code (EBS Lookup)
+        }
+        lov {
+            type: sharedComponent
+            lov: @lov-ebs-tax-codes
+            nullDisplayValue: — Unchanged —
+        }
+        layout {
+            sequence: 50
+            region: @bulk-manipulate
+            slot: regionBody
+            startNewRow: false
+            columnSpan: 4
         }
         appearance {
             template: @/optional-floating
@@ -612,6 +676,59 @@ page 1 (
         appearance {
             template: @/optional-floating
             templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P1_WORK_SUMMARY (
+        type: displayOnly
+        label {
+            label: Active Project Work Status
+        }
+        layout {
+            sequence: 85
+            region: @extract-config
+            slot: regionBody
+            startNewRow: true
+            columnSpan: 8
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        settings {
+            format: plainText
+            basedOn: value
+            showLineBreaks: false
+        }
+    )
+
+    pageItem P1_FORCE_DISCARD_YN (
+        type: checkbox
+        label {
+            label: Discard Existing User Work & Re-Extract
+        }
+        layout {
+            sequence: 90
+            region: @extract-config
+            slot: regionBody
+            startNewRow: false
+            columnSpan: 4
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        settings {
+            useDefaults: false
+            checkedValue: Y
+            uncheckedValue: N
+        }
+        default {
+            type: static
+            staticValue: N
+        }
+        security {
+            authorizationScheme: @can-admin-project
         }
     )
 
@@ -853,9 +970,34 @@ page 1 (
         }
     )
 
+    button btn-apply-bsv-remap (
+        buttonName: APPLY_BSV_REMAP
+        label: Apply GL BSV Remap & Re-Validate
+        layout {
+            sequence: 10
+            region: @bulk-bsv-remap
+            slot: edit
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: true
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-magic
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+        security {
+            authorizationScheme: @can-approve-finance
+        }
+    )
+
     button btn-apply-bulk (
         buttonName: APPLY_BULK
-        label: Apply Bulk Manipulation & Re-Validate
+        label: Apply Bulk Defaults & Re-Validate
         layout {
             sequence: 10
             region: @bulk-manipulate
@@ -874,7 +1016,7 @@ page 1 (
             warnOnUnsavedChanges: doNotCheck
         }
         security {
-            authorizationScheme: @can-approve-finance
+            authorizationScheme: @can-edit-data
         }
     )
 
@@ -947,11 +1089,50 @@ page 1 (
             icon: fa-cloud-download
         }
         behavior {
-            warnOnUnsavedChanges: doNotCheck
+            action: definedByDynamicAction
         }
         security {
             authorizationScheme: @can-admin-project
         }
+    )
+
+    dynamicAction da-confirm-extract (
+        name: Confirm Extract / Re-Extract
+        execution {
+            sequence: 10
+        }
+        when {
+            event: click
+            selectionType: button
+            button: @btn-extract-adg
+        }
+
+        action act-confirm-extract (
+            action: confirm
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+            settings {
+                title: Confirm Extract / Re-Extract
+                message: &P1_WORK_SUMMARY. Extracting from ADG refreshes staging tables. Existing steward edits, duplicate resolutions, and warning acknowledgments will block re-extraction unless "Discard Existing User Work & Re-Extract" is checked.
+                style: warning
+                confirmLabel: Re-Extract
+                cancelLabel: Cancel
+            }
+        )
+
+        action act-submit-extract (
+            action: submitPage
+            execution {
+                sequence: 20
+                fireOnInit: false
+            }
+            settings {
+                requestButtonName: EXTRACT_ADG
+                showProcessing: true
+            }
+        )
     )
 
     button btn-save-target-scope (
@@ -1029,15 +1210,22 @@ page 1 (
             plsqlCode:
                 ```plsql
                 declare
-                  l_seed_id   number;
-                  l_active_id number;
+                  l_seed_id     number;
+                  l_active_id   number;
+                  l_mod_cnt     number := 0;
+                  l_dup_res_cnt number := 0;
+                  l_ack_cnt     number := 0;
                 begin
-                  xxcr_rollout_pkg.seed_default_project(l_seed_id);
+                  if xxcr_security_pkg.is_admin then
+                    xxcr_rollout_pkg.seed_default_project(l_seed_id);
+                  end if;
                   l_active_id := xxcr_security_pkg.resolve_active_project(
-                    to_number(:P0_PROJECT_ID default null on conversion error)
+                    to_number(:P0_PROJECT_ID default null on conversion error),
+                    'Y'
                   );
-                  :P0_PROJECT_ID := l_active_id;
-                  :P1_PROJECT_ID := l_active_id;
+                  :P0_PROJECT_ID       := l_active_id;
+                  :P1_PROJECT_ID       := l_active_id;
+                  :P1_FORCE_DISCARD_YN := 'N';
                 
                   for r in (
                     select src_org_id, tgt_org_id, tgt_bsv, filter_awp_seg7_re,
@@ -1053,6 +1241,23 @@ page 1 (
                     :P1_NAME_FILTER   := r.filter_cust_name_like;
                     :P1_MAX_CUSTOMERS := r.max_customers;
                   end loop;
+
+                  xxcr_rollout_pkg.get_project_work_counts(
+                    p_project_id  => l_active_id,
+                    p_mod_cnt     => l_mod_cnt,
+                    p_dup_res_cnt => l_dup_res_cnt,
+                    p_ack_cnt     => l_ack_cnt
+                  );
+
+                  if (l_mod_cnt + l_dup_res_cnt + l_ack_cnt) > 0 then
+                    :P1_WORK_SUMMARY := 'PROTECTED WORK IN PROGRESS — Steward edits: '
+                      || to_char(l_mod_cnt, 'FM999G999')
+                      || ' | Duplicate decisions: ' || to_char(l_dup_res_cnt, 'FM999G999')
+                      || ' | Warning acks: ' || to_char(l_ack_cnt, 'FM999G999')
+                      || ' (check "Discard Existing User Work" to overwrite).';
+                  else
+                    :P1_WORK_SUMMARY := 'Clean slate — no user edits, duplicate resolutions, or warning acknowledgments recorded yet.';
+                  end if;
                 end;
                 ```
         }
@@ -1087,7 +1292,11 @@ page 1 (
                    where project_id = l_proj_id;
                 
                   xxcr_rollout_pkg.refresh_ebs_ref_lovs;
-                  xxcr_rollout_pkg.extract_project_data(l_proj_id);
+                  xxcr_rollout_pkg.extract_project_data(
+                    p_project_id       => l_proj_id,
+                    p_force_discard_yn => nvl(:P1_FORCE_DISCARD_YN, 'N')
+                  );
+                  :P1_FORCE_DISCARD_YN := 'N';
                 end;
                 ```
         }
@@ -1101,15 +1310,16 @@ page 1 (
             executionMappingIdentifier: 60000112
         }
         serverSideCondition {
-            whenButtonPressed: @btn-extract-adg
+            type: request=Value
+            value: EXTRACT_ADG
         }
         security {
             authorizationScheme: @can-admin-project
         }
     )
 
-    process run-bulk-manipulation (
-        name: Apply Bulk Manipulation to Staging Rows
+    process run-bulk-bsv-remap (
+        name: Apply GL Balancing Segment (BSV) Remap
         type: executeCode
         source {
             plsqlCode:
@@ -1119,15 +1329,12 @@ page 1 (
                     to_number(:P0_PROJECT_ID default null on conversion error)
                   );
                 begin
-                  xxcr_rollout_pkg.bulk_manipulate_data(
-                    p_project_id     => l_proj_id,
-                    p_new_bsv        => :P1_BULK_BSV,
-                    p_payment_term   => :P1_BULK_PAYMENT_TERM,
-                    p_warehouse_code => :P1_BULK_WAREHOUSE,
-                    p_order_type     => :P1_BULK_ORDER_TYPE,
-                    p_only_included  => 'Y'
-                  );
-                  if trim(:P1_BULK_BSV) is not null then
+                  if l_proj_id is not null and trim(:P1_BULK_BSV) is not null then
+                    xxcr_rollout_pkg.bulk_manipulate_data(
+                      p_project_id    => l_proj_id,
+                      p_new_bsv       => :P1_BULK_BSV,
+                      p_only_included => 'Y'
+                    );
                     :P1_TGT_BSV := trim(:P1_BULK_BSV);
                   end if;
                 end;
@@ -1137,7 +1344,49 @@ page 1 (
             sequence: 20
         }
         successMessage {
-            successMessage: Bulk data manipulation applied to active project staging tables, deltas recorded, and validation refreshed!
+            successMessage: Target GL Balancing Segment (BSV) remapped across active project staging rows and validation refreshed!
+        }
+        advanced {
+            executionMappingIdentifier: 60000116
+        }
+        serverSideCondition {
+            whenButtonPressed: @btn-apply-bsv-remap
+        }
+        security {
+            authorizationScheme: @can-approve-finance
+        }
+    )
+
+    process run-bulk-manipulation (
+        name: Apply Bulk Operational Defaults to Staging Rows
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                declare
+                  l_proj_id number := xxcr_security_pkg.resolve_active_project(
+                    to_number(:P0_PROJECT_ID default null on conversion error)
+                  );
+                begin
+                  if l_proj_id is not null then
+                    xxcr_rollout_pkg.bulk_manipulate_data(
+                      p_project_id     => l_proj_id,
+                      p_payment_term   => :P1_BULK_PAYMENT_TERM,
+                      p_warehouse_code => :P1_BULK_WAREHOUSE,
+                      p_order_type     => :P1_BULK_ORDER_TYPE,
+                      p_price_list     => :P1_BULK_PRICE_LIST,
+                      p_tax_code       => :P1_BULK_TAX_CODE,
+                      p_only_included  => 'Y'
+                    );
+                  end if;
+                end;
+                ```
+        }
+        execution {
+            sequence: 25
+        }
+        successMessage {
+            successMessage: Bulk operational defaults applied to active project staging tables, deltas recorded, and validation refreshed!
         }
         advanced {
             executionMappingIdentifier: 60000113
@@ -1146,7 +1395,7 @@ page 1 (
             whenButtonPressed: @btn-apply-bulk
         }
         security {
-            authorizationScheme: @can-approve-finance
+            authorizationScheme: @can-edit-data
         }
     )
 

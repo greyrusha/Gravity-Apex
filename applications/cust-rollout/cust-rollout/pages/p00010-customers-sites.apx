@@ -4770,7 +4770,8 @@ page 10 (
                 ```plsql
                 begin
                   :P0_PROJECT_ID := xxcr_security_pkg.resolve_active_project(
-                    to_number(:P0_PROJECT_ID default null on conversion error)
+                    to_number(:P0_PROJECT_ID default null on conversion error),
+                    'Y'
                   );
                 end;
                 ```
@@ -4982,7 +4983,6 @@ page 10 (
                   );
                 begin
                   if l_proj_id is not null then
-                    xxcr_rollout_pkg.cascade_exclusions(l_proj_id);
                     xxcr_rollout_pkg.sync_deltas(l_proj_id);
                     xxcr_rollout_pkg.find_duplicates(l_proj_id);
                     xxcr_rollout_pkg.validate_project(l_proj_id);

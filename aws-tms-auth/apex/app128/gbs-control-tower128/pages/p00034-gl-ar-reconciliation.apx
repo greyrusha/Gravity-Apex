@@ -105,6 +105,14 @@ page 34 (
         advanced {
             savedReportMappingIdentifier: 934160000000686645
         }
+        genAI {
+            naturalLanguageSupport: true
+            defaultSearchMode: searchModeAI
+            reportContext:
+                ```
+                AR-driven GL/AR reconciliation by receivable account (RECEIVABLE_ACCOUNT, NATURAL_ACCOUNT) for CCIDs with non-zero AR open balance. GL_PERIOD_NET = GL_PERIOD_RECEIVABLES_ACTIVITY + GL_PERIOD_REVALUATION_ACTIVITY + GL_PERIOD_NON_RECEIVABLES_ACTIVITY; GL_ENDING_BALANCE = GL_BEGINNING_BALANCE + GL_PERIOD_NET; VARIANCE_AMOUNT = AR_OPEN_ACCOUNTED_AMOUNT - GL_ENDING_BALANCE (debit-positive; abs(variance) < 0.01 = Balanced; null GL ending = unknown, not zero). AR_NOT_TRANSFERRED_AMOUNT is timing diagnostic only and not subtracted from variance.
+                ```
+        }
 
         column AR_LOADED_AT (
             type: plainText
@@ -592,6 +600,14 @@ page 34 (
         }
         advanced {
             savedReportMappingIdentifier: 934160000000686655
+        }
+        genAI {
+            naturalLanguageSupport: true
+            defaultSearchMode: searchModeAI
+            reportContext:
+                ```
+                Transaction-level AR detail backing the selected receivable account in the GL/AR Reconciliation. ACCOUNTED_BALANCE_ASOF is functional (debit-positive); ENTERED_BALANCE_ASOF is in CURRENCY_CODE.
+                ```
         }
 
         column ACCOUNTED_BALANCE_ASOF (
@@ -1086,9 +1102,6 @@ page 34 (
 
     pageItem P34_AGING_BUCKET_ID (
         type: hidden
-        settings {
-            valueProtected: true
-        }
         layout {
             sequence: 100
             slot: body
@@ -1117,9 +1130,6 @@ page 34 (
 
     pageItem P34_BACK_URL (
         type: hidden
-        settings {
-            valueProtected: true
-        }
         layout {
             sequence: 104
             slot: body
@@ -1148,9 +1158,6 @@ page 34 (
 
     pageItem P34_CONTEXT_READY (
         type: hidden
-        settings {
-            valueProtected: true
-        }
         layout {
             sequence: 101
             slot: body
@@ -1159,9 +1166,6 @@ page 34 (
 
     pageItem P34_DB_LINK (
         type: hidden
-        settings {
-            valueProtected: true
-        }
         layout {
             sequence: 10
             region: @recon-context

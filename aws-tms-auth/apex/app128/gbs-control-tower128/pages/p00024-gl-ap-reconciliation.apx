@@ -166,6 +166,14 @@ page 24 (
         advanced {
             savedReportMappingIdentifier: 897156623912685640
         }
+        genAI {
+            naturalLanguageSupport: true
+            defaultSearchMode: searchModeAI
+            reportContext:
+                ```
+                Account-level AP-to-GL reconciliation comparing snapshot AP_OPEN_ACCOUNTED_AMOUNT against GL_CLOSING_BALANCE. VARIANCE_AMOUNT = AP_OPEN_ACCOUNTED_AMOUNT - GL_CLOSING_BALANCE (credit-positive; abs(variance) < 0.01 = Balanced; null GL balance means unknown, not zero). AP_NOT_TRANSFERRED_AMOUNT is diagnostic. Period activity columns and YTD activity columns are separate measures.
+                ```
+        }
 
         column AP_NOT_TRANSFERRED_AMOUNT (
             type: plainText
@@ -663,6 +671,14 @@ page 24 (
         advanced {
             savedReportMappingIdentifier: 897156623912685650
         }
+        genAI {
+            naturalLanguageSupport: true
+            defaultSearchMode: searchModeAI
+            reportContext:
+                ```
+                Invoice-level detail backing the selected AP liability account in the GL/AP Reconciliation. OPEN_ACCOUNTED_AMOUNT is remaining functional open balance (credit-positive); INVOICE_AMOUNT and ACCT_INVOICE_AMOUNT are original amounts.
+                ```
+        }
 
         column ACCT_INVOICE_AMOUNT (
             type: plainText
@@ -981,9 +997,6 @@ page 24 (
 
     pageItem P24_BACK_URL (
         type: hidden
-        settings {
-            valueProtected: true
-        }
         layout {
             sequence: 130
             slot: body
@@ -1012,9 +1025,6 @@ page 24 (
 
     pageItem P24_CONTEXT_READY (
         type: hidden
-        settings {
-            valueProtected: true
-        }
         layout {
             sequence: 100
             slot: body
@@ -1027,9 +1037,6 @@ page 24 (
 
     pageItem P24_DB_LINK (
         type: hidden
-        settings {
-            valueProtected: true
-        }
         layout {
             sequence: 10
             region: @recon-context
@@ -1063,9 +1070,6 @@ page 24 (
 
     pageItem P24_LEDGER_ID (
         type: hidden
-        settings {
-            valueProtected: true
-        }
         layout {
             sequence: 30
             region: @recon-context

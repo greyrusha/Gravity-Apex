@@ -379,6 +379,14 @@ page 23 (
         advanced {
             savedReportMappingIdentifier: 896156623912685650
         }
+        genAI {
+            naturalLanguageSupport: true
+            defaultSearchMode: searchModeAI
+            reportContext:
+                ```
+                Invoice-level AP aging detail from the selected local AP Trial Balance snapshot. OPEN_ACCOUNTED_AMOUNT is the remaining functional open balance (credit-positive); INVOICE_AMOUNT and ACCT_INVOICE_AMOUNT are original invoice amounts; AGING_BUCKET and DAYS_OVERDUE show aging classification.
+                ```
+        }
 
         column ACCT_INVOICE_AMOUNT (
             type: plainText
@@ -753,6 +761,14 @@ page 23 (
         advanced {
             savedReportMappingIdentifier: 896156623912685640
         }
+        genAI {
+            naturalLanguageSupport: true
+            defaultSearchMode: searchModeAI
+            reportContext:
+                ```
+                Supplier-level AP aging summary from the selected local AP Trial Balance snapshot. Aging buckets (CURRENT_AMOUNT, YEAR1_AMOUNT, YEAR2_AMOUNT, YEAR3PLUS_AMOUNT, UNKNOWN_AMOUNT, TOTAL_AMOUNT) measure remaining ledger-functional OPEN_ACCOUNTED_AMOUNT (credit-positive) with INVOICE_COUNT.
+                ```
+        }
 
         column CURRENT_AMOUNT (
             type: link
@@ -1110,9 +1126,6 @@ page 23 (
 
     pageItem P23_BACK_URL (
         type: hidden
-        settings {
-            valueProtected: true
-        }
         layout {
             sequence: 130
             slot: body
@@ -1141,9 +1154,6 @@ page 23 (
 
     pageItem P23_DB_LINK (
         type: hidden
-        settings {
-            valueProtected: true
-        }
         layout {
             sequence: 10
             region: @snapshot-analysis-context
@@ -1259,9 +1269,6 @@ page 23 (
 
     pageItem P23_SNAPSHOT_READY (
         type: hidden
-        settings {
-            valueProtected: true
-        }
         layout {
             sequence: 100
             slot: body

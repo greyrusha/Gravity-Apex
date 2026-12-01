@@ -384,10 +384,7 @@ page 62 (
         name: Capture Pending Transaction Snapshot
         type: executeCode
         source {
-            plsqlCode:
-                ```plsql
-                xxme_inv_pending_ui_pkg.capture_p62_snapshot;
-                ```
+            plsqlCode: xxme_inv_pending_ui_pkg.capture_p62_snapshot;
         }
         execution {
             sequence: 5

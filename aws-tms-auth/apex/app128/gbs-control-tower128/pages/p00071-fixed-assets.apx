@@ -89,10 +89,7 @@ page 71 (
         source {
             location: localDatabase
             type: sqlQuery
-            sqlQuery:
-                ```sql
-                select q.*,apex_page.get_url(p_page=>72,p_clear_cache=>'72',p_items=>'P72_LEDGER_ID,P72_BOOK_TYPE_CODE,P72_PERIOD_NAME',p_values=>to_char(q.ledger_id)||','||q.book_type_code||','||q.period_name) bridge_url from table(xxme_fa_close_pkg.get_close_status(:P71_PERIOD_NAME,:P71_LEDGER_IDS,:P71_BOOK_CLASS)) q
-                ```
+            sqlQuery: select q.*,apex_page.get_url(p_page=>72,p_clear_cache=>'72',p_items=>'P72_LEDGER_ID,P72_BOOK_TYPE_CODE,P72_PERIOD_NAME',p_values=>to_char(q.ledger_id)||','||q.book_type_code||','||q.period_name) bridge_url from table(xxme_fa_close_pkg.get_close_status(:P71_PERIOD_NAME,:P71_LEDGER_IDS,:P71_BOOK_CLASS)) q
             pageItemsToSubmit: [
                 P71_PERIOD_NAME
                 P71_LEDGER_IDS
@@ -138,6 +135,14 @@ page 71 (
         }
         advanced {
             savedReportMappingIdentifier: 15258367436524983
+        }
+        genAI {
+            naturalLanguageSupport: true
+            defaultSearchMode: searchModeAI
+            reportContext:
+                ```
+                Fixed Assets book-level period close and reconciliation status by LEDGER_NAME, BOOK_TYPE_CODE, BOOK_CLASS, and PERIOD_NAME: DEPRN_RUN, FA_DEPRN_AMOUNT, FA_CATCHUP_AMOUNT, UNACCOUNTED_EVENTS, ENTRIES_NOT_FINAL, ENTRIES_NOT_TRANSFERRED, GL_UNPOSTED, SLA_EXPENSE_NET, GL_POSTED_EXPENSE_NET, FA_VS_GL_EXPENSE_DIFF, CLOSE_STATUS, and RECONCILIATION_STATUS.
+                ```
         }
 
         column ACTIVITY_NOTE (
@@ -1141,9 +1146,6 @@ page 71 (
             label: Ledgers
             alignment: left
         }
-        settings {
-            displayAs: inlinePopup
-        }
         lov {
             type: sharedComponent
             lov: @tms-approved-ledgers
@@ -1232,10 +1234,7 @@ page 71 (
         name: Normalize Fixed Assets filters
         type: executeCode
         source {
-            plsqlCode:
-                ```plsql
-                xxme_fa_close_pkg.normalize_p71_filters;
-                ```
+            plsqlCode: xxme_fa_close_pkg.normalize_p71_filters;
         }
         execution {
             sequence: 5

@@ -201,6 +201,14 @@ page 11 (
         advanced {
             savedReportMappingIdentifier: 17490962108304104
         }
+        genAI {
+            naturalLanguageSupport: true
+            defaultSearchMode: searchModeAI
+            reportContext:
+                ```
+                Detail of unposted GL journal headers and batches for the selected period/ledger. Entered amounts (JOURNAL_ENTERED_DR/CR) are in CURRENCY_CODE; accounted amounts (JOURNAL_ACCOUNTED_DR/CR, ACCOUNTED_DIFFERENCE) are in LEDGER_CURRENCY_CODE. BATCH_BALANCE_STATUS distinguishes balanced, unbalanced, and unverified batches.
+                ```
+        }
 
         column ACCOUNTED_DIFFERENCE (
             type: plainText
@@ -694,9 +702,6 @@ page 11 (
 
     pageItem P11_DB_LINK (
         type: hidden
-        settings {
-            valueProtected: true
-        }
         layout {
             sequence: 20
             region: @filters

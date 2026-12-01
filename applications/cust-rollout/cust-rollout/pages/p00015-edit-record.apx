@@ -486,6 +486,15 @@ page 15 (
         }
     )
 
+    pageItem P15_UPDATED_AT (
+        type: hidden
+        layout {
+            sequence: 30
+            region: @hidden-ctx
+            slot: regionBody
+        }
+    )
+
     pageItem P15_S_ADDR1 (
         type: textField
         label {
@@ -1594,6 +1603,7 @@ page 15 (
                       :P15_C_OVERALL_LIM   := r.tgt_overall_credit_limit;
                       :P15_C_TRX_LIM       := r.tgt_trx_credit_limit;
                       :P15_C_NOTES         := r.user_notes;
+                      :P15_UPDATED_AT      := to_char(r.updated_at, 'YYYY-MM-DD"T"HH24:MI:SS.FF6TZH:TZM');
                     end loop;
                   elsif :P15_ENTITY = 'SITE' then
                     for r in (select * from xxcr_stg_sites where stg_site_id = l_id and project_id = :P0_PROJECT_ID) loop
@@ -1608,6 +1618,7 @@ page 15 (
                       :P15_S_RPS_HOLD    := r.tgt_rps_hold_flag;
                       :P15_S_THIRD_PARTY := r.tgt_third_party_name;
                       :P15_S_NOTES       := r.user_notes;
+                      :P15_UPDATED_AT    := to_char(r.updated_at, 'YYYY-MM-DD"T"HH24:MI:SS.FF6TZH:TZM');
                     end loop;
                   elsif :P15_ENTITY = 'SITE_USE' then
                     for r in (select * from xxcr_stg_site_uses where stg_site_use_id = l_id and project_id = :P0_PROJECT_ID) loop
@@ -1635,6 +1646,7 @@ page 15 (
                       :P15_U_AUTOCASH      := r.tgt_autocash_rule_name;
                       :P15_U_GROUP_RULE    := r.tgt_grouping_rule_name;
                       :P15_U_NOTES         := r.user_notes;
+                      :P15_UPDATED_AT      := to_char(r.updated_at, 'YYYY-MM-DD"T"HH24:MI:SS.FF6TZH:TZM');
                     end loop;
                   elsif :P15_ENTITY = 'CONTACT' then
                     for r in (select * from xxcr_stg_contacts where stg_contact_id = l_id and project_id = :P0_PROJECT_ID) loop
@@ -1650,6 +1662,7 @@ page 15 (
                       :P15_T_MOBILE       := r.tgt_mobile_number;
                       :P15_T_FAX          := r.tgt_fax_number;
                       :P15_T_NOTES        := r.user_notes;
+                      :P15_UPDATED_AT     := to_char(r.updated_at, 'YYYY-MM-DD"T"HH24:MI:SS.FF6TZH:TZM');
                     end loop;
                   end if;
                 end;
@@ -1693,7 +1706,8 @@ page 15 (
                            user_notes               = :P15_C_NOTES,
                            updated_at               = systimestamp
                      where stg_cust_id = l_id
-                       and project_id  = l_proj_id;
+                       and project_id  = l_proj_id
+                       and (:P15_UPDATED_AT is null or to_char(updated_at, 'YYYY-MM-DD"T"HH24:MI:SS.FF6TZH:TZM') = :P15_UPDATED_AT);
                   elsif :P15_ENTITY = 'SITE' then
                     update xxcr_stg_sites
                        set include_yn           = :P15_S_INCLUDE_YN,
@@ -1709,7 +1723,8 @@ page 15 (
                            user_notes           = :P15_S_NOTES,
                            updated_at           = systimestamp
                      where stg_site_id = l_id
-                       and project_id  = l_proj_id;
+                       and project_id  = l_proj_id
+                       and (:P15_UPDATED_AT is null or to_char(updated_at, 'YYYY-MM-DD"T"HH24:MI:SS.FF6TZH:TZM') = :P15_UPDATED_AT);
                   elsif :P15_ENTITY = 'SITE_USE' then
                     update xxcr_stg_site_uses
                        set include_yn               = :P15_U_INCLUDE_YN,
@@ -1738,7 +1753,8 @@ page 15 (
                            user_notes               = :P15_U_NOTES,
                            updated_at               = systimestamp
                      where stg_site_use_id = l_id
-                       and project_id      = l_proj_id;
+                       and project_id      = l_proj_id
+                       and (:P15_UPDATED_AT is null or to_char(updated_at, 'YYYY-MM-DD"T"HH24:MI:SS.FF6TZH:TZM') = :P15_UPDATED_AT);
                   elsif :P15_ENTITY = 'CONTACT' then
                     update xxcr_stg_contacts
                        set include_yn             = :P15_T_INCLUDE_YN,
@@ -1755,10 +1771,14 @@ page 15 (
                            user_notes             = :P15_T_NOTES,
                            updated_at             = systimestamp
                      where stg_contact_id = l_id
-                       and project_id     = l_proj_id;
+                       and project_id     = l_proj_id
+                       and (:P15_UPDATED_AT is null or to_char(updated_at, 'YYYY-MM-DD"T"HH24:MI:SS.FF6TZH:TZM') = :P15_UPDATED_AT);
+                  end if;
+
+                  if :P15_ENTITY in ('CUSTOMER', 'SITE', 'SITE_USE', 'CONTACT') and sql%rowcount = 0 then
+                    raise_application_error(-20532, 'Concurrent Edit Detected: This record was modified by another user or process since you opened it. Close the drawer, refresh the grid, and try again.');
                   end if;
                 
-                  xxcr_rollout_pkg.cascade_exclusions(l_proj_id);
                   xxcr_rollout_pkg.sync_deltas(l_proj_id);
                   xxcr_rollout_pkg.find_duplicates(l_proj_id);
                   xxcr_rollout_pkg.validate_project(l_proj_id);

@@ -90,6 +90,14 @@ page 21 (
         advanced {
             savedReportMappingIdentifier: 16480636946961733
         }
+        genAI {
+            naturalLanguageSupport: true
+            defaultSearchMode: searchModeAI
+            reportContext:
+                ```
+                Live current-state Payables invoices on active hold (not period-bound). Amounts (INVOICE_AMOUNT, AMOUNT_PAID, OUTSTANDING_AMOUNT) are in CURRENCY_CODE. Note: one invoice can have multiple active holds, so invoice amounts may repeat across rows; deduplicate by INVOICE_ID before totaling invoice exposure.
+                ```
+        }
 
         column AMOUNT_PAID (
             type: plainText
@@ -604,9 +612,6 @@ page 21 (
 
     pageItem P21_DB_LINK (
         type: hidden
-        settings {
-            valueProtected: true
-        }
         layout {
             sequence: 10
             region: @filters

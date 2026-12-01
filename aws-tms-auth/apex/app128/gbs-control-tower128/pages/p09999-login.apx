@@ -137,6 +137,20 @@ page 9999 (
         }
     )
 
+    validation reject-email-username (
+        name: Reject Email Username
+        execution {
+            sequence: 10
+        }
+        validation {
+            plsqlExpression: instr(nvl(:P9999_USERNAME, '-'), '@') = 0
+        }
+        error {
+            errorMessage: Enter your TMS (Windows) username (FIRST.LAST), not your @terex.com email address.
+            associatedItem: @P9999_USERNAME
+        }
+    )
+
     process clear-page-s-cache (
         name: Clear Page(s) Cache
         type: clearSessionState
@@ -229,6 +243,20 @@ page 9999 (
 
     )
 
+    process normalize-ebs-username (
+        name: Normalize EBS Username
+        type: executeCode
+        source {
+            plsqlCode: :P9999_USERNAME := upper(trim(:P9999_USERNAME));
+        }
+        execution {
+            sequence: 5
+        }
+        advanced {
+            executionMappingIdentifier: 190117999900000015
+        }
+    )
+
     process set-username-cookie (
         name: Set Username Cookie
         type: invokeApi
@@ -266,36 +294,6 @@ page 9999 (
             }
         )
 
-    )
-
-    validation reject-email-username (
-        name: Reject Email Username
-        execution {
-            sequence: 10
-        }
-        validation {
-            type: expression
-            plsqlExpression: instr(nvl(:P9999_USERNAME, '-'), '@') = 0
-        }
-        error {
-            errorMessage: Enter your TMS (Windows) username (FIRST.LAST), not your @terex.com email address.
-            displayLocation: inlineWithFieldAndInNotification
-            associatedItem: @P9999_USERNAME
-        }
-    )
-
-    process normalize-ebs-username (
-        name: Normalize EBS Username
-        type: executeCode
-        source {
-            plsqlCode: :P9999_USERNAME := upper(trim(:P9999_USERNAME));
-        }
-        execution {
-            sequence: 5
-        }
-        advanced {
-            executionMappingIdentifier: 190117999900000015
-        }
     )
 
 )

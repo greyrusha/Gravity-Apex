@@ -1,0 +1,1184 @@
+page 75 (
+    name: AI Token Usage Monitor
+    alias: AI-TOKEN-USAGE-MONITOR
+    title: AI Token Usage Monitor
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    navigation {
+        warnOnUnsavedChanges: false
+    }
+    css {
+        inline:
+            ```css
+            .ai75-intro h1{margin:0 0 6px}
+            .ai75-intro p{margin:0;color:var(--ut-body-text-color,#333)}
+            .ai75-note{font-size:12px;opacity:.8;margin-top:4px!important}
+            .ai75-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin:0 0 16px}
+            .ai75-kpi{border:1px solid var(--ut-component-border-color,#d9dce1);border-radius:6px;padding:12px 14px;background:var(--ut-component-background-color,#fff)}
+            .ai75-kpi-label{font-size:11px;text-transform:uppercase;letter-spacing:.04em;opacity:.75}
+            .ai75-kpi-value{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:4px}
+            .ai75-kpi-sub{font-size:12px;opacity:.75;margin-top:4px}
+            @media(max-width:1024px){.ai75-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
+            @media(max-width:640px){.ai75-kpis{grid-template-columns:1fr}}
+            ```
+    }
+    security {
+        authorizationScheme: @tms-application-access
+    }
+
+    region ai75-intro (
+        name: Overview
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="ai75-intro">
+                  <h1>AI Token Usage Monitor</h1>
+                  <p>Tracks AWS Bedrock / Generative AI calls archived incrementally every 15 minutes (and on demand) from <code>APEX_WEBSERVICE_LOG</code> and <code>APEX_WORKSPACE_ACTIVITY_LOG</code> into <code>XXME_AI_USAGE_LOG</code>.</p>
+                  <p class="ai75-note">Interactive Report AI calls natively record total tokens (<code>AI_TOKENS_CONSUMED</code>). Input and output token breakdowns populate for custom PL/SQL <code>APEX_AI</code> / AI Agent calls logged via <code>XXME_AI_USAGE_PKG.LOG_CUSTOM_CALL</code>.</p>
+                </div>
+                ```
+        }
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--noBorder
+                t-Region--removeHeader js-removeLandmark
+            ]
+        }
+        advanced {
+            htmlDomId: ai75-intro
+        }
+    )
+
+    region ai75-filters (
+        name: Filters
+        title: Filters
+        type: staticContent
+        layout {
+            sequence: 20
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--scrollBody
+            ]
+        }
+        advanced {
+            htmlDomId: ai75-filters
+        }
+    )
+
+    region ai75-kpis (
+        name: AI Token KPIs
+        type: dynamicContent
+        source {
+            plsqlFunctionBody: return xxme_ai_usage_pkg.render_kpi_html(to_number(:P75_DAYS default 30 on conversion error), to_number(:P75_APP_ID default null on conversion error));
+            pageItemsToSubmit: [
+                P75_DAYS
+                P75_APP_ID
+            ]
+        }
+        layout {
+            sequence: 30
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+        }
+        advanced {
+            htmlDomId: ai75-kpis
+        }
+    )
+
+    region ai75-summary-ir (
+        name: Usage by Page & User
+        type: interactiveReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select application_id,
+                       max(application_name) as application_name,
+                       page_id,
+                       max(page_name) as page_name,
+                       ir_region_name,
+                       apex_user,
+                       ai_service_name,
+                       ai_model_name,
+                       count(*) as call_count,
+                       sum(case when status_code between 200 and 299 then 1 else 0 end) as success_calls,
+                       sum(case when status_code is null or status_code < 200 or status_code >= 300 then 1 else 0 end) as error_calls,
+                       sum(nvl(total_tokens, 0)) as total_tokens,
+                       round(avg(case when status_code between 200 and 299 then total_tokens end), 1) as avg_tokens_per_call,
+                       round(avg(elapsed_sec), 2) as avg_elapsed_sec,
+                       max(request_date) as last_call_date
+                  from xxme_ai_usage_log
+                 where (nvl(to_number(:P75_DAYS default 30 on conversion error), 0) <= 0
+                        or request_date >= trunc(sysdate) - to_number(:P75_DAYS default 30 on conversion error) + 1)
+                   and (:P75_APP_ID is null
+                        or application_id = to_number(:P75_APP_ID default null on conversion error))
+                 group by application_id,
+                          page_id,
+                          ir_region_name,
+                          apex_user,
+                          ai_service_name,
+                          ai_model_name
+                ```
+            pageItemsToSubmit: [
+                P75_DAYS
+                P75_APP_ID
+            ]
+        }
+        layout {
+            sequence: 40
+            slot: body
+        }
+        appearance {
+            template: @/interactive-report
+            templateOptions: [
+                #DEFAULT#
+                t-IRR-region--noBorders
+            ]
+        }
+        advanced {
+            htmlDomId: ai75-summary-ir
+        }
+        pagination {
+            type: rowRangesXToY
+        }
+        performance {
+            lazyLoading: true
+        }
+        messages {
+            whenNoDataFound: No AI usage records found for the selected time window and application filter.
+        }
+        download {
+            sendAsEmail: false
+        }
+        advanced {
+            savedReportMappingIdentifier: 7526110000000201
+        }
+        genAI {
+            naturalLanguageSupport: true
+            defaultSearchMode: searchModeAI
+            reportContext:
+                ```
+                Aggregated AI token usage and API call counts per APEX application, page, Interactive Report region (IR_REGION_NAME), user (APEX_USER), AI service (AI_SERVICE_NAME), and model (AI_MODEL_NAME). Metrics include CALL_COUNT, SUCCESS_CALLS, ERROR_CALLS, TOTAL_TOKENS, AVG_TOKENS_PER_CALL, AVG_ELAPSED_SEC, and LAST_CALL_DATE.
+                ```
+        }
+
+        column AI_MODEL_NAME (
+            type: plainText
+            heading {
+                heading: Model
+            }
+            layout {
+                sequence: 80
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: H
+            }
+        )
+
+        column AI_SERVICE_NAME (
+            type: plainText
+            heading {
+                heading: AI Service
+            }
+            layout {
+                sequence: 70
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: G
+            }
+        )
+
+        column APEX_USER (
+            type: plainText
+            heading {
+                heading: User
+            }
+            layout {
+                sequence: 60
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: F
+            }
+        )
+
+        column APPLICATION_ID (
+            type: plainText
+            heading {
+                heading: App ID
+                alignment: end
+            }
+            layout {
+                sequence: 10
+                columnAlignment: end
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: A
+            }
+        )
+
+        column APPLICATION_NAME (
+            type: plainText
+            heading {
+                heading: Application
+            }
+            layout {
+                sequence: 20
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: B
+            }
+        )
+
+        column AVG_ELAPSED_SEC (
+            type: plainText
+            heading {
+                heading: Avg Latency (s)
+                alignment: end
+            }
+            layout {
+                sequence: 140
+                columnAlignment: end
+            }
+            appearance {
+                formatMask: FM999G990D00
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: N
+            }
+        )
+
+        column AVG_TOKENS_PER_CALL (
+            type: plainText
+            heading {
+                heading: Avg Tokens / Call
+                alignment: end
+            }
+            layout {
+                sequence: 130
+                columnAlignment: end
+            }
+            appearance {
+                formatMask: FM999G999G990D0
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: M
+            }
+        )
+
+        column CALL_COUNT (
+            type: plainText
+            heading {
+                heading: Calls
+                alignment: end
+            }
+            layout {
+                sequence: 90
+                columnAlignment: end
+            }
+            appearance {
+                formatMask: FM999G999G990
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: I
+            }
+        )
+
+        column ERROR_CALLS (
+            type: plainText
+            heading {
+                heading: Errors
+                alignment: end
+            }
+            layout {
+                sequence: 110
+                columnAlignment: end
+            }
+            appearance {
+                formatMask: FM999G999G990
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: K
+            }
+        )
+
+        column IR_REGION_NAME (
+            type: plainText
+            heading {
+                heading: IR Region
+            }
+            layout {
+                sequence: 50
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: E
+            }
+        )
+
+        column LAST_CALL_DATE (
+            type: plainText
+            heading {
+                heading: Last Call
+                alignment: center
+            }
+            layout {
+                sequence: 150
+                columnAlignment: center
+            }
+            appearance {
+                formatMask: DD-MON-YY HH24:MI
+            }
+            source {
+                dataType: date
+            }
+            advanced {
+                endUserAlias: O
+            }
+        )
+
+        column PAGE_ID (
+            type: plainText
+            heading {
+                heading: Page ID
+                alignment: end
+            }
+            layout {
+                sequence: 30
+                columnAlignment: end
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: C
+            }
+        )
+
+        column PAGE_NAME (
+            type: plainText
+            heading {
+                heading: Page Name
+            }
+            layout {
+                sequence: 40
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: D
+            }
+        )
+
+        column SUCCESS_CALLS (
+            type: plainText
+            heading {
+                heading: HTTP 200
+                alignment: end
+            }
+            layout {
+                sequence: 100
+                columnAlignment: end
+            }
+            appearance {
+                formatMask: FM999G999G990
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: J
+            }
+        )
+
+        column TOTAL_TOKENS (
+            type: plainText
+            heading {
+                heading: Total Tokens
+                alignment: end
+            }
+            layout {
+                sequence: 120
+                columnAlignment: end
+            }
+            appearance {
+                formatMask: FM999G999G999G990
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: L
+            }
+        )
+
+        savedReport PRIMARY (
+            visibility: primaryDefault
+            view {
+                rowsPerPage: 25
+            }
+
+            displayColumn APPLICATION_ID (
+                sequence: 1
+            )
+
+            displayColumn PAGE_ID (
+                sequence: 2
+            )
+
+            displayColumn PAGE_NAME (
+                sequence: 3
+            )
+
+            displayColumn IR_REGION_NAME (
+                sequence: 4
+            )
+
+            displayColumn APEX_USER (
+                sequence: 5
+            )
+
+            displayColumn AI_SERVICE_NAME (
+                sequence: 6
+            )
+
+            displayColumn CALL_COUNT (
+                sequence: 7
+            )
+
+            displayColumn SUCCESS_CALLS (
+                sequence: 8
+            )
+
+            displayColumn ERROR_CALLS (
+                sequence: 9
+            )
+
+            displayColumn TOTAL_TOKENS (
+                sequence: 10
+            )
+
+            displayColumn AVG_TOKENS_PER_CALL (
+                sequence: 11
+            )
+
+            displayColumn AVG_ELAPSED_SEC (
+                sequence: 12
+            )
+
+            displayColumn LAST_CALL_DATE (
+                sequence: 13
+            )
+
+            sort (
+                column: LAST_CALL_DATE
+                sort {
+                    direction: desc
+                    sequence: 1
+                }
+            )
+
+        )
+
+    )
+
+    region ai75-detail-ir (
+        name: AI Call History
+        type: interactiveReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select usage_log_id,
+                       request_date,
+                       apex_user,
+                       application_id,
+                       page_id,
+                       page_name,
+                       ir_region_name,
+                       ir_search,
+                       ai_service_name,
+                       ai_model_name,
+                       status_code,
+                       total_tokens,
+                       input_tokens,
+                       output_tokens,
+                       elapsed_sec,
+                       request_value,
+                       source_type,
+                       endpoint_url
+                  from xxme_ai_usage_log
+                 where (nvl(to_number(:P75_DAYS default 30 on conversion error), 0) <= 0
+                        or request_date >= trunc(sysdate) - to_number(:P75_DAYS default 30 on conversion error) + 1)
+                   and (:P75_APP_ID is null
+                        or application_id = to_number(:P75_APP_ID default null on conversion error))
+                ```
+            pageItemsToSubmit: [
+                P75_DAYS
+                P75_APP_ID
+            ]
+        }
+        layout {
+            sequence: 50
+            slot: body
+        }
+        appearance {
+            template: @/interactive-report
+            templateOptions: [
+                #DEFAULT#
+                t-IRR-region--noBorders
+            ]
+        }
+        advanced {
+            htmlDomId: ai75-detail-ir
+        }
+        pagination {
+            type: rowRangesXToY
+        }
+        performance {
+            lazyLoading: true
+        }
+        messages {
+            whenNoDataFound: No individual AI call records match the selected filters.
+        }
+        download {
+            sendAsEmail: false
+        }
+        advanced {
+            savedReportMappingIdentifier: 7526110000000202
+        }
+        genAI {
+            naturalLanguageSupport: true
+            defaultSearchMode: searchModeAI
+            reportContext:
+                ```
+                Detailed log of individual AI web service calls and custom APEX_AI calls in XXME_AI_USAGE_LOG, including REQUEST_DATE, APEX_USER, APPLICATION_ID, PAGE_ID, PAGE_NAME, IR_REGION_NAME, IR_SEARCH, AI_SERVICE_NAME, AI_MODEL_NAME, STATUS_CODE, TOTAL_TOKENS, INPUT_TOKENS, OUTPUT_TOKENS, ELAPSED_SEC, REQUEST_VALUE, SOURCE_TYPE, and ENDPOINT_URL.
+                ```
+        }
+
+        column AI_MODEL_NAME (
+            type: plainText
+            heading {
+                heading: Model
+            }
+            layout {
+                sequence: 100
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: J
+            }
+        )
+
+        column AI_SERVICE_NAME (
+            type: plainText
+            heading {
+                heading: AI Service
+            }
+            layout {
+                sequence: 90
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: I
+            }
+        )
+
+        column APEX_USER (
+            type: plainText
+            heading {
+                heading: User
+            }
+            layout {
+                sequence: 30
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: C
+            }
+        )
+
+        column APPLICATION_ID (
+            type: plainText
+            heading {
+                heading: App ID
+                alignment: end
+            }
+            layout {
+                sequence: 40
+                columnAlignment: end
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: D
+            }
+        )
+
+        column ELAPSED_SEC (
+            type: plainText
+            heading {
+                heading: Latency (s)
+                alignment: end
+            }
+            layout {
+                sequence: 150
+                columnAlignment: end
+            }
+            appearance {
+                formatMask: FM999G990D00
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: O
+            }
+        )
+
+        column ENDPOINT_URL (
+            type: plainText
+            heading {
+                heading: Endpoint URL
+            }
+            layout {
+                sequence: 180
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: R
+            }
+        )
+
+        column INPUT_TOKENS (
+            type: plainText
+            heading {
+                heading: Input Tokens
+                alignment: end
+            }
+            layout {
+                sequence: 130
+                columnAlignment: end
+            }
+            appearance {
+                formatMask: FM999G999G999G990
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: M
+            }
+        )
+
+        column IR_REGION_NAME (
+            type: plainText
+            heading {
+                heading: IR Region
+            }
+            layout {
+                sequence: 70
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: G
+            }
+        )
+
+        column IR_SEARCH (
+            type: plainText
+            heading {
+                heading: IR Search Text
+            }
+            layout {
+                sequence: 80
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: H
+            }
+        )
+
+        column OUTPUT_TOKENS (
+            type: plainText
+            heading {
+                heading: Output Tokens
+                alignment: end
+            }
+            layout {
+                sequence: 140
+                columnAlignment: end
+            }
+            appearance {
+                formatMask: FM999G999G999G990
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: N
+            }
+        )
+
+        column PAGE_ID (
+            type: plainText
+            heading {
+                heading: Page ID
+                alignment: end
+            }
+            layout {
+                sequence: 50
+                columnAlignment: end
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: E
+            }
+        )
+
+        column PAGE_NAME (
+            type: plainText
+            heading {
+                heading: Page Name
+            }
+            layout {
+                sequence: 60
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: F
+            }
+        )
+
+        column REQUEST_DATE (
+            type: plainText
+            heading {
+                heading: Request Date
+                alignment: center
+            }
+            layout {
+                sequence: 20
+                columnAlignment: center
+            }
+            appearance {
+                formatMask: DD-MON-YY HH24:MI:SS
+            }
+            source {
+                dataType: date
+            }
+            advanced {
+                endUserAlias: B
+            }
+        )
+
+        column REQUEST_VALUE (
+            type: plainText
+            heading {
+                heading: Request
+            }
+            layout {
+                sequence: 160
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: P
+            }
+        )
+
+        column SOURCE_TYPE (
+            type: plainText
+            heading {
+                heading: Source
+            }
+            layout {
+                sequence: 170
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: Q
+            }
+        )
+
+        column STATUS_CODE (
+            type: plainText
+            heading {
+                heading: HTTP Status
+                alignment: center
+            }
+            layout {
+                sequence: 110
+                columnAlignment: center
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: K
+            }
+        )
+
+        column TOTAL_TOKENS (
+            type: plainText
+            heading {
+                heading: Total Tokens
+                alignment: end
+            }
+            layout {
+                sequence: 120
+                columnAlignment: end
+            }
+            appearance {
+                formatMask: FM999G999G999G990
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: L
+            }
+        )
+
+        column USAGE_LOG_ID (
+            type: hidden
+            heading {
+                heading: Usage Log ID
+            }
+            layout {
+                sequence: 10
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: A
+            }
+        )
+
+        savedReport PRIMARY (
+            visibility: primaryDefault
+            view {
+                rowsPerPage: 25
+            }
+
+            displayColumn REQUEST_DATE (
+                sequence: 1
+            )
+
+            displayColumn APEX_USER (
+                sequence: 2
+            )
+
+            displayColumn APPLICATION_ID (
+                sequence: 3
+            )
+
+            displayColumn PAGE_ID (
+                sequence: 4
+            )
+
+            displayColumn PAGE_NAME (
+                sequence: 5
+            )
+
+            displayColumn IR_REGION_NAME (
+                sequence: 6
+            )
+
+            displayColumn AI_SERVICE_NAME (
+                sequence: 7
+            )
+
+            displayColumn STATUS_CODE (
+                sequence: 8
+            )
+
+            displayColumn TOTAL_TOKENS (
+                sequence: 9
+            )
+
+            displayColumn ELAPSED_SEC (
+                sequence: 10
+            )
+
+            displayColumn REQUEST_VALUE (
+                sequence: 11
+            )
+
+            displayColumn ENDPOINT_URL (
+                sequence: 12
+            )
+
+            sort (
+                column: REQUEST_DATE
+                sort {
+                    direction: desc
+                    sequence: 1
+                }
+            )
+
+        )
+
+    )
+
+    pageItem P75_DAYS (
+        type: selectList
+        label {
+            label: Time Window
+            alignment: left
+        }
+        lov {
+            type: staticValues
+            staticValues: STATIC2:Last 7 Days;7,Last 30 Days;30,Last 90 Days;90,Last 365 Days;365,All Time;0
+            displayNullValue: false
+        }
+        layout {
+            sequence: 10
+            region: @ai75-filters
+            slot: regionBody
+            alignment: left
+            columnSpan: 4
+            labelColumnSpan: 0
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        default {
+            type: static
+            staticValue: 30
+        }
+    )
+
+    pageItem P75_APP_ID (
+        type: selectList
+        label {
+            label: Application
+            alignment: left
+        }
+        lov {
+            type: sqlQuery
+            sqlQuery: select 'App ' || application_id || case when max(application_name) is not null then ' - ' || max(application_name) end as d, to_char(application_id) as r from xxme_ai_usage_log where application_id is not null group by application_id order by application_id
+            displayExtraValues: false
+            nullDisplayValue: All Applications
+        }
+        layout {
+            sequence: 20
+            region: @ai75-filters
+            slot: regionBody
+            alignment: left
+            startNewRow: false
+            columnSpan: 4
+            labelColumnSpan: 0
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P75_LAST_SYNC_CNT (
+        type: hidden
+        settings {
+            valueProtected: false
+        }
+        layout {
+            sequence: 100
+            slot: body
+        }
+    )
+
+    button ai75-sync-now (
+        buttonName: SYNC_NOW
+        label: Sync Latest Logs
+        layout {
+            sequence: 10
+            region: @ai75-filters
+            slot: edit
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: true
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-refresh
+        }
+        behavior {
+            action: submitPage
+        }
+    )
+
+    dynamicAction da-refresh-ai75 (
+        name: DA_REFRESH_AI75
+        execution {
+            sequence: 10
+        }
+        when {
+            event: change
+            selectionType: items
+            items: [
+                P75_DAYS
+                P75_APP_ID
+            ]
+        }
+
+        action native-refresh-kpis (
+            action: refresh
+            affectedElements {
+                selectionType: region
+                region: @ai75-kpis
+            }
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+
+        action native-refresh-summary (
+            action: refresh
+            affectedElements {
+                selectionType: region
+                region: @ai75-summary-ir
+            }
+            execution {
+                sequence: 20
+                fireOnInit: false
+            }
+        )
+
+        action native-refresh-detail (
+            action: refresh
+            affectedElements {
+                selectionType: region
+                region: @ai75-detail-ir
+            }
+            execution {
+                sequence: 30
+                fireOnInit: false
+            }
+        )
+
+    )
+
+    process sync-ai-logs-on-load (
+        name: Sync AI Logs On Load
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                declare
+                  l_cnt number;
+                begin
+                  xxme_ai_usage_pkg.sync_logs(l_cnt);
+                  :P75_LAST_SYNC_CNT := l_cnt;
+                end;
+                ```
+        }
+        execution {
+            sequence: 10
+            point: beforeHeader
+        }
+        advanced {
+            executionMappingIdentifier: 7526110000001001
+        }
+    )
+
+    process sync-ai-logs-on-submit (
+        name: Sync AI Logs On Submit
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                declare
+                  l_cnt number;
+                begin
+                  xxme_ai_usage_pkg.sync_logs(l_cnt);
+                  :P75_LAST_SYNC_CNT := l_cnt;
+                end;
+                ```
+        }
+        execution {
+            sequence: 10
+            point: processing
+        }
+        advanced {
+            executionMappingIdentifier: 7526110000001002
+        }
+        successMessage {
+            successMessage: AI usage logs synced (&P75_LAST_SYNC_CNT. rows merged).
+        }
+        serverSideCondition {
+            whenButtonPressed: @ai75-sync-now
+        }
+    )
+
+)

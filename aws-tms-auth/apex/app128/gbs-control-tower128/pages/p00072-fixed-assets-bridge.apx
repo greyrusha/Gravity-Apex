@@ -31,10 +31,7 @@ page 72 (
         source {
             location: localDatabase
             type: sqlQuery
-            sqlQuery:
-                ```sql
-                select * from table(xxme_fa_close_pkg.get_gl_lines(to_number(:P72_LEDGER_ID),:P72_BOOK_TYPE_CODE,:P72_PERIOD_NAME))
-                ```
+            sqlQuery: select * from table(xxme_fa_close_pkg.get_gl_lines(to_number(:P72_LEDGER_ID),:P72_BOOK_TYPE_CODE,:P72_PERIOD_NAME))
             pageItemsToSubmit: [
                 P72_LEDGER_ID
                 P72_BOOK_TYPE_CODE
@@ -77,6 +74,14 @@ page 72 (
         }
         advanced {
             savedReportMappingIdentifier: 15403299931111723
+        }
+        genAI {
+            naturalLanguageSupport: true
+            defaultSearchMode: searchModeAI
+            reportContext:
+                ```
+                Actual GL journal lines linked to the selected Fixed Assets book and period (JOURNAL_NAME, BATCH_NAME, STATUS, ACCOUNT_CODE, ACCOUNTING_CLASS_CODE, MAPPING_STATUS, ACCOUNTED_DR, ACCOUNTED_CR).
+                ```
         }
 
         column ACCOUNTED_CR (
@@ -399,10 +404,7 @@ page 72 (
         source {
             location: localDatabase
             type: sqlQuery
-            sqlQuery:
-                ```sql
-                select * from table(xxme_fa_close_pkg.get_asset_details(to_number(:P72_LEDGER_ID),:P72_BOOK_TYPE_CODE,:P72_PERIOD_NAME))
-                ```
+            sqlQuery: select * from table(xxme_fa_close_pkg.get_asset_details(to_number(:P72_LEDGER_ID),:P72_BOOK_TYPE_CODE,:P72_PERIOD_NAME))
             pageItemsToSubmit: [
                 P72_LEDGER_ID
                 P72_BOOK_TYPE_CODE
@@ -445,6 +447,14 @@ page 72 (
         }
         advanced {
             savedReportMappingIdentifier: 15400921190111723
+        }
+        genAI {
+            naturalLanguageSupport: true
+            defaultSearchMode: searchModeAI
+            reportContext:
+                ```
+                Asset-level Fixed Assets Accounting Bridge comparing FA_DEPRN_AMOUNT/FA_CATCHUP_AMOUNT against SLA_EXPENSE_NET and POSTED_LINKED_SLA_NET, showing FA_SLA_DIFFERENCE, SLA_POSTED_LINK_DIFFERENCE, UNLINKED_EXPENSE_LINES, and SLA_PERIOD_MISMATCH_LINES.
+                ```
         }
 
         column ACTIVITY_TYPE (
@@ -929,10 +939,7 @@ page 72 (
         name: FA to SLA to GL Bridge
         type: plSqlDynamicContent
         source {
-            plsqlCode:
-                ```plsql
-                xxme_fa_close_pkg.render_bridge(to_number(:P72_LEDGER_ID),:P72_BOOK_TYPE_CODE,:P72_PERIOD_NAME);
-                ```
+            plsqlCode: xxme_fa_close_pkg.render_bridge(to_number(:P72_LEDGER_ID),:P72_BOOK_TYPE_CODE,:P72_PERIOD_NAME);
         }
         layout {
             sequence: 10
@@ -1017,10 +1024,7 @@ page 72 (
         name: Validate Fixed Assets context
         type: executeCode
         source {
-            plsqlCode:
-                ```plsql
-                xxme_fa_close_pkg.validate_p72_context;
-                ```
+            plsqlCode: xxme_fa_close_pkg.validate_p72_context;
         }
         execution {
             sequence: 5

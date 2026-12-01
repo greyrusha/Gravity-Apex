@@ -295,6 +295,14 @@ page 22 (
         advanced {
             savedReportMappingIdentifier: 895156623912686645
         }
+        genAI {
+            naturalLanguageSupport: true
+            defaultSearchMode: searchModeAI
+            reportContext:
+                ```
+                Local historical AP Trial Balance snapshot (XX_AP_TRIAL_BALANCE_SNAP). OPEN_ACCOUNTED_AMOUNT is the remaining ledger-functional open balance (credit-positive); OPEN_ENTERED_AMOUNT and INVOICE_AMOUNT are in INVOICE_CURRENCY_CODE; ACCT_INVOICE_AMOUNT is original functional invoice amount (not remaining open balance). Rows can repeat at liability CCID + XLA entity + currency grain.
+                ```
+        }
 
         column ACCT_INVOICE_AMOUNT (
             type: plainText
@@ -887,9 +895,6 @@ page 22 (
 
     pageItem P22_DB_LINK (
         type: hidden
-        settings {
-            valueProtected: true
-        }
         layout {
             sequence: 10
             region: @snapshot-parameters

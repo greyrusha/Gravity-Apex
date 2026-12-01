@@ -314,6 +314,14 @@ page 33 (
         advanced {
             savedReportMappingIdentifier: 933160000000686655
         }
+        genAI {
+            naturalLanguageSupport: true
+            defaultSearchMode: searchModeAI
+            reportContext:
+                ```
+                Transaction/payment-schedule AR aging detail from the selected local AR snapshot. ACCOUNTED_BALANCE_ASOF is ledger-functional (debit-positive); ENTERED_BALANCE_ASOF is in CURRENCY_CODE; BUCKET_HEADING and DAYS_PAST_DUE reflect configured aging buckets; CONTROL_ACCOUNT_STATUS identifies control vs. non-control accounts.
+                ```
+        }
 
         column ACCOUNTED_BALANCE_ASOF (
             type: plainText
@@ -786,6 +794,14 @@ page 33 (
         advanced {
             savedReportMappingIdentifier: 933160000000686645
         }
+        genAI {
+            naturalLanguageSupport: true
+            defaultSearchMode: searchModeAI
+            reportContext:
+                ```
+                Customer-level AR aging summary from the selected local AR snapshot in ledger-functional currency (ACCOUNTED_BALANCE_ASOF, debit-positive). BUCKET_1_AMOUNT..BUCKET_7_AMOUNT correspond to the configured TMS aging bucket headings; CONTROL_EXCEPTION_AMOUNT tracks outside-control-account exposure; SCHEDULE_COUNT is payment schedule count.
+                ```
+        }
 
         column BUCKET_1_AMOUNT (
             type: link
@@ -1249,9 +1265,6 @@ page 33 (
 
     pageItem P33_AGING_BUCKET_ID (
         type: hidden
-        settings {
-            valueProtected: true
-        }
         layout {
             sequence: 100
             slot: body
@@ -1280,9 +1293,6 @@ page 33 (
 
     pageItem P33_BACK_URL (
         type: hidden
-        settings {
-            valueProtected: true
-        }
         layout {
             sequence: 104
             slot: body
@@ -1291,9 +1301,6 @@ page 33 (
 
     pageItem P33_BUCKET_1_LABEL (
         type: hidden
-        settings {
-            valueProtected: true
-        }
         layout {
             sequence: 105
             slot: body
@@ -1302,9 +1309,6 @@ page 33 (
 
     pageItem P33_BUCKET_2_LABEL (
         type: hidden
-        settings {
-            valueProtected: true
-        }
         layout {
             sequence: 106
             slot: body
@@ -1313,9 +1317,6 @@ page 33 (
 
     pageItem P33_BUCKET_3_LABEL (
         type: hidden
-        settings {
-            valueProtected: true
-        }
         layout {
             sequence: 107
             slot: body
@@ -1324,9 +1325,6 @@ page 33 (
 
     pageItem P33_BUCKET_4_LABEL (
         type: hidden
-        settings {
-            valueProtected: true
-        }
         layout {
             sequence: 108
             slot: body
@@ -1335,9 +1333,6 @@ page 33 (
 
     pageItem P33_BUCKET_5_LABEL (
         type: hidden
-        settings {
-            valueProtected: true
-        }
         layout {
             sequence: 109
             slot: body
@@ -1346,9 +1341,6 @@ page 33 (
 
     pageItem P33_BUCKET_6_LABEL (
         type: hidden
-        settings {
-            valueProtected: true
-        }
         layout {
             sequence: 110
             slot: body
@@ -1357,9 +1349,6 @@ page 33 (
 
     pageItem P33_BUCKET_7_LABEL (
         type: hidden
-        settings {
-            valueProtected: true
-        }
         layout {
             sequence: 111
             slot: body
@@ -1388,9 +1377,6 @@ page 33 (
 
     pageItem P33_DB_LINK (
         type: hidden
-        settings {
-            valueProtected: true
-        }
         layout {
             sequence: 10
             region: @ar-aging-context
@@ -1525,9 +1511,6 @@ page 33 (
 
     pageItem P33_SNAPSHOT_READY (
         type: hidden
-        settings {
-            valueProtected: true
-        }
         layout {
             sequence: 101
             slot: body

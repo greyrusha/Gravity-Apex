@@ -33,3 +33,13 @@ file "icons/app-icon-512.png" (
     charSet: utf-8
 )
 
+file "pdfjs/pdf.min.js" (
+    mimeType: text/javascript
+    charSet: utf-8
+)
+
+file "pdfjs/pdf.worker.min.js" (
+    mimeType: text/javascript
+    charSet: utf-8
+)
+

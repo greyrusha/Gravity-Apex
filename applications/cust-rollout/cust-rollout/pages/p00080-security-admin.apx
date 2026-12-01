@@ -1217,7 +1217,7 @@ page 80 (
         }
         lov {
             type: staticValues
-            staticValues: STATIC:Data Steward — Maker;DATA_STEWARD,Finance Approver — Checker;FINANCE_APPROVER,Read-Only Viewer;VIEWER,Rollout Administrator;ROLLOUT_ADMIN
+            staticValues: STATIC:Data Steward — Maker;DATA_STEWARD,Finance Approver — Checker;FINANCE_APPROVER,Read-Only Viewer;VIEWER
             displayExtraValues: false
             displayNullValue: false
         }
@@ -1314,7 +1314,7 @@ page 80 (
         }
         lov {
             type: staticValues
-            staticValues: STATIC:Enabled (Y);Y,Emergency Maintenance Lock (N);N
+            staticValues: STATIC:Enabled (Y);Y
             displayExtraValues: false
             displayNullValue: false
         }

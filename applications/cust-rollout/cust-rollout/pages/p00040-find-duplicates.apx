@@ -508,9 +508,10 @@ page 40 (
             plsqlCode:
                 ```plsql
                 declare
-                  l_proj_id number := xxcr_security_pkg.resolve_active_project(
+                  l_proj_id      number := xxcr_security_pkg.resolve_active_project(
                     to_number(:P0_PROJECT_ID default null on conversion error)
                   );
+                  l_resolved_cnt pls_integer := 0;
                 begin
                   if l_proj_id is not null then
                     for r_dup in (
@@ -523,8 +524,10 @@ page 40 (
                       xxcr_rollout_pkg.resolve_duplicate(
                         p_dup_id => r_dup.dup_id,
                         p_action => r_dup.resolution_action,
-                        p_note   => r_dup.resolution_note
+                        p_note   => r_dup.resolution_note,
+                        p_rescan => false
                       );
+                      l_resolved_cnt := l_resolved_cnt + 1;
                     end loop;
                 
                     if :REQUEST = 'AUTO_EXCLUDE_DUPS' then
@@ -533,7 +536,7 @@ page 40 (
                       begin
                         xxcr_rollout_pkg.auto_exclude_dormant_duplicates(l_proj_id, l_cnt);
                       end;
-                    elsif :REQUEST = 'RESCAN_DUPS' then
+                    elsif :REQUEST = 'RESCAN_DUPS' or l_resolved_cnt > 0 then
                       xxcr_rollout_pkg.find_duplicates(l_proj_id);
                       xxcr_rollout_pkg.validate_project(l_proj_id);
                     end if;
@@ -567,7 +570,8 @@ page 40 (
                 ```plsql
                 begin
                   :P0_PROJECT_ID := xxcr_security_pkg.resolve_active_project(
-                    to_number(:P0_PROJECT_ID default null on conversion error)
+                    to_number(:P0_PROJECT_ID default null on conversion error),
+                    'Y'
                   );
                 end;
                 ```

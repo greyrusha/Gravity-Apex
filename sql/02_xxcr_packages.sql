@@ -31,9 +31,17 @@ create or replace package xxcr_rollout_pkg as
     p_postal   in varchar2
   ) return varchar2 deterministic;
 
+  function get_gl_segment(
+    p_concat_segs in varchar2,
+    p_seg_pos     in pls_integer default 1
+  ) return varchar2 deterministic;
+
+  function get_balancing_segment_num(p_coa_id in number) return pls_integer;
+
   function remap_gl_bsv(
     p_concat_segs in varchar2,
-    p_new_bsv     in varchar2
+    p_new_bsv     in varchar2,
+    p_bsv_seg_pos in pls_integer default 1
   ) return varchar2 deterministic;
 
   -- Project & OU Metadata Management
@@ -53,7 +61,8 @@ create or replace package xxcr_rollout_pkg as
     p_payment_term       in varchar2,
     p_credit_curr        in varchar2,
     p_overall_limit      in varchar2,
-    p_trx_limit          in varchar2
+    p_trx_limit          in varchar2,
+    p_project_id         in number default null
   ) return varchar2;
 
   function validate_site_row(
@@ -86,7 +95,8 @@ create or replace package xxcr_rollout_pkg as
     p_stmt_cycle      in varchar2 default null,
     p_dunning_set     in varchar2 default null,
     p_autocash_rule   in varchar2 default null,
-    p_grouping_rule   in varchar2 default null
+    p_grouping_rule   in varchar2 default null,
+    p_project_id      in number   default null
   ) return varchar2;
 
   function validate_prof_amt_row(
@@ -121,8 +131,17 @@ create or replace package xxcr_rollout_pkg as
     p_tgt_bsv    in varchar2 default null
   );
 
-  -- Core Extract & Tier 1/2 Public API Enrichment from @ADG (100% DRIVING_SITE remote execution)
-  procedure extract_project_data(p_project_id in number);
+  -- Project Work Guard & Core Extract from @ADG (100% DRIVING_SITE remote execution)
+  procedure get_project_work_counts(
+    p_project_id  in  number,
+    p_mod_cnt     out number,
+    p_dup_res_cnt out number,
+    p_ack_cnt     out number
+  );
+  procedure extract_project_data(
+    p_project_id       in number,
+    p_force_discard_yn in varchar2 default 'N'
+  );
   procedure enrich_project_api_data(p_project_id in number);
   procedure refresh_site_activity(p_project_id in number);
 
@@ -153,7 +172,8 @@ create or replace package xxcr_rollout_pkg as
   procedure resolve_duplicate(
     p_dup_id in number,
     p_action in varchar2,
-    p_note   in varchar2 default null
+    p_note   in varchar2 default null,
+    p_rescan in boolean  default true
   );
 
   procedure auto_exclude_dormant_duplicates(
@@ -161,8 +181,23 @@ create or replace package xxcr_rollout_pkg as
     p_excluded_cnt out number
   );
 
-  -- 4-Stage Validation Engine
+  -- 4-Stage Validation Engine & Maker-Checker Finance Acknowledgements
   procedure validate_project(p_project_id in number);
+  procedure refresh_val_rollup(p_project_id in number);
+
+  procedure acknowledge_warning(
+    p_error_id          in number,
+    p_ack_yn            in varchar2,
+    p_admin_override_yn in varchar2 default 'N',
+    p_revalidate        in boolean  default true
+  );
+
+  procedure acknowledge_all_warnings(
+    p_project_id        in  number,
+    p_acked_cnt         out number,
+    p_skipped_cnt       out number,
+    p_admin_override_yn in  varchar2 default 'N'
+  );
 
   -- Connected Multi-Tab .xlsx Workbook Generator (Live Cross-Sheet Formulas)
   function generate_connected_xlsx(p_project_id in number) return blob;
@@ -264,21 +299,99 @@ create or replace package body xxcr_rollout_pkg as
     return l_hash;
   end compute_addr_hash;
 
+  function get_gl_segment(
+    p_concat_segs in varchar2,
+    p_seg_pos     in pls_integer default 1
+  ) return varchar2 deterministic is
+    l_str   varchar2(400) := trim(p_concat_segs);
+    l_pos   pls_integer   := greatest(nvl(p_seg_pos, 1), 1);
+    l_start pls_integer   := 1;
+    l_dot   pls_integer;
+  begin
+    if l_str is null then
+      return null;
+    end if;
+    for i in 1 .. l_pos loop
+      l_dot := instr(l_str, '.', l_start);
+      if i = l_pos then
+        if l_dot = 0 then
+          return substr(l_str, l_start);
+        else
+          return substr(l_str, l_start, l_dot - l_start);
+        end if;
+      end if;
+      exit when l_dot = 0;
+      l_start := l_dot + 1;
+    end loop;
+    return null;
+  end get_gl_segment;
+
+  function get_balancing_segment_num(p_coa_id in number) return pls_integer is
+    l_pos pls_integer := 1;
+  begin
+    if p_coa_id is null then
+      return 1;
+    end if;
+    select /*+ driving_site(sav) */ s.rn
+      into l_pos
+      from (
+        select seg.application_column_name,
+               row_number() over (order by seg.segment_num) as rn
+          from apps.fnd_id_flex_segments@adg seg
+         where seg.application_id = 101
+           and seg.id_flex_code = 'GL#'
+           and seg.id_flex_num = p_coa_id
+           and seg.enabled_flag = 'Y'
+      ) s,
+      apps.fnd_segment_attribute_values@adg sav
+     where sav.application_id = 101
+       and sav.id_flex_code = 'GL#'
+       and sav.id_flex_num = p_coa_id
+       and sav.application_column_name = s.application_column_name
+       and sav.segment_attribute_type = 'GL_BALANCING'
+       and sav.attribute_value = 'Y'
+     fetch first 1 row only;
+    return greatest(nvl(l_pos, 1), 1);
+  exception
+    when others then
+      return 1;
+  end get_balancing_segment_num;
+
   function remap_gl_bsv(
     p_concat_segs in varchar2,
-    p_new_bsv     in varchar2
+    p_new_bsv     in varchar2,
+    p_bsv_seg_pos in pls_integer default 1
   ) return varchar2 deterministic is
-    l_dot_pos pls_integer;
+    l_str   varchar2(400) := trim(p_concat_segs);
+    l_bsv   varchar2(60)  := trim(p_new_bsv);
+    l_pos   pls_integer   := greatest(nvl(p_bsv_seg_pos, 1), 1);
+    l_start pls_integer   := 1;
+    l_dot   pls_integer;
   begin
-    if p_concat_segs is null or trim(p_new_bsv) is null then
+    if l_str is null or l_bsv is null then
       return p_concat_segs;
     end if;
-    l_dot_pos := instr(p_concat_segs, '.');
-    if l_dot_pos > 1 then
-      return trim(p_new_bsv) || substr(p_concat_segs, l_dot_pos);
-    else
+    if l_pos = 1 then
+      l_dot := instr(l_str, '.');
+      if l_dot > 1 then
+        return l_bsv || substr(l_str, l_dot);
+      end if;
       return p_concat_segs;
     end if;
+
+    for i in 1 .. l_pos loop
+      l_dot := instr(l_str, '.', l_start);
+      if i = l_pos then
+        if l_dot = 0 then
+          return substr(l_str, 1, l_start - 1) || l_bsv;
+        else
+          return substr(l_str, 1, l_start - 1) || l_bsv || substr(l_str, l_dot);
+        end if;
+      end if;
+      exit when l_dot = 0;
+      l_start := l_dot + 1;
+    end loop;
+    return p_concat_segs;
   end remap_gl_bsv;
 
   ------------------------------------------------------------------------------
@@ -394,22 +507,20 @@ create or replace package body xxcr_rollout_pkg as
           from apps.fnd_territories_tl@adg ft
          where ft.language = 'US'
         union all
-        -- 7. Inventory Warehouses
-        select /*+ driving_site(mp) */
+        -- 7. Inventory Warehouses (OU-Striped via Operating Unit)
+        select /*+ driving_site(ood) */
                'WAREHOUSE',
-               null,
-               substr(mp.organization_code, 1, 240),
-               substr(mp.organization_code || ' — ' || hou.name, 1, 500),
-               to_char(mp.organization_id)
-          from apps.mtl_parameters@adg mp,
-               apps.hr_all_organization_units@adg hou
-         where hou.organization_id = mp.organization_id
-           and nvl(hou.date_to, trunc(sysdate) + 1) >= trunc(sysdate)
+               ood.operating_unit,
+               substr(ood.organization_code, 1, 240),
+               substr(ood.organization_code || ' — ' || ood.organization_name, 1, 500),
+               to_char(ood.organization_id)
+          from apps.org_organization_definitions@adg ood
+         where nvl(ood.disable_date, trunc(sysdate) + 1) >= trunc(sysdate)
         union all
-        -- 8. OM Order Types (Distinct Active Names)
+        -- 8. OM Order Types (OU-Striped Active Names)
         select /*+ driving_site(ot) */
                'ORDER_TYPE',
-               null,
+               ot.org_id,
                substr(ott.name, 1, 240),
                substr(ott.name || case when max(ott.description) is not null then ' — ' || max(ott.description) end, 1, 500),
                to_char(min(ot.transaction_type_id))
@@ -419,9 +530,9 @@ create or replace package body xxcr_rollout_pkg as
            and ott.language = 'US'
            and ot.transaction_type_code = 'ORDER'
            and trunc(sysdate) between nvl(ot.start_date_active, trunc(sysdate)) and nvl(ot.end_date_active, trunc(sysdate))
-         group by ott.name
+         group by ot.org_id, ott.name
         union all
-        -- 9. QP Price Lists (Distinct Active Names)
+        -- 9. QP Price Lists (Distinct Active Names - Global)
         select /*+ driving_site(plb) */
                'PRICE_LIST',
                null,
@@ -459,17 +570,25 @@ create or replace package body xxcr_rollout_pkg as
          where ol.lookup_type = 'FREIGHT_TERMS'
            and ol.enabled_flag = 'Y'
         union all
-        -- 12. Active Tax Classification Codes on Customer Site Uses
-        select /*+ driving_site(su) */
+        -- 12. Active E-Business Tax Classification Codes (OU-Striped via ZX Setup)
+        select /*+ driving_site(zr) */
                'TAX_CODE',
-               null,
-               substr(su.tax_code, 1, 240),
-               substr(su.tax_code, 1, 500),
-               null
-          from apps.hz_cust_site_uses_all@adg su
-         where su.status = 'A'
-           and su.tax_code is not null
-         group by su.tax_code
+               ptp.party_id,
+               substr(zr.tax_rate_code, 1, 240),
+               substr(zr.tax_rate_code || ' — ' || max(zr.tax_regime_code), 1, 500),
+               to_char(min(zr.tax_rate_id))
+          from apps.zx_rates_b@adg zr,
+               apps.zx_subscription_details@adg zsd,
+               apps.zx_party_tax_profile@adg ptp
+         where zsd.parent_first_pty_org_id = zr.content_owner_id
+           and zsd.tax_regime_code = zr.tax_regime_code
+           and ptp.party_tax_profile_id = zsd.first_pty_org_id
+           and ptp.party_type_code = 'OU'
+           and zr.active_flag = 'Y'
+           and nvl(zr.rate_type_code, 'PERCENTAGE') <> 'RECOVERY'
+           and trunc(sysdate) between zr.effective_from and nvl(zr.effective_to, trunc(sysdate))
+           and trunc(sysdate) between zsd.effective_from and nvl(zsd.effective_to, trunc(sysdate))
+         group by ptp.party_id, zr.tax_rate_code
         union all
         -- 13. AR Statement Cycles
         select /*+ driving_site(sc) */
@@ -510,15 +629,19 @@ create or replace package body xxcr_rollout_pkg as
           from apps.ar_dunning_letter_sets@adg dl
          where dl.status = 'A'
         union all
-        -- 17. AR Active Receipt Methods
-        select /*+ driving_site(rm) */
+        -- 17. AR Active Receipt Methods (OU-Striped via AR_RECEIPT_METHOD_ACCOUNTS_ALL)
+        select /*+ driving_site(rma) */
                'RECEIPT_METHOD',
-               null,
+               rma.org_id,
                substr(rm.name, 1, 240),
                substr(rm.name, 1, 500),
-               to_char(rm.receipt_method_id)
-          from apps.ar_receipt_methods@adg rm
-         where trunc(sysdate) between rm.start_date and nvl(rm.end_date, trunc(sysdate))
+               to_char(min(rm.receipt_method_id))
+          from apps.ar_receipt_methods@adg rm,
+               apps.ar_receipt_method_accounts_all@adg rma
+         where rma.receipt_method_id = rm.receipt_method_id
+           and trunc(sysdate) between rm.start_date and nvl(rm.end_date, trunc(sysdate))
+           and trunc(sysdate) between rma.start_date and nvl(rma.end_date, trunc(sysdate))
+         group by rma.org_id, rm.name
       );
 
     delete from xxcr_ebs_ref_lovs;
@@ -531,55 +654,83 @@ create or replace package body xxcr_rollout_pkg as
       );
   end refresh_ebs_ref_lovs;
 
-  function lov_exists(p_domain in varchar2, p_val in varchar2) return boolean is
-    l_cnt pls_integer;
-    l_v   varchar2(240) := upper(trim(p_val));
+  function lov_exists(
+    p_domain     in varchar2,
+    p_val        in varchar2,
+    p_project_id in number default null
+  ) return boolean is
+    l_cnt        pls_integer := 0;
+    l_v          varchar2(240) := upper(trim(p_val));
+    l_proj_id    number := coalesce(p_project_id, to_number(v('P0_PROJECT_ID') default null on conversion error));
+    l_tgt_org_id number;
+    l_src_org_id number;
+    l_eff_org_id number;
   begin
     if l_v is null then
       return true;
     end if;
+
+    if l_proj_id is not null then
+      for r_p in (
+        select tgt_org_id, src_org_id
+          from xxcr_projects
+         where project_id = l_proj_id
+      ) loop
+        l_tgt_org_id := r_p.tgt_org_id;
+        l_src_org_id := r_p.src_org_id;
+      end loop;
+      l_eff_org_id := coalesce(l_tgt_org_id, l_src_org_id);
+    end if;
+
     select count(*)
       into l_cnt
       from xxcr_ebs_ref_lovs
      where domain_code = p_domain
        and upper(return_value) = l_v
-       and active_yn = 'Y';
+       and active_yn = 'Y'
+       and (org_id is null or l_eff_org_id is null or org_id = l_eff_org_id);
     if l_cnt > 0 then
       return true;
     end if;
 
-    -- Also allow historical EBS source values already extracted on staged records
+    -- Historical EBS source fallback is scoped to the active project and only active in TBD mode (tgt_org_id IS NULL)
+    if l_proj_id is null or l_tgt_org_id is not null then
+      return false;
+    end if;
+
     if p_domain = 'CUSTOMER_CLASS' then
-      select count(*) into l_cnt from xxcr_stg_customers where upper(src_customer_class_code) = l_v and rownum = 1;
+      select count(*) into l_cnt from xxcr_stg_customers where project_id = l_proj_id and upper(src_customer_class_code) = l_v and rownum = 1;
     elsif p_domain = 'PROFILE_CLASS' then
-      select count(*) into l_cnt from xxcr_stg_customers where upper(src_profile_class_name) = l_v and rownum = 1;
+      select count(*) into l_cnt from xxcr_stg_customers where project_id = l_proj_id and upper(src_profile_class_name) = l_v and rownum = 1;
       if l_cnt = 0 then
-        select count(*) into l_cnt from xxcr_stg_site_uses where upper(src_profile_class_name) = l_v and rownum = 1;
+        select count(*) into l_cnt from xxcr_stg_site_uses where project_id = l_proj_id and upper(src_profile_class_name) = l_v and rownum = 1;
       end if;
     elsif p_domain = 'COLLECTOR' then
-      select count(*) into l_cnt from xxcr_stg_customers where upper(src_collector_name) = l_v and rownum = 1;
+      select count(*) into l_cnt from xxcr_stg_customers where project_id = l_proj_id and upper(src_collector_name) = l_v and rownum = 1;
       if l_cnt = 0 then
-        select count(*) into l_cnt from xxcr_stg_site_uses where upper(src_collector_name) = l_v and rownum = 1;
+        select count(*) into l_cnt from xxcr_stg_site_uses where project_id = l_proj_id and upper(src_collector_name) = l_v and rownum = 1;
       end if;
     elsif p_domain = 'PAYMENT_TERM' then
-      select count(*) into l_cnt from xxcr_stg_customers where upper(src_payment_term_name) = l_v and rownum = 1;
+      select count(*) into l_cnt from xxcr_stg_customers where project_id = l_proj_id and upper(src_payment_term_name) = l_v and rownum = 1;
       if l_cnt = 0 then
-        select count(*) into l_cnt from xxcr_stg_site_uses where upper(src_payment_term_name) = l_v and rownum = 1;
+        select count(*) into l_cnt from xxcr_stg_site_uses where project_id = l_proj_id and upper(src_payment_term_name) = l_v and rownum = 1;
       end if;
     elsif p_domain = 'ORDER_TYPE' then
-      select count(*) into l_cnt from xxcr_stg_site_uses where upper(src_order_type_name) = l_v and rownum = 1;
+      select count(*) into l_cnt from xxcr_stg_site_uses where project_id = l_proj_id and upper(src_order_type_name) = l_v and rownum = 1;
     elsif p_domain = 'PRICE_LIST' then
-      select count(*) into l_cnt from xxcr_stg_site_uses where upper(src_price_list_name) = l_v and rownum = 1;
+      select count(*) into l_cnt from xxcr_stg_site_uses where project_id = l_proj_id and upper(src_price_list_name) = l_v and rownum = 1;
     elsif p_domain = 'WAREHOUSE' then
-      select count(*) into l_cnt from xxcr_stg_site_uses where upper(src_warehouse_code) = l_v and rownum = 1;
+      select count(*) into l_cnt from xxcr_stg_site_uses where project_id = l_proj_id and upper(src_warehouse_code) = l_v and rownum = 1;
+    elsif p_domain = 'TAX_CODE' then
+      select count(*) into l_cnt from xxcr_stg_site_uses where project_id = l_proj_id and upper(src_tax_code) = l_v and rownum = 1;
     elsif p_domain = 'STATEMENT_CYCLE' then
-      select count(*) into l_cnt from xxcr_stg_site_uses where upper(src_statement_cycle_name) = l_v and rownum = 1;
+      select count(*) into l_cnt from xxcr_stg_site_uses where project_id = l_proj_id and upper(src_statement_cycle_name) = l_v and rownum = 1;
     elsif p_domain = 'AUTOCASH_RULE' then
-      select count(*) into l_cnt from xxcr_stg_site_uses where upper(src_autocash_rule_name) = l_v and rownum = 1;
+      select count(*) into l_cnt from xxcr_stg_site_uses where project_id = l_proj_id and upper(src_autocash_rule_name) = l_v and rownum = 1;
     elsif p_domain = 'GROUPING_RULE' then
-      select count(*) into l_cnt from xxcr_stg_site_uses where upper(src_grouping_rule_name) = l_v and rownum = 1;
+      select count(*) into l_cnt from xxcr_stg_site_uses where project_id = l_proj_id and upper(src_grouping_rule_name) = l_v and rownum = 1;
     elsif p_domain = 'DUNNING_SET' then
-      select count(*) into l_cnt from xxcr_stg_site_uses where upper(src_dunning_letter_set) = l_v and rownum = 1;
+      select count(*) into l_cnt from xxcr_stg_site_uses where project_id = l_proj_id and upper(src_dunning_letter_set) = l_v and rownum = 1;
     end if;
     return l_cnt > 0;
   end lov_exists;
@@ -618,10 +769,12 @@ create or replace package body xxcr_rollout_pkg as
     p_payment_term       in varchar2,
     p_credit_curr        in varchar2,
     p_overall_limit      in varchar2,
-    p_trx_limit          in varchar2
+    p_trx_limit          in varchar2,
+    p_project_id         in number default null
   ) return varchar2 is
-    l_ovr number;
-    l_trx number;
+    l_ovr     number;
+    l_trx     number;
+    l_proj_id number := coalesce(p_project_id, to_number(v('P0_PROJECT_ID') default null on conversion error));
   begin
     if upper(trim(nvl(p_include_yn, 'X'))) not in ('Y', 'N') then
       return 'Include must be Y or N.';
@@ -641,19 +794,19 @@ create or replace package body xxcr_rollout_pkg as
     if l_ovr is not null and l_trx is not null and l_ovr > 0 and l_trx > l_ovr then
       return 'Order Credit Limit (' || l_trx || ') cannot exceed Overall Credit Limit (' || l_ovr || ').';
     end if;
-    if not lov_exists('CUSTOMER_CLASS', p_cust_class) then
+    if not lov_exists('CUSTOMER_CLASS', p_cust_class, l_proj_id) then
       return 'Customer Class "' || trim(p_cust_class) || '" is not an active EBS Customer Class.';
     end if;
-    if not lov_exists('PROFILE_CLASS', p_profile_class) then
+    if not lov_exists('PROFILE_CLASS', p_profile_class, l_proj_id) then
       return 'Profile Class "' || trim(p_profile_class) || '" is not an active EBS Customer Profile Class.';
     end if;
-    if not lov_exists('COLLECTOR', p_collector) then
+    if not lov_exists('COLLECTOR', p_collector, l_proj_id) then
       return 'Collector "' || trim(p_collector) || '" is not an active EBS AR Collector.';
     end if;
-    if not lov_exists('PAYMENT_TERM', p_payment_term) then
+    if not lov_exists('PAYMENT_TERM', p_payment_term, l_proj_id) then
       return 'Payment Term "' || trim(p_payment_term) || '" is not an active EBS Payment Term.';
     end if;
-    if not lov_exists('CURRENCY', p_credit_curr) then
+    if not lov_exists('CURRENCY', p_credit_curr, l_proj_id) then
       return 'Credit Currency "' || trim(p_credit_curr) || '" is not an enabled ISO Currency in EBS.';
     end if;
     return null;
@@ -712,10 +865,12 @@ create or replace package body xxcr_rollout_pkg as
     p_stmt_cycle      in varchar2 default null,
     p_dunning_set     in varchar2 default null,
     p_autocash_rule   in varchar2 default null,
-    p_grouping_rule   in varchar2 default null
+    p_grouping_rule   in varchar2 default null,
+    p_project_id      in number   default null
   ) return varchar2 is
-    l_ovr number;
-    l_trx number;
+    l_ovr     number;
+    l_trx     number;
+    l_proj_id number := coalesce(p_project_id, to_number(v('P0_PROJECT_ID') default null on conversion error));
   begin
     if upper(trim(nvl(p_include_yn, 'X'))) not in ('Y', 'N') then
       return 'Site Use Include must be Y or N.';
@@ -735,37 +890,40 @@ create or replace package body xxcr_rollout_pkg as
     if l_ovr is not null and l_trx is not null and l_ovr > 0 and l_trx > l_ovr then
       return 'Order Credit Limit (' || l_trx || ') cannot exceed Overall Credit Limit (' || l_ovr || ').';
     end if;
-    if not lov_exists('PROFILE_CLASS', p_profile_class) then
+    if not lov_exists('PROFILE_CLASS', p_profile_class, l_proj_id) then
       return 'Profile Class "' || trim(p_profile_class) || '" is not an active EBS Profile Class.';
     end if;
-    if not lov_exists('COLLECTOR', p_collector) then
+    if not lov_exists('COLLECTOR', p_collector, l_proj_id) then
       return 'Collector "' || trim(p_collector) || '" is not an active EBS Collector.';
     end if;
-    if not lov_exists('PAYMENT_TERM', p_payment_term) then
+    if not lov_exists('PAYMENT_TERM', p_payment_term, l_proj_id) then
       return 'Payment Term "' || trim(p_payment_term) || '" is not an active EBS Payment Term.';
     end if;
-    if not lov_exists('CURRENCY', p_credit_curr) then
+    if not lov_exists('CURRENCY', p_credit_curr, l_proj_id) then
       return 'Credit Currency "' || trim(p_credit_curr) || '" is not an enabled EBS Currency.';
     end if;
-    if not lov_exists('WAREHOUSE', p_warehouse_code) then
-      return 'Warehouse "' || trim(p_warehouse_code) || '" is not a valid EBS Inventory Organization.';
+    if not lov_exists('WAREHOUSE', p_warehouse_code, l_proj_id) then
+      return 'Warehouse "' || trim(p_warehouse_code) || '" is not a valid EBS Inventory Organization for the active Operating Unit.';
     end if;
-    if not lov_exists('ORDER_TYPE', p_order_type) then
-      return 'Order Type "' || trim(p_order_type) || '" is not an active EBS OM Order Type.';
+    if not lov_exists('ORDER_TYPE', p_order_type, l_proj_id) then
+      return 'Order Type "' || trim(p_order_type) || '" is not an active EBS OM Order Type for the active Operating Unit.';
     end if;
-    if not lov_exists('PRICE_LIST', p_price_list) then
+    if not lov_exists('PRICE_LIST', p_price_list, l_proj_id) then
       return 'Price List "' || trim(p_price_list) || '" is not an active EBS QP Price List.';
     end if;
-    if not lov_exists('STATEMENT_CYCLE', p_stmt_cycle) then
+    if not lov_exists('TAX_CODE', p_tax_code, l_proj_id) then
+      return 'Tax Code "' || trim(p_tax_code) || '" is not an active E-Business Tax Rate Code for the active Operating Unit.';
+    end if;
+    if not lov_exists('STATEMENT_CYCLE', p_stmt_cycle, l_proj_id) then
       return 'Statement Cycle "' || trim(p_stmt_cycle) || '" is not an active EBS AR Statement Cycle.';
     end if;
-    if not lov_exists('DUNNING_SET', p_dunning_set) then
+    if not lov_exists('DUNNING_SET', p_dunning_set, l_proj_id) then
       return 'Dunning Letter Set "' || trim(p_dunning_set) || '" is not an active EBS AR Dunning Letter Set.';
     end if;
-    if not lov_exists('AUTOCASH_RULE', p_autocash_rule) then
+    if not lov_exists('AUTOCASH_RULE', p_autocash_rule, l_proj_id) then
       return 'AutoCash Rule "' || trim(p_autocash_rule) || '" is not an active EBS AR AutoCash Hierarchy.';
     end if;
-    if not lov_exists('GROUPING_RULE', p_grouping_rule) then
+    if not lov_exists('GROUPING_RULE', p_grouping_rule, l_proj_id) then
       return 'Grouping Rule "' || trim(p_grouping_rule) || '" is not a valid EBS AR AutoInvoice Grouping Rule.';
     end if;
     if not valid_gl_9seg(p_gl_rec) then
@@ -876,8 +1034,14 @@ create or replace package body xxcr_rollout_pkg as
     p_tgt_org_id in number default null,
     p_tgt_bsv    in varchar2 default null
   ) is
-    l_bsv varchar2(30) := trim(p_tgt_bsv);
+    l_bsv     varchar2(30) := trim(p_tgt_bsv);
+    l_coa_id  number;
+    l_bsv_pos pls_integer := 1;
+    l_began   boolean := false;
   begin
+    xxcr_ctx_pkg.begin_system_update;
+    l_began := true;
+
     update xxcr_projects
        set tgt_org_id = p_tgt_org_id,
            tgt_bsv    = l_bsv,
@@ -886,6 +1050,12 @@ create or replace package body xxcr_rollout_pkg as
 
     sync_project_metadata(p_project_id);
 
+    select coalesce(tgt_coa_id, src_coa_id)
+      into l_coa_id
+      from xxcr_projects
+     where project_id = p_project_id;
+    l_bsv_pos := get_balancing_segment_num(l_coa_id);
+
     update xxcr_stg_sites
        set tgt_org_id = p_tgt_org_id,
            updated_at = systimestamp
@@ -893,26 +1063,26 @@ create or replace package body xxcr_rollout_pkg as
 
     if l_bsv is not null then
       update xxcr_stg_site_uses
-         set tgt_gl_rec_concat     = remap_gl_bsv(nvl(tgt_gl_rec_concat, src_gl_rec_concat), l_bsv),
-             tgt_gl_rev_concat     = remap_gl_bsv(nvl(tgt_gl_rev_concat, src_gl_rev_concat), l_bsv),
-             tgt_gl_tax_concat     = remap_gl_bsv(nvl(tgt_gl_tax_concat, src_gl_tax_concat), l_bsv),
-             tgt_gl_freight_concat = remap_gl_bsv(nvl(tgt_gl_freight_concat, src_gl_freight_concat), l_bsv),
+         set tgt_gl_rec_concat     = remap_gl_bsv(nvl(tgt_gl_rec_concat, src_gl_rec_concat), l_bsv, l_bsv_pos),
+             tgt_gl_rev_concat     = remap_gl_bsv(nvl(tgt_gl_rev_concat, src_gl_rev_concat), l_bsv, l_bsv_pos),
+             tgt_gl_tax_concat     = remap_gl_bsv(nvl(tgt_gl_tax_concat, src_gl_tax_concat), l_bsv, l_bsv_pos),
+             tgt_gl_freight_concat = remap_gl_bsv(nvl(tgt_gl_freight_concat, src_gl_freight_concat), l_bsv, l_bsv_pos),
              updated_at            = systimestamp
        where project_id = p_project_id;
     else
-      -- Target BSV is blank/TBD: restore Segment 1 back to each row's Source BSV while keeping Segment 2..9 edits
+      -- Target BSV is blank/TBD: restore GL_BALANCING segment back to each row's Source BSV while keeping remaining segments
       update xxcr_stg_site_uses
-         set tgt_gl_rec_concat     = case when src_gl_rec_concat is not null and instr(src_gl_rec_concat, '.') > 1
-                                          then remap_gl_bsv(nvl(tgt_gl_rec_concat, src_gl_rec_concat), substr(src_gl_rec_concat, 1, instr(src_gl_rec_concat, '.') - 1))
+         set tgt_gl_rec_concat     = case when src_gl_rec_concat is not null and get_gl_segment(src_gl_rec_concat, l_bsv_pos) is not null
+                                          then remap_gl_bsv(nvl(tgt_gl_rec_concat, src_gl_rec_concat), get_gl_segment(src_gl_rec_concat, l_bsv_pos), l_bsv_pos)
                                           else nvl(tgt_gl_rec_concat, src_gl_rec_concat) end,
-             tgt_gl_rev_concat     = case when src_gl_rev_concat is not null and instr(src_gl_rev_concat, '.') > 1
-                                          then remap_gl_bsv(nvl(tgt_gl_rev_concat, src_gl_rev_concat), substr(src_gl_rev_concat, 1, instr(src_gl_rev_concat, '.') - 1))
+             tgt_gl_rev_concat     = case when src_gl_rev_concat is not null and get_gl_segment(src_gl_rev_concat, l_bsv_pos) is not null
+                                          then remap_gl_bsv(nvl(tgt_gl_rev_concat, src_gl_rev_concat), get_gl_segment(src_gl_rev_concat, l_bsv_pos), l_bsv_pos)
                                           else nvl(tgt_gl_rev_concat, src_gl_rev_concat) end,
-             tgt_gl_tax_concat     = case when src_gl_tax_concat is not null and instr(src_gl_tax_concat, '.') > 1
-                                          then remap_gl_bsv(nvl(tgt_gl_tax_concat, src_gl_tax_concat), substr(src_gl_tax_concat, 1, instr(src_gl_tax_concat, '.') - 1))
+             tgt_gl_tax_concat     = case when src_gl_tax_concat is not null and get_gl_segment(src_gl_tax_concat, l_bsv_pos) is not null
+                                          then remap_gl_bsv(nvl(tgt_gl_tax_concat, src_gl_tax_concat), get_gl_segment(src_gl_tax_concat, l_bsv_pos), l_bsv_pos)
                                           else nvl(tgt_gl_tax_concat, src_gl_tax_concat) end,
-             tgt_gl_freight_concat = case when src_gl_freight_concat is not null and instr(src_gl_freight_concat, '.') > 1
-                                          then remap_gl_bsv(nvl(tgt_gl_freight_concat, src_gl_freight_concat), substr(src_gl_freight_concat, 1, instr(src_gl_freight_concat, '.') - 1))
+             tgt_gl_freight_concat = case when src_gl_freight_concat is not null and get_gl_segment(src_gl_freight_concat, l_bsv_pos) is not null
+                                          then remap_gl_bsv(nvl(tgt_gl_freight_concat, src_gl_freight_concat), get_gl_segment(src_gl_freight_concat, l_bsv_pos), l_bsv_pos)
                                           else nvl(tgt_gl_freight_concat, src_gl_freight_concat) end,
              updated_at            = systimestamp
        where project_id = p_project_id;
@@ -920,6 +1090,16 @@ create or replace package body xxcr_rollout_pkg as
 
     sync_deltas(p_project_id);
     validate_project(p_project_id);
+    if l_began then
+      xxcr_ctx_pkg.end_system_update;
+      l_began := false;
+    end if;
+  exception
+    when others then
+      if l_began then
+        xxcr_ctx_pkg.end_system_update;
+      end if;
+      raise;
   end update_target_scope;
 
   procedure seed_default_project(p_project_id out number) is
@@ -972,17 +1152,30 @@ create or replace package body xxcr_rollout_pkg as
     p_description     in  varchar2 default null,
     p_new_project_id  out number
   ) is
-    l_code  varchar2(50)  := upper(regexp_replace(trim(p_project_code), '[^A-Za-z0-9_-]+', '_'));
-    l_name  varchar2(200) := trim(p_project_name);
-    l_bsv   varchar2(30)  := trim(p_tgt_bsv);
-    l_re    varchar2(60)  := nvl(trim(p_awp_seg7_re), '^1[0-9]{3}$');
-    l_mths  number        := nvl(p_active_months, 24);
-    l_cnt   pls_integer;
-    l_id    number;
+    l_raw_code varchar2(4000) := upper(regexp_replace(trim(p_project_code), '[^A-Za-z0-9_-]+', '_'));
+    l_raw_name varchar2(4000) := trim(p_project_name);
+    l_code     varchar2(50);
+    l_name     varchar2(200);
+    l_bsv      varchar2(30)   := trim(p_tgt_bsv);
+    l_re       varchar2(60)   := nvl(trim(p_awp_seg7_re), '^1[0-9]{3}$');
+    l_mths     number         := nvl(p_active_months, 24);
+    l_cnt      pls_integer;
+    l_id       number;
   begin
-    if l_code is null or l_name is null or p_src_org_id is null then
+    if l_raw_code is null or l_raw_name is null or p_src_org_id is null then
       raise_application_error(-20410, 'Project Code, Project Name, and Source Operating Unit are required to create a conversion project.');
     end if;
+
+    if length(l_raw_code) > 50 then
+      raise_application_error(-20533, 'Project Code cannot exceed 50 characters (received ' || length(l_raw_code) || ' characters).');
+    end if;
+
+    if length(l_raw_name) > 200 then
+      raise_application_error(-20533, 'Project Name cannot exceed 200 characters (received ' || length(l_raw_name) || ' characters).');
+    end if;
+
+    l_code := l_raw_code;
+    l_name := l_raw_name;
 
     select count(*) into l_cnt from xxcr_projects where upper(project_code) = l_code;
     if l_cnt > 0 then
@@ -1040,8 +1233,59 @@ create or replace package body xxcr_rollout_pkg as
   --    across AR (24M or Open AR), Open Sales Orders, and Active Service/Warranty
   --    Contracts in the Source Ledger / Operating Unit.
   ------------------------------------------------------------------------------
-  procedure extract_project_data(p_project_id in number) is
+  procedure get_project_work_counts(
+    p_project_id  in  number,
+    p_mod_cnt     out number,
+    p_dup_res_cnt out number,
+    p_ack_cnt     out number
+  ) is
+    l_last_ext timestamp with time zone;
+    l_c1 number := 0;
+    l_c2 number := 0;
+    l_c3 number := 0;
+    l_c4 number := 0;
+    l_c5 number := 0;
+    l_c6 number := 0;
+    l_c7 number := 0;
+    l_c8 number := 0;
+  begin
+    select nvl(last_extract_at, timestamp '1900-01-01 00:00:00 +00:00')
+      into l_last_ext
+      from xxcr_projects
+     where project_id = p_project_id;
+
+    select count(*) into l_c1 from xxcr_stg_customers     where project_id = p_project_id and user_updated_at > l_last_ext;
+    select count(*) into l_c2 from xxcr_stg_sites         where project_id = p_project_id and user_updated_at > l_last_ext;
+    select count(*) into l_c3 from xxcr_stg_site_uses     where project_id = p_project_id and user_updated_at > l_last_ext;
+    select count(*) into l_c4 from xxcr_stg_contacts      where project_id = p_project_id and user_updated_at > l_last_ext;
+    select count(*) into l_c5 from xxcr_stg_profile_amts  where project_id = p_project_id and user_updated_at > l_last_ext;
+    select count(*) into l_c6 from xxcr_stg_acct_relates  where project_id = p_project_id and user_updated_at > l_last_ext;
+    select count(*) into l_c7 from xxcr_stg_payment_instr where project_id = p_project_id and user_updated_at > l_last_ext;
+    select count(*) into l_c8 from xxcr_xls_deltas        where project_id = p_project_id and created_at > l_last_ext;
+
+    p_mod_cnt := l_c1 + l_c2 + l_c3 + l_c4 + l_c5 + l_c6 + l_c7 + l_c8;
+
+    select count(*)
+      into p_dup_res_cnt
+      from xxcr_duplicates
+     where project_id = p_project_id
+       and resolution_action <> 'OPEN';
+
+    select count(*)
+      into p_ack_cnt
+      from xxcr_val_errors
+     where project_id = p_project_id
+       and ack_yn = 'Y';
+  end get_project_work_counts;
+
+  procedure extract_project_data(
+    p_project_id       in number,
+    p_force_discard_yn in varchar2 default 'N'
+  ) is
     l_proj xxcr_projects%rowtype;
+    l_mod_cnt     number := 0;
+    l_dup_res_cnt number := 0;
+    l_ack_cnt     number := 0;
 
     type t_num_map is table of number index by varchar2(40);
     type t_str_map is table of varchar2(60) index by varchar2(40);
@@ -1203,6 +1447,7 @@ create or replace package body xxcr_rollout_pkg as
     l_last          pls_integer;
     l_csv           varchar2(32767);
     l_sql           clob;
+    l_began         boolean := false;
 
     function build_id_csv(p_list in t_id_list, p_from in pls_integer, p_to in pls_integer) return varchar2 is
       l_res varchar2(32767);
@@ -1216,6 +1461,26 @@ create or replace package body xxcr_rollout_pkg as
       return l_res;
     end build_id_csv;
   begin
+    get_project_work_counts(
+      p_project_id  => p_project_id,
+      p_mod_cnt     => l_mod_cnt,
+      p_dup_res_cnt => l_dup_res_cnt,
+      p_ack_cnt     => l_ack_cnt
+    );
+    if upper(trim(nvl(p_force_discard_yn, 'N'))) <> 'Y'
+       and (l_mod_cnt + l_dup_res_cnt + l_ack_cnt) > 0 then
+      raise_application_error(
+        -20530,
+        'Re-Extract Blocked: Project has existing cleansing work ('
+        || l_mod_cnt || ' user-edited row(s)/delta(s), '
+        || l_dup_res_cnt || ' resolved duplicate(s), '
+        || l_ack_cnt || ' acknowledged warning(s)). '
+        || 'Tick "Confirm Discard Existing Work" before re-extracting.'
+      );
+    end if;
+
+    xxcr_ctx_pkg.begin_system_update;
+    l_began := true;
     sync_project_metadata(p_project_id);
     select * into l_proj from xxcr_projects where project_id = p_project_id;
 
@@ -1225,7 +1490,12 @@ create or replace package body xxcr_rollout_pkg as
     l_awp_re        := nvl(trim(l_proj.filter_awp_seg7_re), '^1[0-9]{3}$');
     l_name_filter   := upper(trim(l_proj.filter_cust_name_like));
 
-    -- Clear prior staged data for this project before fresh extract
+    -- Clear prior staged data and Excel delta lineage for this project before fresh extract
+    delete from xxcr_xls_deltas    where project_id = p_project_id;
+    update xxcr_xls_imports
+       set status = 'SUPERSEDED'
+     where project_id = p_project_id
+       and status in ('APPLIED', 'APPLIED_WITH_ERRORS');
     delete from xxcr_val_errors    where project_id = p_project_id;
     delete from xxcr_duplicates    where project_id = p_project_id;
     delete from xxcr_stg_contacts  where project_id = p_project_id;
@@ -2217,6 +2487,16 @@ create or replace package body xxcr_rollout_pkg as
            last_extract_at = systimestamp,
            updated_at = systimestamp
      where project_id = p_project_id;
+    if l_began then
+      xxcr_ctx_pkg.end_system_update;
+      l_began := false;
+    end if;
+  exception
+    when others then
+      if l_began then
+        xxcr_ctx_pkg.end_system_update;
+      end if;
+      raise;
   end extract_project_data;
 
   procedure enrich_project_api_data(p_project_id in number) is
@@ -2367,6 +2647,7 @@ create or replace package body xxcr_rollout_pkg as
     l_cnt_ext    t_cnt_ext_tab;
 
   begin
+    xxcr_ctx_pkg.begin_system_update;
     select * into l_proj from xxcr_projects where project_id = p_project_id;
 
     -- Build fast lookup maps of currently staged Customers & Sites
@@ -2383,6 +2664,7 @@ create or replace package body xxcr_rollout_pkg as
     end loop;
 
     if l_cust_ids.count = 0 then
+      xxcr_ctx_pkg.end_system_update;
       return;
     end if;
 
@@ -3000,6 +3282,11 @@ create or replace package body xxcr_rollout_pkg as
 
       l_first := l_last + 1;
     end loop;
+    xxcr_ctx_pkg.end_system_update;
+  exception
+    when others then
+      xxcr_ctx_pkg.end_system_update;
+      raise;
   end enrich_project_api_data;
 
   procedure refresh_site_activity(p_project_id in number) is
@@ -3017,6 +3304,7 @@ create or replace package body xxcr_rollout_pkg as
     type t_su_act_tab is table of r_su_act;
     l_su_act        t_su_act_tab;
   begin
+    xxcr_ctx_pkg.begin_system_update;
     select * into l_proj from xxcr_projects where project_id = p_project_id;
     l_active_months := nvl(l_proj.filter_active_months, 24);
     l_cutoff_date   := add_months(trunc(sysdate), -l_active_months);
@@ -3124,6 +3412,11 @@ create or replace package body xxcr_rollout_pkg as
            src_open_so_cnt    = nvl(src_open_so_cnt, 0)
      where project_id = p_project_id
        and src_open_ar_amt is null;
+    xxcr_ctx_pkg.end_system_update;
+  exception
+    when others then
+      xxcr_ctx_pkg.end_system_update;
+      raise;
   end refresh_site_activity;
 
   ------------------------------------------------------------------------------
@@ -3131,15 +3424,22 @@ create or replace package body xxcr_rollout_pkg as
   ------------------------------------------------------------------------------
   procedure apply_mapping_rules(p_project_id in number) is
     l_tgt_bsv varchar2(30);
+    l_coa_id  number;
+    l_bsv_pos pls_integer := 1;
   begin
-    select tgt_bsv into l_tgt_bsv from xxcr_projects where project_id = p_project_id;
+    xxcr_ctx_pkg.begin_system_update;
+    select tgt_bsv, coalesce(tgt_coa_id, src_coa_id)
+      into l_tgt_bsv, l_coa_id
+      from xxcr_projects
+     where project_id = p_project_id;
 
     if l_tgt_bsv is not null then
+      l_bsv_pos := get_balancing_segment_num(l_coa_id);
       update xxcr_stg_site_uses
-         set tgt_gl_rec_concat     = remap_gl_bsv(nvl(tgt_gl_rec_concat, src_gl_rec_concat), l_tgt_bsv),
-             tgt_gl_rev_concat     = remap_gl_bsv(nvl(tgt_gl_rev_concat, src_gl_rev_concat), l_tgt_bsv),
-             tgt_gl_tax_concat     = remap_gl_bsv(nvl(tgt_gl_tax_concat, src_gl_tax_concat), l_tgt_bsv),
-             tgt_gl_freight_concat = remap_gl_bsv(nvl(tgt_gl_freight_concat, src_gl_freight_concat), l_tgt_bsv)
+         set tgt_gl_rec_concat     = remap_gl_bsv(nvl(tgt_gl_rec_concat, src_gl_rec_concat), l_tgt_bsv, l_bsv_pos),
+             tgt_gl_rev_concat     = remap_gl_bsv(nvl(tgt_gl_rev_concat, src_gl_rev_concat), l_tgt_bsv, l_bsv_pos),
+             tgt_gl_tax_concat     = remap_gl_bsv(nvl(tgt_gl_tax_concat, src_gl_tax_concat), l_tgt_bsv, l_bsv_pos),
+             tgt_gl_freight_concat = remap_gl_bsv(nvl(tgt_gl_freight_concat, src_gl_freight_concat), l_tgt_bsv, l_bsv_pos)
        where project_id = p_project_id;
     end if;
 
@@ -3192,6 +3492,11 @@ create or replace package body xxcr_rollout_pkg as
     end loop;
 
     sync_deltas(p_project_id);
+    xxcr_ctx_pkg.end_system_update;
+  exception
+    when others then
+      xxcr_ctx_pkg.end_system_update;
+      raise;
   end apply_mapping_rules;
 
   procedure bulk_manipulate_data(
@@ -3204,34 +3509,75 @@ create or replace package body xxcr_rollout_pkg as
     p_tax_code        in varchar2 default null,
     p_only_included   in varchar2 default 'Y'
   ) is
+    l_new_bsv  varchar2(30)  := trim(p_new_bsv);
+    l_pay_term varchar2(60)  := trim(p_payment_term);
+    l_whse     varchar2(10)  := trim(p_warehouse_code);
+    l_ord_type varchar2(100) := trim(p_order_type);
+    l_plist    varchar2(240) := trim(p_price_list);
+    l_tax_cd   varchar2(50)  := trim(p_tax_code);
+    l_coa_id   number;
+    l_bsv_pos  pls_integer := 1;
+    l_began    boolean := false;
   begin
-    if trim(p_new_bsv) is not null then
-      update xxcr_projects
-         set tgt_bsv = trim(p_new_bsv),
-             updated_at = systimestamp
-       where project_id = p_project_id;
+    -- Phase A: System Update — Target BSV remap is a project-level scope operation (does not stamp user_updated_by)
+    if l_new_bsv is not null then
+      begin
+        xxcr_ctx_pkg.begin_system_update;
+        l_began := true;
+
+        update xxcr_projects
+           set tgt_bsv    = l_new_bsv,
+               updated_at = systimestamp
+         where project_id = p_project_id;
+
+        select coalesce(tgt_coa_id, src_coa_id)
+          into l_coa_id
+          from xxcr_projects
+         where project_id = p_project_id;
+        l_bsv_pos := get_balancing_segment_num(l_coa_id);
+
+        update xxcr_stg_site_uses
+           set tgt_gl_rec_concat     = remap_gl_bsv(tgt_gl_rec_concat,     l_new_bsv, l_bsv_pos),
+               tgt_gl_rev_concat     = remap_gl_bsv(tgt_gl_rev_concat,     l_new_bsv, l_bsv_pos),
+               tgt_gl_tax_concat     = remap_gl_bsv(tgt_gl_tax_concat,     l_new_bsv, l_bsv_pos),
+               tgt_gl_freight_concat = remap_gl_bsv(tgt_gl_freight_concat, l_new_bsv, l_bsv_pos),
+               updated_at            = systimestamp
+         where project_id = p_project_id
+           and (p_only_included = 'N' or include_yn = 'Y');
+
+        if l_began then
+          xxcr_ctx_pkg.end_system_update;
+          l_began := false;
+        end if;
+      exception
+        when others then
+          if l_began then
+            xxcr_ctx_pkg.end_system_update;
+            l_began := false;
+          end if;
+          raise;
+      end;
     end if;
 
-    update xxcr_stg_site_uses
-       set tgt_gl_rec_concat     = case when trim(p_new_bsv) is not null then remap_gl_bsv(tgt_gl_rec_concat, trim(p_new_bsv)) else tgt_gl_rec_concat end,
-           tgt_gl_rev_concat     = case when trim(p_new_bsv) is not null then remap_gl_bsv(tgt_gl_rev_concat, trim(p_new_bsv)) else tgt_gl_rev_concat end,
-           tgt_gl_tax_concat     = case when trim(p_new_bsv) is not null then remap_gl_bsv(tgt_gl_tax_concat, trim(p_new_bsv)) else tgt_gl_tax_concat end,
-           tgt_gl_freight_concat = case when trim(p_new_bsv) is not null then remap_gl_bsv(tgt_gl_freight_concat, trim(p_new_bsv)) else tgt_gl_freight_concat end,
-           tgt_payment_term_name = coalesce(trim(p_payment_term), tgt_payment_term_name),
-           tgt_warehouse_code    = coalesce(trim(p_warehouse_code), tgt_warehouse_code),
-           tgt_order_type_name   = coalesce(trim(p_order_type), tgt_order_type_name),
-           tgt_price_list_name   = coalesce(trim(p_price_list), tgt_price_list_name),
-           tgt_tax_code          = coalesce(trim(p_tax_code), tgt_tax_code),
-           updated_at            = systimestamp
-     where project_id = p_project_id
-       and (p_only_included = 'N' or include_yn = 'Y');
-
-    if trim(p_payment_term) is not null then
-      update xxcr_stg_customers
-         set tgt_payment_term_name = trim(p_payment_term),
+    -- Phase B: Maker Data Edits — Bulk operational defaults run outside system-update mode so BIU triggers stamp user_updated_by
+    if coalesce(l_pay_term, l_whse, l_ord_type, l_plist, l_tax_cd) is not null then
+      update xxcr_stg_site_uses
+         set tgt_payment_term_name = coalesce(l_pay_term, tgt_payment_term_name),
+             tgt_warehouse_code    = coalesce(l_whse,     tgt_warehouse_code),
+             tgt_order_type_name   = coalesce(l_ord_type, tgt_order_type_name),
+             tgt_price_list_name   = coalesce(l_plist,    tgt_price_list_name),
+             tgt_tax_code          = coalesce(l_tax_cd,   tgt_tax_code),
              updated_at            = systimestamp
        where project_id = p_project_id
          and (p_only_included = 'N' or include_yn = 'Y');
+
+      if l_pay_term is not null then
+        update xxcr_stg_customers
+           set tgt_payment_term_name = l_pay_term,
+               updated_at            = systimestamp
+         where project_id = p_project_id
+           and (p_only_included = 'N' or include_yn = 'Y');
+      end if;
     end if;
 
     sync_deltas(p_project_id);
@@ -3245,6 +3591,7 @@ create or replace package body xxcr_rollout_pkg as
     c_acct_tag constant varchar2(40) := '[AUTO-EXCLUDED: Account]';
     c_site_tag constant varchar2(40) := '[AUTO-EXCLUDED: Site]';
   begin
+    xxcr_ctx_pkg.begin_system_update;
     -- A. Restore children that were ONLY auto-excluded if parent Account/Site was re-enabled to 'Y'
     update xxcr_stg_sites s
        set s.include_yn = 'Y',
@@ -3293,6 +3640,69 @@ create or replace package body xxcr_rollout_pkg as
            select 1 from xxcr_stg_sites s
             where s.stg_site_id = ct.stg_site_id
               and s.include_yn = 'Y'
+         )
+       );
+
+    update xxcr_stg_profile_amts pa
+       set pa.include_yn = 'Y',
+           pa.user_notes = trim(replace(pa.user_notes, c_acct_tag, '')),
+           pa.updated_at = systimestamp
+     where pa.project_id = p_project_id
+       and pa.include_yn = 'N'
+       and instr(nvl(pa.user_notes, '~'), c_acct_tag) > 0
+       and exists (
+         select 1 from xxcr_stg_customers c
+          where c.stg_cust_id = pa.stg_cust_id
+            and c.include_yn = 'Y'
+       )
+       and (
+         pa.stg_site_use_id is null
+         or exists (
+           select 1 from xxcr_stg_site_uses su
+            where su.stg_site_use_id = pa.stg_site_use_id
+              and su.include_yn = 'Y'
+         )
+       );
+
+    update xxcr_stg_acct_relates rel
+       set rel.include_yn = 'Y',
+           rel.user_notes = trim(replace(rel.user_notes, c_acct_tag, '')),
+           rel.updated_at = systimestamp
+     where rel.project_id = p_project_id
+       and rel.include_yn = 'N'
+       and instr(nvl(rel.user_notes, '~'), c_acct_tag) > 0
+       and exists (
+         select 1 from xxcr_stg_customers c
+          where c.stg_cust_id = rel.stg_cust_id
+            and c.include_yn = 'Y'
+       )
+       and (
+         rel.related_stg_cust_id is null
+         or exists (
+           select 1 from xxcr_stg_customers c2
+            where c2.stg_cust_id = rel.related_stg_cust_id
+              and c2.include_yn = 'Y'
+         )
+       );
+
+    update xxcr_stg_payment_instr pmt
+       set pmt.include_yn = 'Y',
+           pmt.user_notes = trim(replace(pmt.user_notes, c_acct_tag, '')),
+           pmt.updated_at = systimestamp
+     where pmt.project_id = p_project_id
+       and pmt.include_yn = 'N'
+       and instr(nvl(pmt.user_notes, '~'), c_acct_tag) > 0
+       and exists (
+         select 1 from xxcr_stg_customers c
+          where c.stg_cust_id = pmt.stg_cust_id
+            and c.include_yn = 'Y'
+       )
+       and (
+         pmt.stg_site_use_id is null
+         or exists (
+           select 1 from xxcr_stg_site_uses su
+            where su.stg_site_use_id = pmt.stg_site_use_id
+              and su.include_yn = 'Y'
          )
        );
 
@@ -3430,11 +3840,17 @@ create or replace package body xxcr_rollout_pkg as
          exists (select 1 from xxcr_stg_customers c where c.stg_cust_id = pmt.stg_cust_id and c.include_yn = 'N')
          or (pmt.stg_site_use_id is not null and exists (select 1 from xxcr_stg_site_uses su where su.stg_site_use_id = pmt.stg_site_use_id and su.include_yn = 'N'))
        );
+    xxcr_ctx_pkg.end_system_update;
+  exception
+    when others then
+      xxcr_ctx_pkg.end_system_update;
+      raise;
   end cascade_exclusions;
 
   procedure sync_deltas(p_project_id in number) is
     l_src_curr varchar2(15);
   begin
+    xxcr_ctx_pkg.begin_system_update;
     select nvl(src_currency_code, 'AUD') into l_src_curr from xxcr_projects where project_id = p_project_id;
 
     -- 0. Cascade any Account or Site Exclusions / Re-inclusions across all child tables
@@ -3453,13 +3869,15 @@ create or replace package body xxcr_rollout_pkg as
                or nvl(tgt_payment_term_name, '~')    <> nvl(src_payment_term_name, '~')
                or nvl(tgt_credit_currency, '~')      <> nvl(nvl(src_credit_currency, l_src_curr), '~')
                or nvl(tgt_overall_credit_limit, -1)  <> nvl(src_overall_credit_limit, -1)
+               or nvl(tgt_trx_credit_limit, -1)      <> nvl(src_trx_credit_limit, -1)
              then 'Y' else 'N' end,
            change_summary = trim(both ';' from
              case when nvl(tgt_account_number, '~') <> nvl(src_account_number, '~') then 'Acct#; ' end ||
              case when nvl(tgt_party_name, '~') <> nvl(src_party_name, '~') then 'Party Name; ' end ||
              case when nvl(tgt_payment_term_name, '~') <> nvl(src_payment_term_name, '~') then 'Payment Term; ' end ||
              case when nvl(tgt_credit_currency, '~') <> nvl(nvl(src_credit_currency, l_src_curr), '~') then 'Currency; ' end ||
-             case when nvl(tgt_overall_credit_limit, -1) <> nvl(src_overall_credit_limit, -1) then 'Credit Limit; ' end
+             case when nvl(tgt_overall_credit_limit, -1) <> nvl(src_overall_credit_limit, -1) then 'Credit Limit; ' end ||
+             case when nvl(tgt_trx_credit_limit, -1) <> nvl(src_trx_credit_limit, -1) then 'Order Limit; ' end
            )
      where project_id = p_project_id;
 
@@ -3467,6 +3885,7 @@ create or replace package body xxcr_rollout_pkg as
     for r in (
       select stg_site_id,
              src_party_site_id,
+             tgt_reuse_party_site_id,
              src_addr_hash,
              tgt_country,
              tgt_address1,
@@ -3494,7 +3913,7 @@ create or replace package body xxcr_rollout_pkg as
           r.tgt_country, r.tgt_address1, r.tgt_address2, r.tgt_address3, r.tgt_address4,
           r.tgt_city, r.tgt_state, r.tgt_province, r.tgt_county, r.tgt_postal_code
         );
-        if r.src_party_site_id is null or l_new_hash <> nvl(r.src_addr_hash, '~') then
+        if coalesce(r.tgt_reuse_party_site_id, r.src_party_site_id) is null or l_new_hash <> nvl(r.src_addr_hash, '~') then
           l_addr_chg := 'Y';
           l_mode     := 'NEW_ADDRESS';
         else
@@ -3563,6 +3982,11 @@ create or replace package body xxcr_rollout_pkg as
                or nvl(tgt_job_title, '~')     <> nvl(src_job_title, '~')
              then 'Y' else 'N' end
      where project_id = p_project_id;
+    xxcr_ctx_pkg.end_system_update;
+  exception
+    when others then
+      xxcr_ctx_pkg.end_system_update;
+      raise;
   end sync_deltas;
 
   ------------------------------------------------------------------------------
@@ -3570,6 +3994,7 @@ create or replace package body xxcr_rollout_pkg as
   ------------------------------------------------------------------------------
   procedure find_duplicates(p_project_id in number) is
   begin
+    xxcr_ctx_pkg.begin_system_update;
     delete from xxcr_duplicates
      where project_id = p_project_id
        and resolution_action = 'OPEN';
@@ -4038,12 +4463,18 @@ create or replace package body xxcr_rollout_pkg as
        set last_dup_scan_at = systimestamp,
            updated_at = systimestamp
      where project_id = p_project_id;
+    xxcr_ctx_pkg.end_system_update;
+  exception
+    when others then
+      xxcr_ctx_pkg.end_system_update;
+      raise;
   end find_duplicates;
 
   procedure resolve_duplicate(
     p_dup_id in number,
     p_action in varchar2,
-    p_note   in varchar2 default null
+    p_note   in varchar2 default null,
+    p_rescan in boolean  default true
   ) is
     l_dup xxcr_duplicates%rowtype;
   begin
@@ -4081,20 +4512,48 @@ create or replace package body xxcr_rollout_pkg as
       end if;
       cascade_exclusions(p_project_id => l_dup.project_id, p_import_id => null);
     elsif p_action = 'REUSE_EXISTING' and l_dup.entity_level = 'ADDRESS_SITE' and l_dup.matched_stg_id is not null then
-      for r_surv in (select src_party_site_id, src_party_site_number, src_location_id from xxcr_stg_sites where stg_site_id = l_dup.matched_stg_id) loop
-        update xxcr_stg_sites
-           set src_party_site_id     = r_surv.src_party_site_id,
-               tgt_party_site_number = r_surv.src_party_site_number,
-               src_location_id       = r_surv.src_location_id,
-               address_mode          = 'REUSE_PARTY_SITE',
-               addr_changed_yn       = 'N',
-               user_notes            = substr(trim(user_notes || ' [Linked to Survivor PartySite ' || r_surv.src_party_site_number || ']'), 1, 1000)
-         where stg_site_id = l_dup.stg_row_id;
+      for r_surv in (
+        select src_party_site_id, src_party_site_number, src_location_id,
+               tgt_country, tgt_address1, tgt_address2, tgt_address3, tgt_address4,
+               tgt_city, tgt_state, tgt_province, tgt_county, tgt_postal_code
+          from xxcr_stg_sites
+         where stg_site_id = l_dup.matched_stg_id
+      ) loop
+        declare
+          l_surv_hash varchar2(64);
+        begin
+          l_surv_hash := compute_addr_hash(
+            r_surv.tgt_country, r_surv.tgt_address1, r_surv.tgt_address2, r_surv.tgt_address3, r_surv.tgt_address4,
+            r_surv.tgt_city, r_surv.tgt_state, r_surv.tgt_province, r_surv.tgt_county, r_surv.tgt_postal_code
+          );
+          update xxcr_stg_sites
+             set tgt_reuse_party_site_id = r_surv.src_party_site_id,
+                 tgt_reuse_location_id   = r_surv.src_location_id,
+                 tgt_party_site_number   = r_surv.src_party_site_number,
+                 tgt_country             = r_surv.tgt_country,
+                 tgt_address1            = r_surv.tgt_address1,
+                 tgt_address2            = r_surv.tgt_address2,
+                 tgt_address3            = r_surv.tgt_address3,
+                 tgt_address4            = r_surv.tgt_address4,
+                 tgt_city                = r_surv.tgt_city,
+                 tgt_state               = r_surv.tgt_state,
+                 tgt_province            = r_surv.tgt_province,
+                 tgt_county              = r_surv.tgt_county,
+                 tgt_postal_code         = r_surv.tgt_postal_code,
+                 src_addr_hash           = l_surv_hash,
+                 address_mode            = 'REUSE_PARTY_SITE',
+                 addr_changed_yn         = 'N',
+                 user_notes              = substr(trim(user_notes || ' [Linked to Survivor PartySite ' || r_surv.src_party_site_number || ']'), 1, 1000),
+                 updated_at              = systimestamp
+           where stg_site_id = l_dup.stg_row_id;
+        end;
       end loop;
     end if;
 
-    find_duplicates(l_dup.project_id);
-    validate_project(l_dup.project_id);
+    if nvl(p_rescan, true) then
+      find_duplicates(l_dup.project_id);
+      validate_project(l_dup.project_id);
+    end if;
   end resolve_duplicate;
 
   procedure auto_exclude_dormant_duplicates(
@@ -4210,12 +4669,152 @@ create or replace package body xxcr_rollout_pkg as
   end auto_exclude_dormant_duplicates;
 
   ------------------------------------------------------------------------------
-  -- 6. 4-Stage Validation Phase Engine
+  -- 6. 4-Stage Validation Phase Engine & Maker-Checker Finance Acknowledgements
   ------------------------------------------------------------------------------
+  procedure refresh_val_rollup(p_project_id in number) is
+    l_began boolean := false;
+  begin
+    xxcr_ctx_pkg.begin_system_update;
+    l_began := true;
+
+    update xxcr_stg_contacts ct
+       set val_error_count = (
+             select count(*) from xxcr_val_errors e
+              where e.project_id = p_project_id
+                and e.entity_level = 'CONTACT'
+                and e.stg_row_id = ct.stg_contact_id
+                and e.severity in ('ERROR', 'WARNING')
+           ),
+           val_status = coalesce((
+             select case
+                      when sum(case when e.severity = 'ERROR' then 1 else 0 end) > 0 then 'ERROR'
+                      when sum(case when e.severity = 'WARNING' and e.ack_yn = 'N' then 1 else 0 end) > 0 then 'WARNING'
+                      else 'VALID'
+                    end
+               from xxcr_val_errors e
+              where e.project_id = p_project_id and e.entity_level = 'CONTACT' and e.stg_row_id = ct.stg_contact_id
+           ), 'VALID')
+     where ct.project_id = p_project_id;
+
+    update xxcr_stg_site_uses su
+       set val_error_count = (
+             select count(*) from xxcr_val_errors e
+              where e.project_id = p_project_id and e.entity_level = 'SITE_USE' and e.stg_row_id = su.stg_site_use_id
+           ),
+           val_status = coalesce((
+             select case
+                      when sum(case when e.severity = 'ERROR' then 1 else 0 end) > 0 then 'ERROR'
+                      when sum(case when e.severity = 'WARNING' and e.ack_yn = 'N' then 1 else 0 end) > 0 then 'WARNING'
+                      else 'VALID'
+                    end
+               from xxcr_val_errors e
+              where e.project_id = p_project_id and e.entity_level = 'SITE_USE' and e.stg_row_id = su.stg_site_use_id
+           ), 'VALID')
+     where su.project_id = p_project_id;
+
+    update xxcr_stg_sites s
+       set val_error_count = (
+             select count(*) from xxcr_val_errors e
+              where e.project_id = p_project_id and e.entity_level = 'SITE' and e.stg_row_id = s.stg_site_id
+           ) + (
+             select nvl(sum(su.val_error_count), 0) from xxcr_stg_site_uses su
+              where su.stg_site_id = s.stg_site_id and su.include_yn = 'Y'
+           ),
+           val_status = case
+             when exists (
+               select 1 from xxcr_val_errors e
+                where e.project_id = p_project_id and e.entity_level = 'SITE' and e.stg_row_id = s.stg_site_id and e.severity = 'ERROR'
+             ) or exists (
+               select 1 from xxcr_stg_site_uses su
+                where su.stg_site_id = s.stg_site_id and su.include_yn = 'Y' and su.val_status = 'ERROR'
+             ) then 'ERROR'
+             when exists (
+               select 1 from xxcr_val_errors e
+                where e.project_id = p_project_id and e.entity_level = 'SITE' and e.stg_row_id = s.stg_site_id and e.severity = 'WARNING' and e.ack_yn = 'N'
+             ) or exists (
+               select 1 from xxcr_stg_site_uses su
+                where su.stg_site_id = s.stg_site_id and su.include_yn = 'Y' and su.val_status = 'WARNING'
+             ) then 'WARNING'
+             else 'VALID'
+           end
+     where s.project_id = p_project_id;
+
+    -- All-or-Nothing Hierarchy Rollup to Customer Level
+    update xxcr_stg_customers c
+       set val_error_count = (
+             select count(*) from xxcr_val_errors e
+              where e.project_id = p_project_id and e.entity_level = 'CUSTOMER' and e.stg_row_id = c.stg_cust_id
+           ) + (
+             select nvl(sum(s.val_error_count), 0) from xxcr_stg_sites s
+              where s.stg_cust_id = c.stg_cust_id and s.include_yn = 'Y'
+           ),
+           val_status = case
+             when exists (
+               select 1 from xxcr_val_errors e
+                where e.project_id = p_project_id and e.entity_level = 'CUSTOMER' and e.stg_row_id = c.stg_cust_id and e.severity = 'ERROR'
+             ) or exists (
+               select 1 from xxcr_stg_sites s
+                where s.stg_cust_id = c.stg_cust_id and s.include_yn = 'Y' and s.val_status = 'ERROR'
+             ) then 'ERROR'
+             when exists (
+               select 1 from xxcr_val_errors e
+                where e.project_id = p_project_id and e.entity_level = 'CUSTOMER' and e.stg_row_id = c.stg_cust_id and e.severity = 'WARNING' and e.ack_yn = 'N'
+             ) or exists (
+               select 1 from xxcr_stg_sites s
+                where s.stg_cust_id = c.stg_cust_id and s.include_yn = 'Y' and s.val_status = 'WARNING'
+             ) then 'WARNING'
+             else 'VALID'
+           end
+     where c.project_id = p_project_id;
+
+    update xxcr_projects
+       set last_validate_at = systimestamp,
+           status = case when status = 'DRAFT' then 'VALIDATED' else status end,
+           updated_at = systimestamp
+     where project_id = p_project_id;
+
+    if l_began then
+      xxcr_ctx_pkg.end_system_update;
+      l_began := false;
+    end if;
+  exception
+    when others then
+      if l_began then
+        xxcr_ctx_pkg.end_system_update;
+      end if;
+      raise;
+  end refresh_val_rollup;
+
   procedure validate_project(p_project_id in number) is
     l_proj xxcr_projects%rowtype;
+    type r_ack_snap is record (
+      ack_by varchar2(100),
+      ack_at timestamp with time zone
+    );
+    type t_ack_map is table of r_ack_snap index by varchar2(1000);
+    l_ack_map    t_ack_map;
+    l_ack_key    varchar2(1000);
+    l_bsv_pos    pls_integer := 1;
+    l_eff_org_id number;
+    l_ou_sev     varchar2(10);
+    l_began      boolean := false;
   begin
+    xxcr_ctx_pkg.begin_system_update;
+    l_began := true;
     select * into l_proj from xxcr_projects where project_id = p_project_id;
+
+    -- H1: Snapshot existing Finance Acknowledgements before refreshing findings
+    for r_ack in (
+      select entity_level, stg_row_id, error_code, column_name, invalid_value, ack_by, ack_at
+        from xxcr_val_errors
+       where project_id = p_project_id
+         and ack_yn = 'Y'
+    ) loop
+      l_ack_key := r_ack.entity_level || '|' || r_ack.stg_row_id || '|' || r_ack.error_code
+                   || '|' || nvl(r_ack.column_name, '~') || '|' || substr(nvl(r_ack.invalid_value, '~'), 1, 500);
+      l_ack_map(l_ack_key).ack_by := r_ack.ack_by;
+      l_ack_map(l_ack_key).ack_at := r_ack.ack_at;
+    end loop;
 
     delete from xxcr_val_errors where project_id = p_project_id;
 
@@ -4336,23 +4935,25 @@ create or replace package body xxcr_rollout_pkg as
        and su.tgt_site_use_code = 'BILL_TO'
        and trim(su.tgt_gl_rec_concat) is null;
 
-    -- 3.2 Target Legal Entity Balancing Segment Value (BSV) Mismatch on GL Accounts
+    -- 3.2 Target Legal Entity Balancing Segment Value (BSV) Mismatch on GL Accounts (Dynamic GL_BALANCING Segment)
     if l_proj.tgt_bsv is not null then
+      l_bsv_pos := get_balancing_segment_num(coalesce(l_proj.tgt_coa_id, l_proj.src_coa_id));
       insert into xxcr_val_errors (
         project_id, val_stage, entity_level, stg_row_id, account_number, site_ref_code,
         column_name, invalid_value, severity, error_code, error_message, suggested_fix
       )
       select p_project_id, '3_EBS_TARGET_RULES', 'SITE_USE', su.stg_site_use_id, su.tgt_account_number, su.site_ref_code,
              'TGT_GL_REC_CONCAT', su.tgt_gl_rec_concat, 'ERROR', 'VAL-302',
-             'Receivable GL Account Balancing Segment ''' || substr(su.tgt_gl_rec_concat, 1, instr(su.tgt_gl_rec_concat, '.') - 1) ||
-             ''' does not match Target Legal Entity BSV ''' || l_proj.tgt_bsv || '''.',
-             'Run "Apply Target BSV Remapping" or update Segment 1 to ' || l_proj.tgt_bsv || '.'
+             'Receivable GL Account Balancing Segment (Segment ' || l_bsv_pos || ') '''
+             || get_gl_segment(su.tgt_gl_rec_concat, l_bsv_pos)
+             || ''' does not match Target Legal Entity BSV ''' || l_proj.tgt_bsv || '''.',
+             'Run "Apply Target BSV Remapping" or update Segment ' || l_bsv_pos || ' to ' || l_proj.tgt_bsv || '.'
         from xxcr_stg_site_uses su
        where su.project_id = p_project_id
          and su.include_yn = 'Y'
          and su.tgt_gl_rec_concat is not null
-         and instr(su.tgt_gl_rec_concat, '.') > 1
-         and substr(su.tgt_gl_rec_concat, 1, instr(su.tgt_gl_rec_concat, '.') - 1) <> l_proj.tgt_bsv;
+         and get_gl_segment(su.tgt_gl_rec_concat, l_bsv_pos) is not null
+         and get_gl_segment(su.tgt_gl_rec_concat, l_bsv_pos) <> l_proj.tgt_bsv;
     end if;
 
     -- 3.3BILL_TO Missing Payment Terms
@@ -4369,6 +4970,427 @@ create or replace package body xxcr_rollout_pkg as
        and su.include_yn = 'Y'
        and su.tgt_site_use_code = 'BILL_TO'
        and trim(su.tgt_payment_term_name) is null;
+
+    -- 3.4 H4: OU-Scoped Reference Value Check (ORDER_TYPE, WAREHOUSE, TAX_CODE, RECEIPT_METHOD)
+    l_eff_org_id := coalesce(l_proj.tgt_org_id, l_proj.src_org_id);
+    l_ou_sev     := case when l_proj.tgt_org_id is not null then 'ERROR' else 'WARNING' end;
+
+    insert into xxcr_val_errors (
+      project_id, val_stage, entity_level, stg_row_id, account_number, site_ref_code,
+      column_name, invalid_value, severity, error_code, error_message, suggested_fix
+    )
+    select p_project_id, '3_EBS_TARGET_RULES', 'SITE_USE', su.stg_site_use_id, su.tgt_account_number, su.site_ref_code,
+           'TGT_ORDER_TYPE_NAME', su.tgt_order_type_name, l_ou_sev, 'VAL-304',
+           'Order Type "' || su.tgt_order_type_name || '" is not active in effective Operating Unit (' || l_eff_org_id || ').',
+           'Select an active OM Order Type valid for OU ' || l_eff_org_id || '.'
+      from xxcr_stg_site_uses su
+     where su.project_id = p_project_id
+       and su.include_yn = 'Y'
+       and trim(su.tgt_order_type_name) is not null
+       and not exists (
+         select 1 from xxcr_ebs_ref_lovs l
+          where l.domain_code = 'ORDER_TYPE'
+            and l.active_yn = 'Y'
+            and upper(l.return_value) = upper(trim(su.tgt_order_type_name))
+            and (l.org_id is null or l_eff_org_id is null or l.org_id = l_eff_org_id)
+       )
+    union all
+    select p_project_id, '3_EBS_TARGET_RULES', 'SITE_USE', su.stg_site_use_id, su.tgt_account_number, su.site_ref_code,
+           'TGT_WAREHOUSE_CODE', su.tgt_warehouse_code, l_ou_sev, 'VAL-304',
+           'Warehouse "' || su.tgt_warehouse_code || '" does not belong to effective Operating Unit (' || l_eff_org_id || ').',
+           'Select an active Inventory Organization belonging to OU ' || l_eff_org_id || '.'
+      from xxcr_stg_site_uses su
+     where su.project_id = p_project_id
+       and su.include_yn = 'Y'
+       and trim(su.tgt_warehouse_code) is not null
+       and not exists (
+         select 1 from xxcr_ebs_ref_lovs l
+          where l.domain_code = 'WAREHOUSE'
+            and l.active_yn = 'Y'
+            and upper(l.return_value) = upper(trim(su.tgt_warehouse_code))
+            and (l.org_id is null or l_eff_org_id is null or l.org_id = l_eff_org_id)
+       )
+    union all
+    select p_project_id, '3_EBS_TARGET_RULES', 'SITE_USE', su.stg_site_use_id, su.tgt_account_number, su.site_ref_code,
+           'TGT_TAX_CODE', su.tgt_tax_code, l_ou_sev, 'VAL-304',
+           'Tax Rate Code "' || su.tgt_tax_code || '" is not subscribed/active in E-Business Tax (ZX) for Operating Unit (' || l_eff_org_id || ').',
+           'Select an active ZX Output Tax Classification Code for OU ' || l_eff_org_id || '.'
+      from xxcr_stg_site_uses su
+     where su.project_id = p_project_id
+       and su.include_yn = 'Y'
+       and trim(su.tgt_tax_code) is not null
+       and not exists (
+         select 1 from xxcr_ebs_ref_lovs l
+          where l.domain_code = 'TAX_CODE'
+            and l.active_yn = 'Y'
+            and upper(l.return_value) = upper(trim(su.tgt_tax_code))
+            and (l.org_id is null or l_eff_org_id is null or l.org_id = l_eff_org_id)
+       )
+    union all
+    select p_project_id, '3_EBS_TARGET_RULES',
+           decode(pmt.stg_site_use_id, null, 'CUSTOMER', 'SITE_USE'),
+           nvl(pmt.stg_site_use_id, pmt.stg_cust_id),
+           pmt.tgt_account_number, pmt.site_ref_code,
+           'TGT_RECEIPT_METHOD_NAME', pmt.tgt_receipt_method_name, l_ou_sev, 'VAL-304',
+           'Receipt Method "' || pmt.tgt_receipt_method_name || '" has no active bank account assignment in Operating Unit (' || l_eff_org_id || ').',
+           'Select an active AR Receipt Method enabled for OU ' || l_eff_org_id || '.'
+      from xxcr_stg_payment_instr pmt
+     where pmt.project_id = p_project_id
+       and pmt.include_yn = 'Y'
+       and trim(pmt.tgt_receipt_method_name) is not null
+       and not exists (
+         select 1 from xxcr_ebs_ref_lovs l
+          where l.domain_code = 'RECEIPT_METHOD'
+            and l.active_yn = 'Y'
+            and upper(l.return_value) = upper(trim(pmt.tgt_receipt_method_name))
+            and (l.org_id is null or l_eff_org_id is null or l.org_id = l_eff_org_id)
+       );
+
+    -- 3.5 M3: Set-Based Target COA CCID + Segment Values + Cross-Validation Rules (VAL-306)
+    if l_proj.tgt_coa_id is not null then
+      declare
+        type t_vset_tab  is table of number index by pls_integer;
+        type t_sname_tab is table of varchar2(60) index by pls_integer;
+        type t_fv_map    is table of boolean index by varchar2(120);
+        type t_seg_arr   is table of varchar2(60) index by pls_integer;
+        type r_cvr_line  is record (
+          rule_name varchar2(60),
+          inc_excl  varchar2(1),
+          low_vals  t_seg_arr,
+          high_vals t_seg_arr
+        );
+        type t_cvr_lines is table of r_cvr_line;
+        type t_rule_list is table of varchar2(60);
+
+        l_vsets      t_vset_tab;
+        l_snames     t_sname_tab;
+        l_seg_cnt    pls_integer := 0;
+        l_fv_ok      t_fv_map;
+        l_cvr_lines  t_cvr_lines := t_cvr_lines();
+        l_rule_names t_rule_list := t_rule_list();
+        l_dyn_ins    varchar2(1) := 'N';
+        l_delim      varchar2(5) := '.';
+        l_unfound    pls_integer := 0;
+
+        function split_delim_seg(
+          p_str   in varchar2,
+          p_pos   in pls_integer,
+          p_delim in varchar2
+        ) return varchar2 is
+          l_s     varchar2(400) := trim(p_str);
+          l_start pls_integer   := 1;
+          l_idx   pls_integer;
+          l_d     varchar2(5)   := nvl(p_delim, '.');
+        begin
+          if l_s is null then
+            return null;
+          end if;
+          for i in 1 .. p_pos loop
+            l_idx := instr(l_s, l_d, l_start);
+            if i = p_pos then
+              if l_idx = 0 then
+                return substr(l_s, l_start);
+              else
+                return substr(l_s, l_start, l_idx - l_start);
+              end if;
+            end if;
+            exit when l_idx = 0;
+            l_start := l_idx + length(l_d);
+          end loop;
+          return null;
+        end split_delim_seg;
+
+        function cvr_line_matches(
+          p_segs in t_seg_arr,
+          p_line in r_cvr_line
+        ) return boolean is
+        begin
+          for k in 1 .. l_seg_cnt loop
+            if p_segs(k) is null or p_line.low_vals(k) is null or p_line.high_vals(k) is null then
+              return false;
+            end if;
+            if p_segs(k) < p_line.low_vals(k) or p_segs(k) > p_line.high_vals(k) then
+              return false;
+            end if;
+          end loop;
+          return true;
+        end cvr_line_matches;
+      begin
+        delete from xxcr_gl_val_work where project_id = p_project_id;
+
+        insert into xxcr_gl_val_work (
+          project_id, gl_concat, seg1, seg2, seg3, seg4, seg5, seg6, seg7, seg8, seg9
+        )
+        select p_project_id,
+               d.gl_concat,
+               get_gl_segment(d.gl_concat, 1),
+               get_gl_segment(d.gl_concat, 2),
+               get_gl_segment(d.gl_concat, 3),
+               get_gl_segment(d.gl_concat, 4),
+               get_gl_segment(d.gl_concat, 5),
+               get_gl_segment(d.gl_concat, 6),
+               get_gl_segment(d.gl_concat, 7),
+               get_gl_segment(d.gl_concat, 8),
+               get_gl_segment(d.gl_concat, 9)
+          from (
+            select trim(tgt_gl_rec_concat) as gl_concat
+              from xxcr_stg_site_uses where project_id = p_project_id and include_yn = 'Y' and trim(tgt_gl_rec_concat) is not null
+            union
+            select trim(tgt_gl_rev_concat)
+              from xxcr_stg_site_uses where project_id = p_project_id and include_yn = 'Y' and trim(tgt_gl_rev_concat) is not null
+            union
+            select trim(tgt_gl_tax_concat)
+              from xxcr_stg_site_uses where project_id = p_project_id and include_yn = 'Y' and trim(tgt_gl_tax_concat) is not null
+            union
+            select trim(tgt_gl_freight_concat)
+              from xxcr_stg_site_uses where project_id = p_project_id and include_yn = 'Y' and trim(tgt_gl_freight_concat) is not null
+          ) d;
+
+        update xxcr_gl_val_work w
+           set ccid_exists_yn = 'Y'
+         where w.project_id = p_project_id
+           and exists (
+             select /*+ driving_site(gcc) */ 1
+               from apps.gl_code_combinations@adg gcc
+              where gcc.chart_of_accounts_id = l_proj.tgt_coa_id
+                and gcc.enabled_flag = 'Y'
+                and gcc.summary_flag = 'N'
+                and trunc(sysdate) between nvl(gcc.start_date_active, trunc(sysdate)) and nvl(gcc.end_date_active, trunc(sysdate))
+                and gcc.segment1 = w.seg1
+                and gcc.segment2 = w.seg2
+                and gcc.segment3 = w.seg3
+                and gcc.segment4 = w.seg4
+                and gcc.segment5 = w.seg5
+                and gcc.segment6 = w.seg6
+                and gcc.segment7 = w.seg7
+                and gcc.segment8 = w.seg8
+                and gcc.segment9 = w.seg9
+           );
+
+        select count(*)
+          into l_unfound
+          from xxcr_gl_val_work
+         where project_id = p_project_id
+           and ccid_exists_yn = 'N';
+
+        if l_unfound > 0 then
+          begin
+            select /*+ driving_site(s) */
+                   nvl(s.dynamic_inserts_allowed_flag, 'N'),
+                   nvl(s.concatenated_segment_delimiter, '.')
+              into l_dyn_ins, l_delim
+              from apps.fnd_id_flex_structures@adg s
+             where s.application_id = 101
+               and s.id_flex_code = 'GL#'
+               and s.id_flex_num = l_proj.tgt_coa_id;
+          exception
+            when no_data_found then
+              l_dyn_ins := 'N';
+              l_delim   := '.';
+          end;
+
+          for r_seg in (
+            select /*+ driving_site(seg) */
+                   seg.segment_name,
+                   seg.flex_value_set_id
+              from apps.fnd_id_flex_segments@adg seg
+             where seg.application_id = 101
+               and seg.id_flex_code = 'GL#'
+               and seg.id_flex_num = l_proj.tgt_coa_id
+               and seg.enabled_flag = 'Y'
+             order by seg.segment_num
+          ) loop
+            l_seg_cnt := l_seg_cnt + 1;
+            exit when l_seg_cnt > 9;
+            l_vsets(l_seg_cnt)  := r_seg.flex_value_set_id;
+            l_snames(l_seg_cnt) := r_seg.segment_name;
+          end loop;
+          l_seg_cnt := least(l_seg_cnt, 9);
+
+          for r_fv in (
+            select /*+ driving_site(fv) */
+                   fv.flex_value_set_id || '|' || fv.flex_value as fv_key
+              from apps.fnd_flex_values@adg fv
+             where fv.flex_value_set_id in (
+                     select /*+ driving_site(seg) */ seg.flex_value_set_id
+                       from apps.fnd_id_flex_segments@adg seg
+                      where seg.application_id = 101
+                        and seg.id_flex_code = 'GL#'
+                        and seg.id_flex_num = l_proj.tgt_coa_id
+                        and seg.enabled_flag = 'Y'
+                   )
+               and fv.enabled_flag = 'Y'
+               and nvl(fv.summary_flag, 'N') = 'N'
+               and trunc(sysdate) between nvl(fv.start_date_active, trunc(sysdate)) and nvl(fv.end_date_active, trunc(sysdate))
+               and exists (
+                     select 1
+                       from xxcr_gl_val_work w
+                      where w.project_id = p_project_id
+                        and w.ccid_exists_yn = 'N'
+                        and fv.flex_value in (w.seg1, w.seg2, w.seg3, w.seg4, w.seg5, w.seg6, w.seg7, w.seg8, w.seg9)
+                   )
+          ) loop
+            l_fv_ok(r_fv.fv_key) := true;
+          end loop;
+
+          for r_cvr in (
+            select /*+ driving_site(r) */
+                   r.flex_validation_rule_name as rule_name,
+                   l.include_exclude_indicator as inc_excl,
+                   l.concatenated_segments_low  as low_str,
+                   l.concatenated_segments_high as high_str
+              from apps.fnd_flex_validation_rules@adg r,
+                   apps.fnd_flex_validation_rule_lines@adg l
+             where r.application_id = 101
+               and r.id_flex_code = 'GL#'
+               and r.id_flex_num = l_proj.tgt_coa_id
+               and r.enabled_flag = 'Y'
+               and trunc(sysdate) between nvl(r.start_date_active, trunc(sysdate)) and nvl(r.end_date_active, trunc(sysdate))
+               and l.application_id = r.application_id
+               and l.id_flex_code = r.id_flex_code
+               and l.id_flex_num = r.id_flex_num
+               and l.flex_validation_rule_name = r.flex_validation_rule_name
+               and l.enabled_flag = 'Y'
+             order by r.flex_validation_rule_name, l.include_exclude_indicator desc
+          ) loop
+            declare
+              l_idx  pls_integer;
+              l_seen boolean := false;
+            begin
+              for i in 1 .. l_rule_names.count loop
+                if l_rule_names(i) = r_cvr.rule_name then
+                  l_seen := true;
+                  exit;
+                end if;
+              end loop;
+              if not l_seen then
+                l_rule_names.extend;
+                l_rule_names(l_rule_names.count) := r_cvr.rule_name;
+              end if;
+
+              l_cvr_lines.extend;
+              l_idx := l_cvr_lines.count;
+              l_cvr_lines(l_idx).rule_name := r_cvr.rule_name;
+              l_cvr_lines(l_idx).inc_excl  := r_cvr.inc_excl;
+              for k in 1 .. l_seg_cnt loop
+                l_cvr_lines(l_idx).low_vals(k)  := split_delim_seg(r_cvr.low_str,  k, l_delim);
+                l_cvr_lines(l_idx).high_vals(k) := split_delim_seg(r_cvr.high_str, k, l_delim);
+              end loop;
+            end;
+          end loop;
+
+          for r_w in (
+            select gl_concat, seg1, seg2, seg3, seg4, seg5, seg6, seg7, seg8, seg9
+              from xxcr_gl_val_work
+             where project_id = p_project_id
+               and ccid_exists_yn = 'N'
+          ) loop
+            declare
+              l_segs     t_seg_arr;
+              l_bad_segs varchar2(400) := null;
+              l_fail_cvr varchar2(60)  := null;
+              l_sev      varchar2(10);
+              l_msg      varchar2(500);
+            begin
+              l_segs(1) := r_w.seg1;
+              l_segs(2) := r_w.seg2;
+              l_segs(3) := r_w.seg3;
+              l_segs(4) := r_w.seg4;
+              l_segs(5) := r_w.seg5;
+              l_segs(6) := r_w.seg6;
+              l_segs(7) := r_w.seg7;
+              l_segs(8) := r_w.seg8;
+              l_segs(9) := r_w.seg9;
+
+              for k in 1 .. l_seg_cnt loop
+                if l_segs(k) is null or not l_fv_ok.exists(l_vsets(k) || '|' || l_segs(k)) then
+                  l_bad_segs := l_bad_segs
+                                || case when l_bad_segs is not null then ', ' end
+                                || l_snames(k) || '=' || nvl(l_segs(k), 'NULL');
+                end if;
+              end loop;
+
+              if l_bad_segs is not null then
+                l_sev := 'ERROR';
+                l_msg := substr('Invalid or inactive segment value(s) in Target COA ' || l_proj.tgt_coa_id || ': ' || l_bad_segs, 1, 500);
+              else
+                for r_i in 1 .. l_rule_names.count loop
+                  declare
+                    l_rname    varchar2(60) := l_rule_names(r_i);
+                    l_has_inc  boolean := false;
+                    l_inc_hit  boolean := false;
+                    l_excl_hit boolean := false;
+                  begin
+                    for l_i in 1 .. l_cvr_lines.count loop
+                      if l_cvr_lines(l_i).rule_name = l_rname then
+                        if l_cvr_lines(l_i).inc_excl = 'I' then
+                          l_has_inc := true;
+                          if cvr_line_matches(l_segs, l_cvr_lines(l_i)) then
+                            l_inc_hit := true;
+                          end if;
+                        elsif l_cvr_lines(l_i).inc_excl = 'E' then
+                          if cvr_line_matches(l_segs, l_cvr_lines(l_i)) then
+                            l_excl_hit := true;
+                          end if;
+                        end if;
+                      end if;
+                    end loop;
+                    if (l_has_inc and not l_inc_hit) or l_excl_hit then
+                      l_fail_cvr := l_rname;
+                      exit;
+                    end if;
+                  end;
+                end loop;
+
+                if l_fail_cvr is not null then
+                  l_sev := 'ERROR';
+                  l_msg := 'Cross-Validation Rule violation (' || l_fail_cvr || ') in Target COA ' || l_proj.tgt_coa_id || '.';
+                elsif l_dyn_ins = 'Y' then
+                  l_sev := 'WARNING';
+                  l_msg := 'Combination not yet in GL_CODE_COMBINATIONS for COA ' || l_proj.tgt_coa_id || ' (segments & CVRs valid; Dynamic Insertion enabled).';
+                else
+                  l_sev := 'ERROR';
+                  l_msg := 'Combination does not exist in GL_CODE_COMBINATIONS for Target COA ' || l_proj.tgt_coa_id || ' and Dynamic Insertion is disabled.';
+                end if;
+              end if;
+
+              update xxcr_gl_val_work
+                 set val_severity = l_sev,
+                     val_message  = l_msg
+               where project_id = p_project_id
+                 and gl_concat = r_w.gl_concat;
+            end;
+          end loop;
+
+          insert into xxcr_val_errors (
+            project_id, val_stage, entity_level, stg_row_id, account_number, site_ref_code,
+            column_name, invalid_value, severity, error_code, error_message, suggested_fix
+          )
+          select p_project_id, '3_EBS_TARGET_RULES', 'SITE_USE', g.stg_site_use_id, g.tgt_account_number, g.site_ref_code,
+                 g.col_name, g.gl_concat, w.val_severity, 'VAL-306', w.val_message,
+                 'Enter an active Target COA ' || l_proj.tgt_coa_id || ' GL account combination that passes segment & Cross-Validation Rules.'
+            from (
+              select stg_site_use_id, tgt_account_number, site_ref_code, 'TGT_GL_REC_CONCAT' as col_name, trim(tgt_gl_rec_concat) as gl_concat
+                from xxcr_stg_site_uses where project_id = p_project_id and include_yn = 'Y' and trim(tgt_gl_rec_concat) is not null
+              union all
+              select stg_site_use_id, tgt_account_number, site_ref_code, 'TGT_GL_REV_CONCAT', trim(tgt_gl_rev_concat)
+                from xxcr_stg_site_uses where project_id = p_project_id and include_yn = 'Y' and trim(tgt_gl_rev_concat) is not null
+              union all
+              select stg_site_use_id, tgt_account_number, site_ref_code, 'TGT_GL_TAX_CONCAT', trim(tgt_gl_tax_concat)
+                from xxcr_stg_site_uses where project_id = p_project_id and include_yn = 'Y' and trim(tgt_gl_tax_concat) is not null
+              union all
+              select stg_site_use_id, tgt_account_number, site_ref_code, 'TGT_GL_FREIGHT_CONCAT', trim(tgt_gl_freight_concat)
+                from xxcr_stg_site_uses where project_id = p_project_id and include_yn = 'Y' and trim(tgt_gl_freight_concat) is not null
+            ) g,
+            xxcr_gl_val_work w
+           where w.project_id = p_project_id
+             and w.gl_concat = g.gl_concat
+             and w.val_severity is not null;
+        end if;
+
+        delete from xxcr_gl_val_work where project_id = p_project_id;
+      end;
+    end if;
 
     -- =========================================================================
     -- STAGE 4: TCA Shared-Object Protection & Duplicate Guards
@@ -4389,7 +5411,7 @@ create or replace package body xxcr_rollout_pkg as
        and s.addr_changed_yn = 'Y'
        and s.src_party_site_id is not null;
 
-    -- 4.2 Unresolved Duplicate Candidates Warning
+    -- 4.2 Unresolved Duplicate Candidates Warning (Customer, Site, Site Use)
     insert into xxcr_val_errors (
       project_id, val_stage, entity_level, stg_row_id, account_number, site_ref_code,
       column_name, invalid_value, severity, error_code, error_message, suggested_fix
@@ -4402,7 +5424,23 @@ create or replace package body xxcr_rollout_pkg as
            'Open "Find Duplicates" tab and choose Exclude Duplicate, Reuse Existing, or Keep Both.'
       from xxcr_duplicates d
      where d.project_id = p_project_id
-       and d.resolution_action = 'OPEN';
+       and d.resolution_action = 'OPEN'
+       and d.entity_level <> 'CONTACT';
+
+    -- 4.2b M2: Separate Informational Duplicate Contact Candidates into VAL-404 (INFO)
+    insert into xxcr_val_errors (
+      project_id, val_stage, entity_level, stg_row_id, account_number, site_ref_code,
+      column_name, invalid_value, severity, error_code, error_message, suggested_fix
+    )
+    select p_project_id, '4_SHARED_OBJECT_GUARD', 'CONTACT',
+           d.stg_row_id, d.account_number, d.site_ref_code,
+           'DUPLICATE_CHECK', d.match_rule || ' (' || d.similarity_score || '%)', 'INFO', 'VAL-404',
+           'Informational duplicate contact candidate (' || d.match_rule || ', Score ' || d.similarity_score || '%): ' || d.matched_display,
+           'Optional: review or auto-exclude duplicate contact roles on the "Find Duplicates" tab.'
+      from xxcr_duplicates d
+     where d.project_id = p_project_id
+       and d.resolution_action = 'OPEN'
+       and d.entity_level = 'CONTACT';
 
     -- 4.3 Restricted Party Screening / Denied Party Hold Compliance Warning (Tier 1 DFF TREX_RP_SCREENING = 'Y')
     insert into xxcr_val_errors (
@@ -4436,102 +5474,235 @@ create or replace package body xxcr_rollout_pkg as
        and pa.tgt_overall_credit_limit > 0
        and pa.tgt_trx_credit_limit > pa.tgt_overall_credit_limit;
 
+    -- H1: Restore prior Finance Acknowledgements where key and invalid_value are unchanged
+    if l_ack_map.count > 0 then
+      for r_new in (
+        select error_id, entity_level, stg_row_id, error_code, column_name, invalid_value
+          from xxcr_val_errors
+         where project_id = p_project_id
+           and severity = 'WARNING'
+      ) loop
+        l_ack_key := r_new.entity_level || '|' || r_new.stg_row_id || '|' || r_new.error_code
+                     || '|' || nvl(r_new.column_name, '~') || '|' || substr(nvl(r_new.invalid_value, '~'), 1, 500);
+        if l_ack_map.exists(l_ack_key) then
+          update xxcr_val_errors
+             set ack_yn = 'Y',
+                 ack_by = l_ack_map(l_ack_key).ack_by,
+                 ack_at = l_ack_map(l_ack_key).ack_at
+           where error_id = r_new.error_id;
+        end if;
+      end loop;
+    end if;
+
     -- =========================================================================
     -- Roll up Validation Status onto Staging Rows
     -- =========================================================================
-    update xxcr_stg_contacts ct
-       set val_error_count = (
-             select count(*) from xxcr_val_errors e
-              where e.project_id = p_project_id and e.entity_level = 'CONTACT' and e.stg_row_id = ct.stg_contact_id
-           ),
-           val_status = coalesce((
-             select case
-                      when sum(case when e.severity = 'ERROR' then 1 else 0 end) > 0 then 'ERROR'
-                      when sum(case when e.severity = 'WARNING' and e.ack_yn = 'N' then 1 else 0 end) > 0 then 'WARNING'
-                      else 'VALID'
-                    end
-               from xxcr_val_errors e
-              where e.project_id = p_project_id and e.entity_level = 'CONTACT' and e.stg_row_id = ct.stg_contact_id
-           ), 'VALID')
-     where ct.project_id = p_project_id;
+    refresh_val_rollup(p_project_id);
 
-    update xxcr_stg_site_uses su
-       set val_error_count = (
-             select count(*) from xxcr_val_errors e
-              where e.project_id = p_project_id and e.entity_level = 'SITE_USE' and e.stg_row_id = su.stg_site_use_id
-           ),
-           val_status = coalesce((
-             select case
-                      when sum(case when e.severity = 'ERROR' then 1 else 0 end) > 0 then 'ERROR'
-                      when sum(case when e.severity = 'WARNING' and e.ack_yn = 'N' then 1 else 0 end) > 0 then 'WARNING'
-                      else 'VALID'
-                    end
-               from xxcr_val_errors e
-              where e.project_id = p_project_id and e.entity_level = 'SITE_USE' and e.stg_row_id = su.stg_site_use_id
-           ), 'VALID')
-     where su.project_id = p_project_id;
-
-    update xxcr_stg_sites s
-       set val_error_count = (
-             select count(*) from xxcr_val_errors e
-              where e.project_id = p_project_id and e.entity_level = 'SITE' and e.stg_row_id = s.stg_site_id
-           ) + (
-             select nvl(sum(su.val_error_count), 0) from xxcr_stg_site_uses su
-              where su.stg_site_id = s.stg_site_id and su.include_yn = 'Y'
-           ),
-           val_status = case
-             when exists (
-               select 1 from xxcr_val_errors e
-                where e.project_id = p_project_id and e.entity_level = 'SITE' and e.stg_row_id = s.stg_site_id and e.severity = 'ERROR'
-             ) or exists (
-               select 1 from xxcr_stg_site_uses su
-                where su.stg_site_id = s.stg_site_id and su.include_yn = 'Y' and su.val_status = 'ERROR'
-             ) then 'ERROR'
-             when exists (
-               select 1 from xxcr_val_errors e
-                where e.project_id = p_project_id and e.entity_level = 'SITE' and e.stg_row_id = s.stg_site_id and e.severity = 'WARNING' and e.ack_yn = 'N'
-             ) or exists (
-               select 1 from xxcr_stg_site_uses su
-                where su.stg_site_id = s.stg_site_id and su.include_yn = 'Y' and su.val_status = 'WARNING'
-             ) then 'WARNING'
-             else 'VALID'
-           end
-     where s.project_id = p_project_id;
-
-    -- All-or-Nothing Hierarchy Rollup to Customer Level
-    update xxcr_stg_customers c
-       set val_error_count = (
-             select count(*) from xxcr_val_errors e
-              where e.project_id = p_project_id and e.entity_level = 'CUSTOMER' and e.stg_row_id = c.stg_cust_id
-           ) + (
-             select nvl(sum(s.val_error_count), 0) from xxcr_stg_sites s
-              where s.stg_cust_id = c.stg_cust_id and s.include_yn = 'Y'
-           ),
-           val_status = case
-             when exists (
-               select 1 from xxcr_val_errors e
-                where e.project_id = p_project_id and e.entity_level = 'CUSTOMER' and e.stg_row_id = c.stg_cust_id and e.severity = 'ERROR'
-             ) or exists (
-               select 1 from xxcr_stg_sites s
-                where s.stg_cust_id = c.stg_cust_id and s.include_yn = 'Y' and s.val_status = 'ERROR'
-             ) then 'ERROR'
-             when exists (
-               select 1 from xxcr_val_errors e
-                where e.project_id = p_project_id and e.entity_level = 'CUSTOMER' and e.stg_row_id = c.stg_cust_id and e.severity = 'WARNING' and e.ack_yn = 'N'
-             ) or exists (
-               select 1 from xxcr_stg_sites s
-                where s.stg_cust_id = c.stg_cust_id and s.include_yn = 'Y' and s.val_status = 'WARNING'
-             ) then 'WARNING'
-             else 'VALID'
-           end
-     where c.project_id = p_project_id;
-
-    update xxcr_projects
-       set last_validate_at = systimestamp,
-           status = case when status = 'DRAFT' then 'VALIDATED' else status end,
-           updated_at = systimestamp
-     where project_id = p_project_id;
+    if l_began then
+      xxcr_ctx_pkg.end_system_update;
+      l_began := false;
+    end if;
+  exception
+    when others then
+      if l_began then
+        xxcr_ctx_pkg.end_system_update;
+      end if;
+      raise;
   end validate_project;
+
+  function get_row_editor(
+    p_entity_level in varchar2,
+    p_stg_row_id   in number
+  ) return varchar2 is
+    l_editor varchar2(100);
+  begin
+    if p_stg_row_id is null then
+      return null;
+    end if;
+
+    if p_entity_level = 'CUSTOMER' then
+      select user_updated_by into l_editor from xxcr_stg_customers where stg_cust_id = p_stg_row_id;
+    elsif p_entity_level = 'SITE' then
+      select user_updated_by into l_editor from xxcr_stg_sites where stg_site_id = p_stg_row_id;
+    elsif p_entity_level = 'SITE_USE' then
+      select user_updated_by into l_editor from xxcr_stg_site_uses where stg_site_use_id = p_stg_row_id;
+    elsif p_entity_level = 'CONTACT' then
+      select user_updated_by into l_editor from xxcr_stg_contacts where stg_contact_id = p_stg_row_id;
+    end if;
+    return upper(trim(l_editor));
+  exception
+    when no_data_found then
+      return null;
+  end get_row_editor;
+
+  function user_edited_project(
+    p_project_id in number,
+    p_user       in varchar2
+  ) return boolean is
+    l_last_ext timestamp with time zone;
+    l_user     varchar2(100) := upper(trim(p_user));
+    l_cnt      pls_integer := 0;
+  begin
+    select nvl(last_extract_at, timestamp '1900-01-01 00:00:00 +00:00')
+      into l_last_ext
+      from xxcr_projects
+     where project_id = p_project_id;
+
+    select count(*) into l_cnt from xxcr_stg_customers     where project_id = p_project_id and upper(user_updated_by) = l_user and user_updated_at > l_last_ext and rownum = 1;
+    if l_cnt > 0 then return true; end if;
+    select count(*) into l_cnt from xxcr_stg_sites         where project_id = p_project_id and upper(user_updated_by) = l_user and user_updated_at > l_last_ext and rownum = 1;
+    if l_cnt > 0 then return true; end if;
+    select count(*) into l_cnt from xxcr_stg_site_uses     where project_id = p_project_id and upper(user_updated_by) = l_user and user_updated_at > l_last_ext and rownum = 1;
+    if l_cnt > 0 then return true; end if;
+    select count(*) into l_cnt from xxcr_stg_contacts      where project_id = p_project_id and upper(user_updated_by) = l_user and user_updated_at > l_last_ext and rownum = 1;
+    if l_cnt > 0 then return true; end if;
+    select count(*) into l_cnt from xxcr_stg_profile_amts  where project_id = p_project_id and upper(user_updated_by) = l_user and user_updated_at > l_last_ext and rownum = 1;
+    if l_cnt > 0 then return true; end if;
+    select count(*) into l_cnt from xxcr_stg_acct_relates  where project_id = p_project_id and upper(user_updated_by) = l_user and user_updated_at > l_last_ext and rownum = 1;
+    if l_cnt > 0 then return true; end if;
+    select count(*) into l_cnt from xxcr_stg_payment_instr where project_id = p_project_id and upper(user_updated_by) = l_user and user_updated_at > l_last_ext and rownum = 1;
+    return l_cnt > 0;
+  end user_edited_project;
+
+  procedure acknowledge_warning(
+    p_error_id          in number,
+    p_ack_yn            in varchar2,
+    p_admin_override_yn in varchar2 default 'N',
+    p_revalidate        in boolean  default true
+  ) is
+    l_err    xxcr_val_errors%rowtype;
+    l_ack    varchar2(1)   := upper(trim(nvl(p_ack_yn, 'N')));
+    l_ovr    varchar2(1)   := upper(trim(nvl(p_admin_override_yn, 'N')));
+    l_user   varchar2(100) := upper(trim(coalesce(sys_context('APEX$SESSION','APP_USER'), user)));
+    l_role   varchar2(30);
+    l_editor varchar2(100);
+  begin
+    begin
+      select * into l_err from xxcr_val_errors where error_id = p_error_id;
+    exception
+      when no_data_found then
+        raise_application_error(-20535, 'Validation finding #' || p_error_id || ' no longer exists (refresh the grid).');
+    end;
+
+    if not xxcr_security_pkg.can_approve_finance(l_err.project_id) then
+      raise_application_error(-20534, 'Finance Approver or Rollout Administrator access is required to acknowledge validation warnings.');
+    end if;
+
+    if l_ack not in ('Y', 'N') then
+      raise_application_error(-20535, 'Acknowledge flag must be Y or N.');
+    end if;
+
+    if l_ack = 'Y' then
+      if l_err.severity <> 'WARNING' then
+        raise_application_error(-20535, 'Only WARNING findings can be acknowledged; ERROR findings must be corrected in staging.');
+      end if;
+
+      l_role := xxcr_security_pkg.effective_role(l_err.project_id, l_user);
+
+      if l_role = 'FINANCE_APPROVER' and user_edited_project(l_err.project_id, l_user) then
+        raise_application_error(
+          -20536,
+          'Maker-Checker SoD Violation: You edited staging records on this project since extraction and cannot acknowledge warnings on the same project.'
+        );
+      end if;
+
+      l_editor := get_row_editor(l_err.entity_level, l_err.stg_row_id);
+      if l_editor = l_user and not (l_role = 'ROLLOUT_ADMIN' and l_ovr = 'Y') then
+        raise_application_error(
+          -20536,
+          'Maker-Checker SoD Violation: You edited this staging record (' || l_err.entity_level || ' #' || l_err.stg_row_id
+          || '); another Finance Approver must acknowledge its warning.'
+        );
+      end if;
+
+      update xxcr_val_errors
+         set ack_yn = 'Y',
+             ack_by = l_user,
+             ack_at = systimestamp
+       where error_id = p_error_id;
+
+      xxcr_security_pkg.log_security_event(
+        p_event_code => 'WARNING_ACK',
+        p_project_id => l_err.project_id,
+        p_details    => 'ErrorID=' || p_error_id || '; Code=' || l_err.error_code
+                        || case when l_editor = l_user and l_ovr = 'Y' then '; AdminOverride=Y' end
+      );
+    else
+      update xxcr_val_errors
+         set ack_yn = 'N',
+             ack_by = null,
+             ack_at = null
+       where error_id = p_error_id;
+
+      xxcr_security_pkg.log_security_event(
+        p_event_code => 'WARNING_UNACK',
+        p_project_id => l_err.project_id,
+        p_details    => 'ErrorID=' || p_error_id || '; Code=' || l_err.error_code
+      );
+    end if;
+
+    if nvl(p_revalidate, true) then
+      refresh_val_rollup(l_err.project_id);
+    end if;
+  end acknowledge_warning;
+
+  procedure acknowledge_all_warnings(
+    p_project_id        in  number,
+    p_acked_cnt         out number,
+    p_skipped_cnt       out number,
+    p_admin_override_yn in  varchar2 default 'N'
+  ) is
+    l_user   varchar2(100) := upper(trim(coalesce(sys_context('APEX$SESSION','APP_USER'), user)));
+    l_role   varchar2(30);
+    l_ovr    varchar2(1)   := upper(trim(nvl(p_admin_override_yn, 'N')));
+    l_editor varchar2(100);
+  begin
+    p_acked_cnt   := 0;
+    p_skipped_cnt := 0;
+
+    if not xxcr_security_pkg.can_approve_finance(p_project_id) then
+      raise_application_error(-20534, 'Finance Approver or Rollout Administrator access is required to acknowledge validation warnings.');
+    end if;
+
+    l_role := xxcr_security_pkg.effective_role(p_project_id, l_user);
+
+    if l_role = 'FINANCE_APPROVER' and user_edited_project(p_project_id, l_user) then
+      raise_application_error(
+        -20536,
+        'Maker-Checker SoD Violation: You edited staging records on this project since extraction and cannot acknowledge warnings on the same project.'
+      );
+    end if;
+
+    for r in (
+      select error_id, entity_level, stg_row_id
+        from xxcr_val_errors
+       where project_id = p_project_id
+         and severity = 'WARNING'
+         and ack_yn = 'N'
+    ) loop
+      l_editor := get_row_editor(r.entity_level, r.stg_row_id);
+      if l_editor = l_user and not (l_role = 'ROLLOUT_ADMIN' and l_ovr = 'Y') then
+        p_skipped_cnt := p_skipped_cnt + 1;
+      else
+        update xxcr_val_errors
+           set ack_yn = 'Y',
+               ack_by = l_user,
+               ack_at = systimestamp
+         where error_id = r.error_id;
+        p_acked_cnt := p_acked_cnt + 1;
+      end if;
+    end loop;
+
+    xxcr_security_pkg.log_security_event(
+      p_event_code => 'WARNINGS_SIGNED_OFF',
+      p_project_id => p_project_id,
+      p_details    => 'Acked=' || p_acked_cnt || '; Skipped(Maker-Checker)=' || p_skipped_cnt
+                      || case when l_role = 'ROLLOUT_ADMIN' and l_ovr = 'Y' then '; AdminOverride=Y' end
+    );
+
+    refresh_val_rollup(p_project_id);
+  end acknowledge_all_warnings;
 
   ------------------------------------------------------------------------------
   -- 7. Connected Multi-Tab .xlsx Workbook Generator (OpenXML + Live Formulas)
@@ -4877,47 +6048,51 @@ create or replace package body xxcr_rollout_pkg as
       buf_add('</row>');
       buf_add('<row r="5">');
       add_str('A5', 'ROUND-TRIP UPLOAD:', 2);
-      add_str('B5', '3) Save this single .xlsx file and drop it onto Customer Master Workbench -> Tab 5 (Connected Excel Upload & Audit) in APEX -> all edits & cascaded exclusions apply automatically.');
+      add_str('B5', '3) Save this single .xlsx file and drop it onto Customer Master Workbench -> Tab 8 (Connected Excel Upload & Audit) in APEX -> all edits & cascaded exclusions apply automatically.');
       buf_add('</row>');
-
-      buf_add('<row r="7">');
-      add_str('A7', 'Connected Worksheet', 1);
-      add_str('B7', 'Total Extracted Rows', 1);
-      add_str('C7', 'Effective Included (Y)', 1);
-      add_str('D7', 'Effective Excluded (N)', 1);
-      add_str('E7', '% Included', 1);
+      buf_add('<row r="6">');
+      add_str('A6', 'BLANK VS. CLEAR & UPDATE-ONLY:', 2);
+      add_str('B6', '4) Leaving a cell blank keeps the existing staged value in APEX. To explicitly clear a value to NULL, type #CLEAR#. Round-trip upload updates existing Stg_*_ID rows only (new rows are not inserted).');
       buf_add('</row>');
 
       buf_add('<row r="8">');
-      add_str('A8', '1_Customers (Accounts & Profiles)', 3);
-      add_f_num('B8', 'COUNTA(''1_Customers''!A2:A' || l_cust_rng || ')', l_cust_cnt, 5);
-      add_f_num('C8', 'COUNTIF(''1_Customers''!B2:B' || l_cust_rng || ',"Y")', l_c_inc, 5);
-      add_f_num('D8', 'COUNTIF(''1_Customers''!B2:B' || l_cust_rng || ',"N")', l_cust_cnt - l_c_inc, 5);
-      add_f_num('E8', 'IF(B8=0,0,ROUND(C8*100/B8,2))', case when l_cust_cnt > 0 then round(l_c_inc * 100 / l_cust_cnt, 2) else 0 end, 4);
+      add_str('A8', 'Connected Worksheet', 1);
+      add_str('B8', 'Total Extracted Rows', 1);
+      add_str('C8', 'Effective Included (Y)', 1);
+      add_str('D8', 'Effective Excluded (N)', 1);
+      add_str('E8', '% Included', 1);
       buf_add('</row>');
 
       buf_add('<row r="9">');
-      add_str('A9', '2_Addresses_Sites (Party & Acct Sites)', 3);
-      add_f_num('B9', 'COUNTA(''2_Addresses_Sites''!A2:A' || l_site_rng || ')', l_site_cnt, 5);
-      add_f_num('C9', 'COUNTIF(''2_Addresses_Sites''!C2:C' || l_site_rng || ',"Y")', l_s_inc, 5);
-      add_f_num('D9', 'COUNTIF(''2_Addresses_Sites''!C2:C' || l_site_rng || ',"N")', l_site_cnt - l_s_inc, 5);
-      add_f_num('E9', 'IF(B9=0,0,ROUND(C9*100/B9,2))', case when l_site_cnt > 0 then round(l_s_inc * 100 / l_site_cnt, 2) else 0 end, 4);
+      add_str('A9', '1_Customers (Accounts & Profiles)', 3);
+      add_f_num('B9', 'COUNTA(''1_Customers''!A2:A' || l_cust_rng || ')', l_cust_cnt, 5);
+      add_f_num('C9', 'COUNTIF(''1_Customers''!B2:B' || l_cust_rng || ',"Y")', l_c_inc, 5);
+      add_f_num('D9', 'COUNTIF(''1_Customers''!B2:B' || l_cust_rng || ',"N")', l_cust_cnt - l_c_inc, 5);
+      add_f_num('E9', 'IF(B9=0,0,ROUND(C9*100/B9,2))', case when l_cust_cnt > 0 then round(l_c_inc * 100 / l_cust_cnt, 2) else 0 end, 4);
       buf_add('</row>');
 
       buf_add('<row r="10">');
-      add_str('A10', '3_Site_Uses_GL (BILL_TO / SHIP_TO & GL)', 3);
-      add_f_num('B10', 'COUNTA(''3_Site_Uses_GL''!A2:A' || l_su_rng || ')', l_su_cnt, 5);
-      add_f_num('C10', 'COUNTIF(''3_Site_Uses_GL''!C2:C' || l_su_rng || ',"Y")', l_u_inc, 5);
-      add_f_num('D10', 'COUNTIF(''3_Site_Uses_GL''!C2:C' || l_su_rng || ',"N")', l_su_cnt - l_u_inc, 5);
-      add_f_num('E10', 'IF(B10=0,0,ROUND(C10*100/B10,2))', case when l_su_cnt > 0 then round(l_u_inc * 100 / l_su_cnt, 2) else 0 end, 4);
+      add_str('A10', '2_Addresses_Sites (Party & Acct Sites)', 3);
+      add_f_num('B10', 'COUNTA(''2_Addresses_Sites''!A2:A' || l_site_rng || ')', l_site_cnt, 5);
+      add_f_num('C10', 'COUNTIF(''2_Addresses_Sites''!C2:C' || l_site_rng || ',"Y")', l_s_inc, 5);
+      add_f_num('D10', 'COUNTIF(''2_Addresses_Sites''!C2:C' || l_site_rng || ',"N")', l_site_cnt - l_s_inc, 5);
+      add_f_num('E10', 'IF(B10=0,0,ROUND(C10*100/B10,2))', case when l_site_cnt > 0 then round(l_s_inc * 100 / l_site_cnt, 2) else 0 end, 4);
       buf_add('</row>');
 
       buf_add('<row r="11">');
-      add_str('A11', '4_Contacts (Roles, Emails & Phones)', 3);
-      add_f_num('B11', 'COUNTA(''4_Contacts''!A2:A' || l_ct_rng || ')', l_ct_cnt, 5);
-      add_f_num('C11', 'COUNTIF(''4_Contacts''!C2:C' || l_ct_rng || ',"Y")', l_t_inc, 5);
-      add_f_num('D11', 'COUNTIF(''4_Contacts''!C2:C' || l_ct_rng || ',"N")', l_ct_cnt - l_t_inc, 5);
-      add_f_num('E11', 'IF(B11=0,0,ROUND(C11*100/B11,2))', case when l_ct_cnt > 0 then round(l_t_inc * 100 / l_ct_cnt, 2) else 0 end, 4);
+      add_str('A11', '3_Site_Uses_GL (BILL_TO / SHIP_TO & GL)', 3);
+      add_f_num('B11', 'COUNTA(''3_Site_Uses_GL''!A2:A' || l_su_rng || ')', l_su_cnt, 5);
+      add_f_num('C11', 'COUNTIF(''3_Site_Uses_GL''!C2:C' || l_su_rng || ',"Y")', l_u_inc, 5);
+      add_f_num('D11', 'COUNTIF(''3_Site_Uses_GL''!C2:C' || l_su_rng || ',"N")', l_su_cnt - l_u_inc, 5);
+      add_f_num('E11', 'IF(B11=0,0,ROUND(C11*100/B11,2))', case when l_su_cnt > 0 then round(l_u_inc * 100 / l_su_cnt, 2) else 0 end, 4);
+      buf_add('</row>');
+
+      buf_add('<row r="12">');
+      add_str('A12', '4_Contacts (Roles, Emails & Phones)', 3);
+      add_f_num('B12', 'COUNTA(''4_Contacts''!A2:A' || l_ct_rng || ')', l_ct_cnt, 5);
+      add_f_num('C12', 'COUNTIF(''4_Contacts''!C2:C' || l_ct_rng || ',"Y")', l_t_inc, 5);
+      add_f_num('D12', 'COUNTIF(''4_Contacts''!C2:C' || l_ct_rng || ',"N")', l_ct_cnt - l_t_inc, 5);
+      add_f_num('E12', 'IF(B12=0,0,ROUND(C12*100/B12,2))', case when l_ct_cnt > 0 then round(l_t_inc * 100 / l_ct_cnt, 2) else 0 end, 4);
       buf_add('</row>');
 
       buf_add('</sheetData>');
@@ -5732,19 +6907,69 @@ create or replace package body xxcr_rollout_pkg as
     p_col_name     in varchar2,
     p_old_val      in varchar2,
     p_new_val      in varchar2,
-    p_change_type  in varchar2 default 'CELL_EDIT'
+    p_change_type  in varchar2 default 'CELL_EDIT',
+    p_applied_yn   in varchar2 default 'Y'
   ) is
+    l_applied varchar2(1) := case
+                               when p_change_type = 'ERROR' then 'N'
+                               when upper(trim(p_applied_yn)) = 'N' then 'N'
+                               else 'Y'
+                             end;
   begin
-    if nvl(trim(p_old_val), '~NULL~') <> nvl(trim(p_new_val), '~NULL~') then
+    if p_change_type = 'ERROR'
+       or nvl(trim(p_old_val), '~NULL~') <> nvl(trim(p_new_val), '~NULL~') then
       insert into xxcr_xls_deltas (
         import_id, project_id, sheet_name, entity_level, stg_row_id,
-        record_key, column_name, old_value, new_value, change_type
+        record_key, column_name, old_value, new_value, change_type, applied_yn
       ) values (
-        p_import_id, p_project_id, p_sheet_name, p_entity_level, p_stg_row_id,
-        p_record_key, p_col_name, p_old_val, p_new_val, p_change_type
+        p_import_id,
+        p_project_id,
+        substr(nvl(p_sheet_name, 'UNKNOWN'), 1, 60),
+        substr(nvl(p_entity_level, 'UNKNOWN'), 1, 30),
+        p_stg_row_id,
+        substr(nvl(p_record_key, 'ROW'), 1, 120),
+        substr(nvl(p_col_name, 'VALUE'), 1, 60),
+        substr(p_old_val, 1, 1000),
+        substr(p_new_val, 1, 1000),
+        substr(nvl(p_change_type, 'CELL_EDIT'), 1, 30),
+        l_applied
       );
     end if;
   end log_delta;
+
+  function create_import_header(
+    p_project_id in number,
+    p_file_name  in varchar2,
+    p_mime_type  in varchar2,
+    p_file_blob  in blob
+  ) return number is
+    pragma autonomous_transaction;
+    l_id number;
+  begin
+    insert into xxcr_xls_imports (
+      project_id, file_name, mime_type, file_blob, status
+    ) values (
+      p_project_id, p_file_name, p_mime_type, p_file_blob, 'PARSED'
+    ) returning import_id into l_id;
+    commit;
+    return l_id;
+  end create_import_header;
+
+  procedure mark_import_failed(
+    p_import_id in number,
+    p_err_msg   in varchar2
+  ) is
+    pragma autonomous_transaction;
+  begin
+    update xxcr_xls_imports
+       set status        = 'FAILED',
+           error_message = substr(p_err_msg, 1, 4000)
+     where import_id = p_import_id;
+    commit;
+  exception
+    when others then
+      rollback;
+  end mark_import_failed;
 
   procedure process_excel_upload(
     p_project_id   in number,
@@ -5757,10 +6982,18 @@ create or replace package body xxcr_rollout_pkg as
     l_import_id   number;
     l_rows_parsed number := 0;
     l_cells_mod   number := 0;
-    l_new_rows    number := 0;
+    l_err_cnt     number := 0;
+    l_new_rows    number := 0; -- Update-only round-trip: new_rows_added remains 0 (existing Stg_*_ID rows only)
 
     type t_col_arr is varray(50) of varchar2(4000);
     type t_hdr_map is table of pls_integer index by varchar2(100);
+    type r_sheet_rec is record (
+      sheet_display_name varchar2(4000),
+      sheet_file_name    varchar2(4000),
+      sheet_sequence     number
+    );
+    type t_sheet_tab is table of r_sheet_rec;
+    l_sheets t_sheet_tab := t_sheet_tab();
 
     function norm_hdr(p_hdr in varchar2) return varchar2 is
     begin
@@ -5785,6 +7018,42 @@ create or replace package body xxcr_rollout_pkg as
       return null;
     end get_cell;
 
+    function resolve_cell(
+      p_cell in varchar2,
+      p_cur  in varchar2
+    ) return varchar2 is
+    begin
+      if p_cell is null then
+        return p_cur;
+      elsif upper(trim(p_cell)) = '#CLEAR#' then
+        return null;
+      end if;
+      return p_cell;
+    end resolve_cell;
+
+    function resolve_num_cell(
+      p_cell   in varchar2,
+      p_cur    in number,
+      p_sheet  in varchar2,
+      p_entity in varchar2,
+      p_row_id in number,
+      p_key    in varchar2,
+      p_col    in varchar2
+    ) return number is
+      l_num number;
+    begin
+      if p_cell is null then
+        return p_cur;
+      elsif upper(trim(p_cell)) = '#CLEAR#' then
+        return null;
+      elsif parse_num_clean(p_cell, l_num) then
+        return l_num;
+      else
+        log_delta(l_import_id, p_project_id, p_sheet, p_entity, p_row_id, p_key, p_col, to_char(p_cur), p_cell, 'ERROR', 'N');
+        return p_cur;
+      end if;
+    end resolve_num_cell;
+
     function parse_yn(p_val in varchar2, p_default in varchar2 default 'Y') return varchar2 is
       l_v varchar2(30) := upper(trim(p_val));
     begin
@@ -5797,6 +7066,19 @@ create or replace package body xxcr_rollout_pkg as
       end if;
       return p_default;
     end parse_yn;
+
+    function resolve_yn_cell(
+      p_cell in varchar2,
+      p_cur  in varchar2
+    ) return varchar2 is
+    begin
+      if p_cell is null then
+        return p_cur;
+      elsif upper(trim(p_cell)) = '#CLEAR#' then
+        return null;
+      end if;
+      return parse_yn(p_cell, p_cur);
+    end resolve_yn_cell;
 
   begin
     -- Guard against uploading a Connected .xlsx workbook exported from a different Conversion Project
@@ -5836,30 +7118,39 @@ create or replace package body xxcr_rollout_pkg as
       end if;
     end;
 
-    insert into xxcr_xls_imports (
-      project_id, file_name, mime_type, file_blob, status
-    ) values (
-      p_project_id, p_file_name, p_mime_type, p_file_blob, 'PARSED'
-    ) returning import_id into l_import_id;
+    l_import_id := create_import_header(
+      p_project_id => p_project_id,
+      p_file_name  => p_file_name,
+      p_mime_type  => p_mime_type,
+      p_file_blob  => p_file_blob
+    );
 
     p_import_id := l_import_id;
 
-    -- Iterate through worksheets in dependency order (Customers -> Sites -> Site Uses -> Contacts)
-    for r_sheet in (
+    -- Collect worksheet list cleanly without calling get_xlsx_worksheets on .csv uploads
+    if lower(p_file_name) like '%.csv' then
+      l_sheets.extend;
+      l_sheets(1).sheet_display_name := 'CSV_DEFAULT';
+      l_sheets(1).sheet_file_name    := null;
+      l_sheets(1).sheet_sequence     := 1;
+    else
       select sheet_display_name, sheet_file_name, sheet_sequence
+        bulk collect into l_sheets
         from table(apex_data_parser.get_xlsx_worksheets(p_content => p_file_blob))
        where upper(sheet_display_name) not like '0%SUMMARY%'
          and upper(sheet_display_name) not like '9%LOV%'
-      union all
-      select 'CSV_DEFAULT' as sheet_display_name, null as sheet_file_name, 1 as sheet_sequence
-        from dual
-       where lower(p_file_name) like '%.csv'
-       order by sheet_sequence
-    ) loop
+       order by sheet_sequence;
+    end if;
+
+    -- Iterate through worksheets in dependency order (Customers -> Sites -> Site Uses -> Contacts -> Child Tabs)
+    for si in 1 .. l_sheets.count loop
       declare
-        l_hdrs t_col_arr;
-        l_map  t_hdr_map;
-        l_mode varchar2(30);
+        r_sheet         r_sheet_rec := l_sheets(si);
+        l_hdrs          t_col_arr;
+        l_map           t_hdr_map;
+        l_detected_mode varchar2(30);
+        l_mode          varchar2(30);
+        l_req_sheet     varchar2(30) := upper(nvl(trim(p_target_sheet), 'AUTO'));
       begin
         -- Read Row 1 headers dynamically (COL001..COL050) so both Connected .xlsx and IG exports map cleanly
         for r_h in (
@@ -5894,24 +7185,32 @@ create or replace package body xxcr_rollout_pkg as
           end loop;
         end loop;
 
-        if p_target_sheet <> 'AUTO' then
-          l_mode := p_target_sheet;
-        elsif l_map.exists('STG_PROF_AMT_ID') or upper(r_sheet.sheet_display_name) like '%MULTI%CURR%' then
-          l_mode := 'MULTI_CURR';
+        if l_map.exists('STG_PROF_AMT_ID') or upper(r_sheet.sheet_display_name) like '%MULTI%CURR%' then
+          l_detected_mode := 'MULTI_CURR';
         elsif l_map.exists('STG_RELATE_ID') or upper(r_sheet.sheet_display_name) like '%RELAT%' then
-          l_mode := 'ACCT_RELATES';
+          l_detected_mode := 'ACCT_RELATES';
         elsif l_map.exists('STG_PMT_ID') or upper(r_sheet.sheet_display_name) like '%PAYMENT%' then
-          l_mode := 'PAYMENT_INSTR';
+          l_detected_mode := 'PAYMENT_INSTR';
         elsif l_map.exists('STG_SITE_USE_ID') or upper(r_sheet.sheet_display_name) like '%SITE%USE%' then
-          l_mode := 'SITE_USES';
+          l_detected_mode := 'SITE_USES';
         elsif l_map.exists('STG_CONTACT_ID') or upper(r_sheet.sheet_display_name) like '%CONTACT%' then
-          l_mode := 'CONTACTS';
+          l_detected_mode := 'CONTACTS';
         elsif (l_map.exists('STG_SITE_ID') and not l_map.exists('STG_SITE_USE_ID') and not l_map.exists('STG_CONTACT_ID'))
            or upper(r_sheet.sheet_display_name) like '%ADDRESS%'
            or upper(r_sheet.sheet_display_name) like '2_SITES%' then
-          l_mode := 'SITES';
+          l_detected_mode := 'SITES';
         elsif l_map.exists('STG_CUST_ID') or upper(r_sheet.sheet_display_name) like '%CUST%' then
-          l_mode := 'CUSTOMERS';
+          l_detected_mode := 'CUSTOMERS';
+        else
+          l_detected_mode := null;
+        end if;
+
+        if l_req_sheet in ('AUTO', 'ALL') then
+          l_mode := l_detected_mode;
+        elsif r_sheet.sheet_display_name = 'CSV_DEFAULT' then
+          l_mode := l_req_sheet;
+        elsif l_detected_mode = l_req_sheet then
+          l_mode := l_detected_mode;
         else
           l_mode := null;
         end if;
@@ -5933,330 +7232,543 @@ create or replace package body xxcr_rollout_pkg as
                    ))
              where coalesce(trim(col001), trim(col002), trim(col004), trim(col006)) is not null
           ) loop
-            declare
-              l_cols t_col_arr := t_col_arr(
-                r_data.col001, r_data.col002, r_data.col003, r_data.col004, r_data.col005,
-                r_data.col006, r_data.col007, r_data.col008, r_data.col009, r_data.col010,
-                r_data.col011, r_data.col012, r_data.col013, r_data.col014, r_data.col015,
-                r_data.col016, r_data.col017, r_data.col018, r_data.col019, r_data.col020,
-                r_data.col021, r_data.col022, r_data.col023, r_data.col024, r_data.col025,
-                r_data.col026, r_data.col027, r_data.col028, r_data.col029, r_data.col030,
-                r_data.col031, r_data.col032, r_data.col033, r_data.col034, r_data.col035,
-                r_data.col036, r_data.col037, r_data.col038, r_data.col039, r_data.col040,
-                r_data.col041, r_data.col042, r_data.col043, r_data.col044, r_data.col045,
-                r_data.col046, r_data.col047, r_data.col048, r_data.col049, r_data.col050
-              );
             begin
-              if l_mode = 'CUSTOMERS' then
-                declare
-                  l_id        number       := to_number(get_cell(l_cols, l_map, 'STG_CUST_ID') default null on conversion error);
-                  l_inc       varchar2(1)  := parse_yn(get_cell(l_cols, l_map, 'INCLUDE_Y_N', 'INCLUDE', 'INCLUDE_YN'), null);
-                  l_act       varchar2(30) := upper(get_cell(l_cols, l_map, 'ACTION', 'ACTION_CODE'));
-                  l_acct_no   varchar2(30) := get_cell(l_cols, l_map, 'TARGET_ACCT', 'TGT_ACCOUNT_NUMBER');
-                  l_party_nm  varchar2(360):= get_cell(l_cols, l_map, 'TARGET_PARTY_NAME', 'TGT_PARTY_NAME');
-                  l_acct_nm   varchar2(240):= get_cell(l_cols, l_map, 'TARGET_ACCOUNT_NAME', 'TGT_ACCOUNT_NAME');
-                  l_tax_ref   varchar2(60) := get_cell(l_cols, l_map, 'TAX_REFERENCE', 'TGT_TAX_REFERENCE');
-                  l_cust_cls  varchar2(30) := get_cell(l_cols, l_map, 'CUSTOMER_CLASS', 'TGT_CUSTOMER_CLASS_CODE');
-                  l_prof_cls  varchar2(60) := get_cell(l_cols, l_map, 'PROFILE_CLASS', 'TGT_PROFILE_CLASS_NAME');
-                  l_coll      varchar2(100):= get_cell(l_cols, l_map, 'COLLECTOR', 'TGT_COLLECTOR_NAME');
-                  l_pay_term  varchar2(60) := get_cell(l_cols, l_map, 'PAYMENT_TERM', 'TGT_PAYMENT_TERM_NAME');
-                  l_curr      varchar2(15) := get_cell(l_cols, l_map, 'CREDIT_CURRENCY', 'TGT_CREDIT_CURRENCY');
-                  l_cred_lim  number       := to_number(replace(get_cell(l_cols, l_map, 'OVERALL_CREDIT_LIMIT', 'TGT_OVERALL_CREDIT_LIMIT'), ',', '') default null on conversion error);
-                  l_trx_lim   number       := to_number(replace(get_cell(l_cols, l_map, 'ORDER_CREDIT_LIMIT', 'TGT_TRX_CREDIT_LIMIT'), ',', '') default null on conversion error);
-                  l_notes     varchar2(1000):= get_cell(l_cols, l_map, 'USER_NOTES', 'NOTES');
-                begin
-                  if l_id is not null or l_acct_no is not null then
-                    l_rows_parsed := l_rows_parsed + 1;
-                    for r_cur in (
-                      select * from xxcr_stg_customers
-                       where project_id = p_project_id
-                         and (stg_cust_id = l_id or (l_id is null and tgt_account_number = l_acct_no))
-                       fetch first 1 row only
-                    ) loop
-                      log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'CUSTOMER', r_cur.stg_cust_id, r_cur.tgt_account_number, 'INCLUDE_YN', r_cur.include_yn, nvl(l_inc, r_cur.include_yn));
-                      log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'CUSTOMER', r_cur.stg_cust_id, r_cur.tgt_account_number, 'TGT_PARTY_NAME', r_cur.tgt_party_name, nvl(l_party_nm, r_cur.tgt_party_name));
-                      log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'CUSTOMER', r_cur.stg_cust_id, r_cur.tgt_account_number, 'TGT_ACCOUNT_NAME', r_cur.tgt_account_name, l_acct_nm);
-                      log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'CUSTOMER', r_cur.stg_cust_id, r_cur.tgt_account_number, 'TGT_PAYMENT_TERM_NAME', r_cur.tgt_payment_term_name, l_pay_term);
-                      log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'CUSTOMER', r_cur.stg_cust_id, r_cur.tgt_account_number, 'TGT_CREDIT_CURRENCY', r_cur.tgt_credit_currency, nvl(l_curr, r_cur.tgt_credit_currency));
-                      log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'CUSTOMER', r_cur.stg_cust_id, r_cur.tgt_account_number, 'TGT_OVERALL_CREDIT_LIMIT', to_char(r_cur.tgt_overall_credit_limit), to_char(l_cred_lim));
-                      log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'CUSTOMER', r_cur.stg_cust_id, r_cur.tgt_account_number, 'TGT_TRX_CREDIT_LIMIT', to_char(r_cur.tgt_trx_credit_limit), to_char(nvl(l_trx_lim, r_cur.tgt_trx_credit_limit)));
+              savepoint xxcr_xls_row_sp;
+              declare
+                l_cols t_col_arr := t_col_arr(
+                  r_data.col001, r_data.col002, r_data.col003, r_data.col004, r_data.col005,
+                  r_data.col006, r_data.col007, r_data.col008, r_data.col009, r_data.col010,
+                  r_data.col011, r_data.col012, r_data.col013, r_data.col014, r_data.col015,
+                  r_data.col016, r_data.col017, r_data.col018, r_data.col019, r_data.col020,
+                  r_data.col021, r_data.col022, r_data.col023, r_data.col024, r_data.col025,
+                  r_data.col026, r_data.col027, r_data.col028, r_data.col029, r_data.col030,
+                  r_data.col031, r_data.col032, r_data.col033, r_data.col034, r_data.col035,
+                  r_data.col036, r_data.col037, r_data.col038, r_data.col039, r_data.col040,
+                  r_data.col041, r_data.col042, r_data.col043, r_data.col044, r_data.col045,
+                  r_data.col046, r_data.col047, r_data.col048, r_data.col049, r_data.col050
+                );
+              begin
+                if l_mode = 'CUSTOMERS' then
+                  declare
+                    l_id        number        := to_number(get_cell(l_cols, l_map, 'STG_CUST_ID') default null on conversion error);
+                    l_inc       varchar2(1)   := parse_yn(get_cell(l_cols, l_map, 'INCLUDE_Y_N', 'INCLUDE', 'INCLUDE_YN'), null);
+                    l_act       varchar2(30)  := upper(get_cell(l_cols, l_map, 'ACTION', 'ACTION_CODE'));
+                    l_acct_raw  varchar2(4000):= get_cell(l_cols, l_map, 'TARGET_ACCT', 'TGT_ACCOUNT_NUMBER');
+                    l_party_raw varchar2(4000):= get_cell(l_cols, l_map, 'TARGET_PARTY_NAME', 'TGT_PARTY_NAME');
+                    l_acct_nm_r varchar2(4000):= get_cell(l_cols, l_map, 'TARGET_ACCOUNT_NAME', 'TGT_ACCOUNT_NAME');
+                    l_tax_raw   varchar2(4000):= get_cell(l_cols, l_map, 'TAX_REFERENCE', 'TGT_TAX_REFERENCE');
+                    l_cls_raw   varchar2(4000):= get_cell(l_cols, l_map, 'CUSTOMER_CLASS', 'TGT_CUSTOMER_CLASS_CODE');
+                    l_prof_raw  varchar2(4000):= get_cell(l_cols, l_map, 'PROFILE_CLASS', 'TGT_PROFILE_CLASS_NAME');
+                    l_coll_raw  varchar2(4000):= get_cell(l_cols, l_map, 'COLLECTOR', 'TGT_COLLECTOR_NAME');
+                    l_term_raw  varchar2(4000):= get_cell(l_cols, l_map, 'PAYMENT_TERM', 'TGT_PAYMENT_TERM_NAME');
+                    l_curr_raw  varchar2(4000):= get_cell(l_cols, l_map, 'CREDIT_CURRENCY', 'TGT_CREDIT_CURRENCY');
+                    l_cred_str  varchar2(200) := get_cell(l_cols, l_map, 'OVERALL_CREDIT_LIMIT', 'TGT_OVERALL_CREDIT_LIMIT');
+                    l_trx_str   varchar2(200) := get_cell(l_cols, l_map, 'ORDER_CREDIT_LIMIT', 'TGT_TRX_CREDIT_LIMIT');
+                    l_notes_raw varchar2(4000):= get_cell(l_cols, l_map, 'USER_NOTES', 'NOTES');
+                    l_acct_no   varchar2(30);
+                    l_party_nm  varchar2(360);
+                    l_acct_nm   varchar2(240);
+                    l_tax_ref   varchar2(60);
+                    l_cust_cls  varchar2(30);
+                    l_prof_cls  varchar2(60);
+                    l_coll      varchar2(100);
+                    l_pay_term  varchar2(60);
+                    l_curr      varchar2(15);
+                    l_cred_lim  number;
+                    l_trx_lim   number;
+                    l_notes     varchar2(1000);
+                  begin
+                    if l_id is not null or l_acct_raw is not null then
+                      l_rows_parsed := l_rows_parsed + 1;
+                      for r_cur in (
+                        select * from xxcr_stg_customers
+                         where project_id = p_project_id
+                           and (stg_cust_id = l_id or (l_id is null and tgt_account_number = l_acct_raw))
+                         fetch first 1 row only
+                      ) loop
+                        l_acct_no  := resolve_cell(l_acct_raw,  r_cur.tgt_account_number);
+                        l_party_nm := resolve_cell(l_party_raw, r_cur.tgt_party_name);
+                        l_acct_nm  := resolve_cell(l_acct_nm_r, r_cur.tgt_account_name);
+                        l_tax_ref  := resolve_cell(l_tax_raw,   r_cur.tgt_tax_reference);
+                        l_cust_cls := resolve_cell(l_cls_raw,   r_cur.tgt_customer_class_code);
+                        l_prof_cls := resolve_cell(l_prof_raw,  r_cur.tgt_profile_class_name);
+                        l_coll     := resolve_cell(l_coll_raw,  r_cur.tgt_collector_name);
+                        l_pay_term := resolve_cell(l_term_raw,  r_cur.tgt_payment_term_name);
+                        l_curr     := resolve_cell(l_curr_raw,  r_cur.tgt_credit_currency);
+                        l_cred_lim := resolve_num_cell(l_cred_str, r_cur.tgt_overall_credit_limit, r_sheet.sheet_display_name, 'CUSTOMER', r_cur.stg_cust_id, r_cur.tgt_account_number, 'TGT_OVERALL_CREDIT_LIMIT');
+                        l_trx_lim  := resolve_num_cell(l_trx_str,  r_cur.tgt_trx_credit_limit,     r_sheet.sheet_display_name, 'CUSTOMER', r_cur.stg_cust_id, r_cur.tgt_account_number, 'TGT_TRX_CREDIT_LIMIT');
+                        l_notes    := resolve_cell(l_notes_raw, r_cur.user_notes);
 
-                      update xxcr_stg_customers
-                         set include_yn               = nvl(l_inc, include_yn),
-                             action_code              = case
-                                                          when nvl(l_inc, include_yn) = 'N' then 'SKIP'
-                                                          when nvl(l_inc, include_yn) = 'Y' and action_code = 'SKIP' then 'EXTEND_OU'
-                                                          else nvl(l_act, action_code)
+                        log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'CUSTOMER', r_cur.stg_cust_id, r_cur.tgt_account_number, 'INCLUDE_YN', r_cur.include_yn, nvl(l_inc, r_cur.include_yn));
+                        log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'CUSTOMER', r_cur.stg_cust_id, r_cur.tgt_account_number, 'TGT_PARTY_NAME', r_cur.tgt_party_name, l_party_nm);
+                        log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'CUSTOMER', r_cur.stg_cust_id, r_cur.tgt_account_number, 'TGT_ACCOUNT_NAME', r_cur.tgt_account_name, l_acct_nm);
+                        log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'CUSTOMER', r_cur.stg_cust_id, r_cur.tgt_account_number, 'TGT_TAX_REFERENCE', r_cur.tgt_tax_reference, l_tax_ref);
+                        log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'CUSTOMER', r_cur.stg_cust_id, r_cur.tgt_account_number, 'TGT_PAYMENT_TERM_NAME', r_cur.tgt_payment_term_name, l_pay_term);
+                        log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'CUSTOMER', r_cur.stg_cust_id, r_cur.tgt_account_number, 'TGT_CREDIT_CURRENCY', r_cur.tgt_credit_currency, l_curr);
+                        log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'CUSTOMER', r_cur.stg_cust_id, r_cur.tgt_account_number, 'TGT_OVERALL_CREDIT_LIMIT', to_char(r_cur.tgt_overall_credit_limit), to_char(l_cred_lim));
+                        log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'CUSTOMER', r_cur.stg_cust_id, r_cur.tgt_account_number, 'TGT_TRX_CREDIT_LIMIT', to_char(r_cur.tgt_trx_credit_limit), to_char(l_trx_lim));
+                        log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'CUSTOMER', r_cur.stg_cust_id, r_cur.tgt_account_number, 'USER_NOTES', r_cur.user_notes, l_notes);
+
+                        update xxcr_stg_customers
+                           set include_yn               = nvl(l_inc, include_yn),
+                               action_code              = case
+                                                            when nvl(l_inc, include_yn) = 'N' then 'SKIP'
+                                                            when nvl(l_inc, include_yn) = 'Y' and action_code = 'SKIP' then 'EXTEND_OU'
+                                                            when l_act = '#CLEAR#' then action_code
+                                                            else nvl(l_act, action_code)
+                                                          end,
+                               tgt_account_number       = l_acct_no,
+                               tgt_party_name           = l_party_nm,
+                               tgt_account_name         = l_acct_nm,
+                               tgt_tax_reference        = l_tax_ref,
+                               tgt_customer_class_code  = l_cust_cls,
+                               tgt_profile_class_name   = l_prof_cls,
+                               tgt_collector_name       = l_coll,
+                               tgt_payment_term_name    = l_pay_term,
+                               tgt_credit_currency      = l_curr,
+                               tgt_overall_credit_limit = l_cred_lim,
+                               tgt_trx_credit_limit     = l_trx_lim,
+                               user_notes               = l_notes,
+                               updated_at               = systimestamp
+                         where stg_cust_id = r_cur.stg_cust_id;
+                      end loop;
+                    end if;
+                  end;
+
+                elsif l_mode = 'SITES' then
+                  declare
+                    l_id        number        := to_number(get_cell(l_cols, l_map, 'STG_SITE_ID') default null on conversion error);
+                    l_own_inc   varchar2(1)   := parse_yn(get_cell(l_cols, l_map, 'SITE_INCLUDE_Y_N', 'INCLUDE', 'INCLUDE_YN'), null);
+                    l_ref       varchar2(60)  := get_cell(l_cols, l_map, 'SITE_REF_CODE');
+                    l_ctry_r    varchar2(4000):= get_cell(l_cols, l_map, 'COUNTRY', 'TGT_COUNTRY');
+                    l_addr1_r   varchar2(4000):= get_cell(l_cols, l_map, 'ADDRESS_1', 'TGT_ADDRESS1');
+                    l_addr2_r   varchar2(4000):= get_cell(l_cols, l_map, 'ADDRESS_2', 'TGT_ADDRESS2');
+                    l_city_r    varchar2(4000):= get_cell(l_cols, l_map, 'CITY', 'TGT_CITY');
+                    l_state_r   varchar2(4000):= get_cell(l_cols, l_map, 'STATE', 'TGT_STATE');
+                    l_postal_r  varchar2(4000):= get_cell(l_cols, l_map, 'POSTAL_CODE', 'TGT_POSTAL_CODE');
+                    l_cat_r     varchar2(4000):= get_cell(l_cols, l_map, 'CUSTOMER_CATEGORY', 'TGT_CUSTOMER_CATEGORY');
+                    l_scurr_r   varchar2(4000):= get_cell(l_cols, l_map, 'SALES_CURRENCY_DFF', 'TGT_SALES_CURRENCY');
+                    l_rps_r     varchar2(4000):= get_cell(l_cols, l_map, 'DENIED_PARTY_HOLD_DFF', 'TGT_RPS_HOLD_FLAG');
+                    l_3rd_r     varchar2(4000):= get_cell(l_cols, l_map, '3RD_PARTY_CUST_NAME_DFF', 'TGT_THIRD_PARTY_NAME');
+                    l_notes_r   varchar2(4000):= get_cell(l_cols, l_map, 'USER_NOTES', 'NOTES');
+                    l_ctry      varchar2(60);
+                    l_addr1     varchar2(240);
+                    l_addr2     varchar2(240);
+                    l_city      varchar2(60);
+                    l_state     varchar2(60);
+                    l_postal    varchar2(60);
+                    l_cat       varchar2(30);
+                    l_scurr     varchar2(15);
+                    l_rps       varchar2(30);
+                    l_3rd_nm    varchar2(150);
+                    l_notes     varchar2(1000);
+                  begin
+                    if l_id is not null or l_ref is not null then
+                      l_rows_parsed := l_rows_parsed + 1;
+                      for r_cur in (
+                        select * from xxcr_stg_sites
+                         where project_id = p_project_id
+                           and (stg_site_id = l_id or (l_id is null and site_ref_code = l_ref))
+                         fetch first 1 row only
+                      ) loop
+                        l_ctry   := resolve_cell(l_ctry_r,   r_cur.tgt_country);
+                        l_addr1  := resolve_cell(l_addr1_r,  r_cur.tgt_address1);
+                        l_addr2  := resolve_cell(l_addr2_r,  r_cur.tgt_address2);
+                        l_city   := resolve_cell(l_city_r,   r_cur.tgt_city);
+                        l_state  := resolve_cell(l_state_r,  r_cur.tgt_state);
+                        l_postal := resolve_cell(l_postal_r, r_cur.tgt_postal_code);
+                        l_cat    := resolve_cell(l_cat_r,    r_cur.tgt_customer_category);
+                        l_scurr  := resolve_cell(l_scurr_r,  r_cur.tgt_sales_currency);
+                        l_rps    := resolve_cell(l_rps_r,    r_cur.tgt_rps_hold_flag);
+                        l_3rd_nm := resolve_cell(l_3rd_r,    r_cur.tgt_third_party_name);
+                        l_notes  := resolve_cell(l_notes_r,  r_cur.user_notes);
+
+                        log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'SITE', r_cur.stg_site_id, r_cur.site_ref_code, 'INCLUDE_YN', r_cur.include_yn, nvl(l_own_inc, r_cur.include_yn));
+                        log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'SITE', r_cur.stg_site_id, r_cur.site_ref_code, 'TGT_COUNTRY', r_cur.tgt_country, l_ctry);
+                        log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'SITE', r_cur.stg_site_id, r_cur.site_ref_code, 'TGT_ADDRESS1', r_cur.tgt_address1, l_addr1);
+                        log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'SITE', r_cur.stg_site_id, r_cur.site_ref_code, 'TGT_ADDRESS2', r_cur.tgt_address2, l_addr2);
+                        log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'SITE', r_cur.stg_site_id, r_cur.site_ref_code, 'TGT_CITY', r_cur.tgt_city, l_city);
+                        log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'SITE', r_cur.stg_site_id, r_cur.site_ref_code, 'TGT_STATE', r_cur.tgt_state, l_state);
+                        log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'SITE', r_cur.stg_site_id, r_cur.site_ref_code, 'TGT_POSTAL_CODE', r_cur.tgt_postal_code, l_postal);
+
+                        update xxcr_stg_sites
+                           set include_yn            = nvl(l_own_inc, include_yn),
+                               tgt_country           = l_ctry,
+                               tgt_address1          = l_addr1,
+                               tgt_address2          = l_addr2,
+                               tgt_city              = l_city,
+                               tgt_state             = l_state,
+                               tgt_postal_code       = l_postal,
+                               tgt_customer_category = l_cat,
+                               tgt_sales_currency    = l_scurr,
+                               tgt_rps_hold_flag     = l_rps,
+                               tgt_third_party_name  = l_3rd_nm,
+                               user_notes            = case
+                                                         when l_own_inc = 'N' then trim(replace(l_notes, '[AUTO-EXCLUDED: Account]', ''))
+                                                         else l_notes
+                                                       end,
+                               updated_at            = systimestamp
+                         where stg_site_id = r_cur.stg_site_id;
+                      end loop;
+                    end if;
+                  end;
+
+                elsif l_mode = 'SITE_USES' then
+                  declare
+                    l_id         number        := to_number(get_cell(l_cols, l_map, 'STG_SITE_USE_ID') default null on conversion error);
+                    l_own_inc    varchar2(1)   := parse_yn(get_cell(l_cols, l_map, 'SITE_USE_INCLUDE_Y_N', 'INCLUDE', 'INCLUDE_YN'), null);
+                    l_prim_r     varchar2(4000):= get_cell(l_cols, l_map, 'PRIMARY', 'TGT_PRIMARY_FLAG');
+                    l_bt_loc_r   varchar2(4000):= get_cell(l_cols, l_map, 'BILL_TO_LOCATION', 'TGT_BILL_TO_LOCATION_CODE');
+                    l_prof_cls_r varchar2(4000):= get_cell(l_cols, l_map, 'PROFILE_CLASS', 'TGT_PROFILE_CLASS_NAME');
+                    l_coll_r     varchar2(4000):= get_cell(l_cols, l_map, 'COLLECTOR', 'TGT_COLLECTOR_NAME');
+                    l_pay_term_r varchar2(4000):= get_cell(l_cols, l_map, 'PAYMENT_TERM', 'TGT_PAYMENT_TERM_NAME');
+                    l_curr_r     varchar2(4000):= get_cell(l_cols, l_map, 'CREDIT_CURRENCY', 'TGT_CREDIT_CURRENCY');
+                    l_cred_str   varchar2(200) := get_cell(l_cols, l_map, 'OVERALL_CREDIT_LIMIT', 'TGT_OVERALL_CREDIT_LIMIT');
+                    l_trx_str    varchar2(200) := get_cell(l_cols, l_map, 'ORDER_CREDIT_LIMIT', 'TGT_TRX_CREDIT_LIMIT');
+                    l_srep_r     varchar2(4000):= get_cell(l_cols, l_map, 'SALESPERSON', 'TGT_SALESREP_NAME');
+                    l_ord_type_r varchar2(4000):= get_cell(l_cols, l_map, 'ORDER_TYPE', 'TGT_ORDER_TYPE_NAME');
+                    l_plist_r    varchar2(4000):= get_cell(l_cols, l_map, 'PRICE_LIST', 'TGT_PRICE_LIST_NAME');
+                    l_whse_r     varchar2(4000):= get_cell(l_cols, l_map, 'WAREHOUSE', 'TGT_WAREHOUSE_CODE');
+                    l_tax_r      varchar2(4000):= get_cell(l_cols, l_map, 'TAX_CODE', 'TGT_TAX_CODE');
+                    l_tax_ref_r  varchar2(4000):= get_cell(l_cols, l_map, 'SITE_TAX_REF_ABN', 'TGT_TAX_REFERENCE');
+                    l_genie_r    varchar2(4000):= get_cell(l_cols, l_map, 'AWP_GENIE_REP_DFF', 'TGT_AWP_GENIE_REP');
+                    l_ship_via_r varchar2(4000):= get_cell(l_cols, l_map, 'SHIP_VIA_CARRIER', 'TGT_SHIP_VIA');
+                    l_snd_stmt_r varchar2(4000):= get_cell(l_cols, l_map, 'SEND_STMTS', 'TGT_SEND_STATEMENTS');
+                    l_stmt_cyc_r varchar2(4000):= get_cell(l_cols, l_map, 'STMT_CYCLE', 'TGT_STATEMENT_CYCLE_NAME');
+                    l_disc_trm_r varchar2(4000):= get_cell(l_cols, l_map, 'DISCOUNT_TERMS', 'TGT_DISCOUNT_TERMS');
+                    l_acash_r    varchar2(4000):= get_cell(l_cols, l_map, 'AUTOCASH_RULE', 'TGT_AUTOCASH_RULE_NAME');
+                    l_grule_r    varchar2(4000):= get_cell(l_cols, l_map, 'GROUPING_RULE', 'TGT_GROUPING_RULE_NAME');
+                    l_gl_rec_r   varchar2(4000):= get_cell(l_cols, l_map, 'RECEIVABLE_GL_ACCOUNT', 'TGT_GL_REC_CONCAT');
+                    l_gl_rev_r   varchar2(4000):= get_cell(l_cols, l_map, 'REVENUE_GL_ACCOUNT', 'TGT_GL_REV_CONCAT');
+                    l_gl_tax_r   varchar2(4000):= get_cell(l_cols, l_map, 'TAX_GL_ACCOUNT', 'TGT_GL_TAX_CONCAT');
+                    l_notes_r    varchar2(4000):= get_cell(l_cols, l_map, 'USER_NOTES', 'NOTES');
+                    l_prim       varchar2(1);
+                    l_bt_loc     varchar2(40);
+                    l_prof_cls   varchar2(60);
+                    l_coll       varchar2(100);
+                    l_pay_term   varchar2(60);
+                    l_curr       varchar2(15);
+                    l_cred_lim   number;
+                    l_trx_lim    number;
+                    l_srep       varchar2(240);
+                    l_ord_type   varchar2(100);
+                    l_plist      varchar2(240);
+                    l_whse       varchar2(10);
+                    l_tax        varchar2(50);
+                    l_tax_ref    varchar2(60);
+                    l_genie_rep  varchar2(150);
+                    l_ship_via   varchar2(30);
+                    l_snd_stmt   varchar2(1);
+                    l_stmt_cyc   varchar2(60);
+                    l_disc_trm   varchar2(1);
+                    l_acash      varchar2(60);
+                    l_grule      varchar2(60);
+                    l_gl_rec     varchar2(240);
+                    l_gl_rev     varchar2(240);
+                    l_gl_tax     varchar2(240);
+                    l_notes      varchar2(1000);
+                  begin
+                    if l_id is not null then
+                      l_rows_parsed := l_rows_parsed + 1;
+                      for r_cur in (
+                        select * from xxcr_stg_site_uses
+                         where project_id = p_project_id
+                           and stg_site_use_id = l_id
+                      ) loop
+                        l_prim      := resolve_yn_cell(l_prim_r, r_cur.tgt_primary_flag);
+                        l_bt_loc    := resolve_cell(l_bt_loc_r,   r_cur.tgt_bill_to_location_code);
+                        l_prof_cls  := resolve_cell(l_prof_cls_r, r_cur.tgt_profile_class_name);
+                        l_coll      := resolve_cell(l_coll_r,     r_cur.tgt_collector_name);
+                        l_pay_term  := resolve_cell(l_pay_term_r, r_cur.tgt_payment_term_name);
+                        l_curr      := resolve_cell(l_curr_r,     r_cur.tgt_credit_currency);
+                        l_cred_lim  := resolve_num_cell(l_cred_str, r_cur.tgt_overall_credit_limit, r_sheet.sheet_display_name, 'SITE_USE', r_cur.stg_site_use_id, r_cur.site_ref_code || ':' || r_cur.tgt_site_use_code, 'TGT_OVERALL_CREDIT_LIMIT');
+                        l_trx_lim   := resolve_num_cell(l_trx_str,  r_cur.tgt_trx_credit_limit,     r_sheet.sheet_display_name, 'SITE_USE', r_cur.stg_site_use_id, r_cur.site_ref_code || ':' || r_cur.tgt_site_use_code, 'TGT_TRX_CREDIT_LIMIT');
+                        l_srep      := resolve_cell(l_srep_r,     r_cur.tgt_salesrep_name);
+                        l_ord_type  := resolve_cell(l_ord_type_r, r_cur.tgt_order_type_name);
+                        l_plist     := resolve_cell(l_plist_r,    r_cur.tgt_price_list_name);
+                        l_whse      := resolve_cell(l_whse_r,     r_cur.tgt_warehouse_code);
+                        l_tax       := resolve_cell(l_tax_r,      r_cur.tgt_tax_code);
+                        l_tax_ref   := resolve_cell(l_tax_ref_r,  r_cur.tgt_tax_reference);
+                        l_genie_rep := resolve_cell(l_genie_r,    r_cur.tgt_awp_genie_rep);
+                        l_ship_via  := resolve_cell(l_ship_via_r, r_cur.tgt_ship_via);
+                        l_snd_stmt  := resolve_yn_cell(l_snd_stmt_r, r_cur.tgt_send_statements);
+                        l_stmt_cyc  := resolve_cell(l_stmt_cyc_r, r_cur.tgt_statement_cycle_name);
+                        l_disc_trm  := resolve_yn_cell(l_disc_trm_r, r_cur.tgt_discount_terms);
+                        l_acash     := resolve_cell(l_acash_r,    r_cur.tgt_autocash_rule_name);
+                        l_grule     := resolve_cell(l_grule_r,    r_cur.tgt_grouping_rule_name);
+                        l_gl_rec    := resolve_cell(l_gl_rec_r,   r_cur.tgt_gl_rec_concat);
+                        l_gl_rev    := resolve_cell(l_gl_rev_r,   r_cur.tgt_gl_rev_concat);
+                        l_gl_tax    := resolve_cell(l_gl_tax_r,   r_cur.tgt_gl_tax_concat);
+                        l_notes     := resolve_cell(l_notes_r,    r_cur.user_notes);
+
+                        log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'SITE_USE', r_cur.stg_site_use_id, r_cur.site_ref_code || ':' || r_cur.tgt_site_use_code, 'INCLUDE_YN', r_cur.include_yn, nvl(l_own_inc, r_cur.include_yn));
+                        log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'SITE_USE', r_cur.stg_site_use_id, r_cur.site_ref_code || ':' || r_cur.tgt_site_use_code, 'TGT_PAYMENT_TERM_NAME', r_cur.tgt_payment_term_name, l_pay_term);
+                        log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'SITE_USE', r_cur.stg_site_use_id, r_cur.site_ref_code || ':' || r_cur.tgt_site_use_code, 'TGT_OVERALL_CREDIT_LIMIT', to_char(r_cur.tgt_overall_credit_limit), to_char(l_cred_lim));
+                        log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'SITE_USE', r_cur.stg_site_use_id, r_cur.site_ref_code || ':' || r_cur.tgt_site_use_code, 'TGT_TRX_CREDIT_LIMIT', to_char(r_cur.tgt_trx_credit_limit), to_char(l_trx_lim));
+                        log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'SITE_USE', r_cur.stg_site_use_id, r_cur.site_ref_code || ':' || r_cur.tgt_site_use_code, 'TGT_WAREHOUSE_CODE', r_cur.tgt_warehouse_code, l_whse);
+                        log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'SITE_USE', r_cur.stg_site_use_id, r_cur.site_ref_code || ':' || r_cur.tgt_site_use_code, 'TGT_GL_REC_CONCAT', r_cur.tgt_gl_rec_concat, l_gl_rec);
+                        log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'SITE_USE', r_cur.stg_site_use_id, r_cur.site_ref_code || ':' || r_cur.tgt_site_use_code, 'TGT_GL_REV_CONCAT', r_cur.tgt_gl_rev_concat, l_gl_rev);
+                        log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'SITE_USE', r_cur.stg_site_use_id, r_cur.site_ref_code || ':' || r_cur.tgt_site_use_code, 'TGT_GL_TAX_CONCAT', r_cur.tgt_gl_tax_concat, l_gl_tax);
+
+                        update xxcr_stg_site_uses
+                           set include_yn                = nvl(l_own_inc, include_yn),
+                               tgt_primary_flag          = l_prim,
+                               tgt_bill_to_location_code = l_bt_loc,
+                               tgt_profile_class_name    = l_prof_cls,
+                               tgt_collector_name        = l_coll,
+                               tgt_payment_term_name     = l_pay_term,
+                               tgt_credit_currency       = l_curr,
+                               tgt_overall_credit_limit  = l_cred_lim,
+                               tgt_trx_credit_limit      = l_trx_lim,
+                               tgt_salesrep_name         = l_srep,
+                               tgt_order_type_name       = l_ord_type,
+                               tgt_price_list_name       = l_plist,
+                               tgt_warehouse_code        = l_whse,
+                               tgt_tax_code              = l_tax,
+                               tgt_tax_reference         = l_tax_ref,
+                               tgt_awp_genie_rep         = l_genie_rep,
+                               tgt_ship_via              = l_ship_via,
+                               tgt_send_statements       = l_snd_stmt,
+                               tgt_statement_cycle_name  = l_stmt_cyc,
+                               tgt_discount_terms        = l_disc_trm,
+                               tgt_autocash_rule_name    = l_acash,
+                               tgt_grouping_rule_name    = l_grule,
+                               tgt_gl_rec_concat         = l_gl_rec,
+                               tgt_gl_rev_concat         = l_gl_rev,
+                               tgt_gl_tax_concat         = l_gl_tax,
+                               user_notes                = case
+                                                             when l_own_inc = 'N' then trim(replace(replace(l_notes, '[AUTO-EXCLUDED: Account]', ''), '[AUTO-EXCLUDED: Site]', ''))
+                                                             else l_notes
+                                                           end,
+                               updated_at                = systimestamp
+                         where stg_site_use_id = r_cur.stg_site_use_id;
+                      end loop;
+                    end if;
+                  end;
+
+                elsif l_mode = 'CONTACTS' then
+                  declare
+                    l_id        number        := to_number(get_cell(l_cols, l_map, 'STG_CONTACT_ID') default null on conversion error);
+                    l_own_inc   varchar2(1)   := parse_yn(get_cell(l_cols, l_map, 'CONTACT_INCLUDE_Y_N', 'INCLUDE', 'INCLUDE_YN'), null);
+                    l_fname_r   varchar2(4000):= get_cell(l_cols, l_map, 'FIRST_NAME', 'TGT_FIRST_NAME');
+                    l_lname_r   varchar2(4000):= get_cell(l_cols, l_map, 'LAST_NAME', 'TGT_LAST_NAME');
+                    l_title_r   varchar2(4000):= get_cell(l_cols, l_map, 'JOB_TITLE', 'TGT_JOB_TITLE');
+                    l_dept_r    varchar2(4000):= get_cell(l_cols, l_map, 'DEPARTMENT', 'TGT_DEPARTMENT');
+                    l_prim_r    varchar2(4000):= get_cell(l_cols, l_map, 'ROLE_PRIMARY', 'TGT_PRIMARY_FLAG');
+                    l_email_r   varchar2(4000):= get_cell(l_cols, l_map, 'EMAIL_ADDRESS', 'TGT_EMAIL_ADDRESS');
+                    l_ctry_r    varchar2(4000):= get_cell(l_cols, l_map, 'COUNTRY_CODE', 'TGT_PHONE_COUNTRY_CODE');
+                    l_area_r    varchar2(4000):= get_cell(l_cols, l_map, 'AREA_CODE', 'TGT_PHONE_AREA_CODE');
+                    l_phone_r   varchar2(4000):= get_cell(l_cols, l_map, 'PHONE_NUMBER', 'TGT_PHONE_NUMBER');
+                    l_mobile_r  varchar2(4000):= get_cell(l_cols, l_map, 'MOBILE_NUMBER', 'TGT_MOBILE_NUMBER');
+                    l_fax_r     varchar2(4000):= get_cell(l_cols, l_map, 'FAX_NUMBER', 'TGT_FAX_NUMBER');
+                    l_notes_r   varchar2(4000):= get_cell(l_cols, l_map, 'USER_NOTES', 'NOTES');
+                    l_fname     varchar2(150);
+                    l_lname     varchar2(150);
+                    l_title     varchar2(100);
+                    l_dept      varchar2(60);
+                    l_prim      varchar2(1);
+                    l_email     varchar2(320);
+                    l_ctry_cd   varchar2(10);
+                    l_area_cd   varchar2(10);
+                    l_phone     varchar2(40);
+                    l_mobile    varchar2(60);
+                    l_fax       varchar2(60);
+                    l_notes     varchar2(1000);
+                  begin
+                    if l_id is not null then
+                      l_rows_parsed := l_rows_parsed + 1;
+                      for r_cur in (
+                        select * from xxcr_stg_contacts
+                         where project_id = p_project_id
+                           and stg_contact_id = l_id
+                      ) loop
+                        l_fname   := resolve_cell(l_fname_r,  r_cur.tgt_first_name);
+                        l_lname   := resolve_cell(l_lname_r,  r_cur.tgt_last_name);
+                        l_title   := resolve_cell(l_title_r,  r_cur.tgt_job_title);
+                        l_dept    := substr(resolve_cell(l_dept_r, r_cur.tgt_department), 1, 60);
+                        l_prim    := resolve_yn_cell(l_prim_r, r_cur.tgt_primary_flag);
+                        l_email   := resolve_cell(l_email_r,  r_cur.tgt_email_address);
+                        l_ctry_cd := resolve_cell(l_ctry_r,   r_cur.tgt_phone_country_code);
+                        l_area_cd := resolve_cell(l_area_r,   r_cur.tgt_phone_area_code);
+                        l_phone   := resolve_cell(l_phone_r,  r_cur.tgt_phone_number);
+                        l_mobile  := resolve_cell(l_mobile_r, r_cur.tgt_mobile_number);
+                        l_fax     := resolve_cell(l_fax_r,    r_cur.tgt_fax_number);
+                        l_notes   := resolve_cell(l_notes_r,  r_cur.user_notes);
+
+                        log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'CONTACT', r_cur.stg_contact_id, r_cur.contact_ref_code, 'INCLUDE_YN', r_cur.include_yn, nvl(l_own_inc, r_cur.include_yn));
+                        log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'CONTACT', r_cur.stg_contact_id, r_cur.contact_ref_code, 'TGT_EMAIL_ADDRESS', r_cur.tgt_email_address, l_email);
+                        log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'CONTACT', r_cur.stg_contact_id, r_cur.contact_ref_code, 'TGT_PHONE_NUMBER', r_cur.tgt_phone_number, l_phone);
+                        log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'CONTACT', r_cur.stg_contact_id, r_cur.contact_ref_code, 'TGT_MOBILE_NUMBER', r_cur.tgt_mobile_number, l_mobile);
+
+                        update xxcr_stg_contacts
+                           set include_yn             = nvl(l_own_inc, include_yn),
+                               tgt_first_name         = l_fname,
+                               tgt_last_name          = l_lname,
+                               tgt_job_title          = l_title,
+                               tgt_department         = l_dept,
+                               tgt_primary_flag       = l_prim,
+                               tgt_email_address      = l_email,
+                               tgt_phone_country_code = l_ctry_cd,
+                               tgt_phone_area_code    = l_area_cd,
+                               tgt_phone_number       = l_phone,
+                               tgt_mobile_number      = l_mobile,
+                               tgt_fax_number         = l_fax,
+                               user_notes             = case
+                                                          when l_own_inc = 'N' then trim(replace(replace(l_notes, '[AUTO-EXCLUDED: Account]', ''), '[AUTO-EXCLUDED: Site]', ''))
+                                                          else l_notes
                                                         end,
-                             tgt_account_number       = nvl(l_acct_no, tgt_account_number),
-                             tgt_party_name           = nvl(l_party_nm, tgt_party_name),
-                             tgt_account_name         = l_acct_nm,
-                             tgt_tax_reference        = l_tax_ref,
-                             tgt_customer_class_code  = l_cust_cls,
-                             tgt_profile_class_name   = nvl(l_prof_cls, tgt_profile_class_name),
-                             tgt_collector_name       = nvl(l_coll, tgt_collector_name),
-                             tgt_payment_term_name    = l_pay_term,
-                             tgt_credit_currency      = nvl(l_curr, tgt_credit_currency),
-                             tgt_overall_credit_limit = l_cred_lim,
-                             tgt_trx_credit_limit     = nvl(l_trx_lim, tgt_trx_credit_limit),
-                             user_notes               = nvl(l_notes, user_notes),
-                             updated_at               = systimestamp
-                       where stg_cust_id = r_cur.stg_cust_id;
-                    end loop;
-                  end if;
-                end;
+                               updated_at             = systimestamp
+                         where stg_contact_id = r_cur.stg_contact_id;
+                      end loop;
+                    end if;
+                  end;
 
-              elsif l_mode = 'SITES' then
-                declare
-                  l_id       number        := to_number(get_cell(l_cols, l_map, 'STG_SITE_ID') default null on conversion error);
-                  l_own_inc  varchar2(1)   := parse_yn(get_cell(l_cols, l_map, 'SITE_INCLUDE_Y_N', 'INCLUDE', 'INCLUDE_YN'), null);
-                  l_ref      varchar2(60)  := get_cell(l_cols, l_map, 'SITE_REF_CODE');
-                  l_ctry     varchar2(60)  := get_cell(l_cols, l_map, 'COUNTRY', 'TGT_COUNTRY');
-                  l_addr1    varchar2(240) := get_cell(l_cols, l_map, 'ADDRESS_1', 'TGT_ADDRESS1');
-                  l_addr2    varchar2(240) := get_cell(l_cols, l_map, 'ADDRESS_2', 'TGT_ADDRESS2');
-                  l_city     varchar2(60)  := get_cell(l_cols, l_map, 'CITY', 'TGT_CITY');
-                  l_state    varchar2(60)  := get_cell(l_cols, l_map, 'STATE', 'TGT_STATE');
-                  l_postal   varchar2(60)  := get_cell(l_cols, l_map, 'POSTAL_CODE', 'TGT_POSTAL_CODE');
-                  l_cat      varchar2(30)  := get_cell(l_cols, l_map, 'CUSTOMER_CATEGORY', 'TGT_CUSTOMER_CATEGORY');
-                  l_scurr    varchar2(15)  := get_cell(l_cols, l_map, 'SALES_CURRENCY_DFF', 'TGT_SALES_CURRENCY');
-                  l_rps      varchar2(30)  := get_cell(l_cols, l_map, 'DENIED_PARTY_HOLD_DFF', 'TGT_RPS_HOLD_FLAG');
-                  l_3rd_nm   varchar2(150) := get_cell(l_cols, l_map, '3RD_PARTY_CUST_NAME_DFF', 'TGT_THIRD_PARTY_NAME');
-                  l_notes    varchar2(1000):= get_cell(l_cols, l_map, 'USER_NOTES', 'NOTES');
-                begin
-                  if l_id is not null or l_ref is not null then
-                    l_rows_parsed := l_rows_parsed + 1;
-                    for r_cur in (
-                      select * from xxcr_stg_sites
-                       where project_id = p_project_id
-                         and (stg_site_id = l_id or (l_id is null and site_ref_code = l_ref))
-                       fetch first 1 row only
-                    ) loop
-                      log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'SITE', r_cur.stg_site_id, r_cur.site_ref_code, 'INCLUDE_YN', r_cur.include_yn, nvl(l_own_inc, r_cur.include_yn));
-                      log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'SITE', r_cur.stg_site_id, r_cur.site_ref_code, 'TGT_ADDRESS1', r_cur.tgt_address1, nvl(l_addr1, r_cur.tgt_address1));
-                      log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'SITE', r_cur.stg_site_id, r_cur.site_ref_code, 'TGT_CITY', r_cur.tgt_city, l_city);
-                      log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'SITE', r_cur.stg_site_id, r_cur.site_ref_code, 'TGT_STATE', r_cur.tgt_state, l_state);
-                      log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'SITE', r_cur.stg_site_id, r_cur.site_ref_code, 'TGT_POSTAL_CODE', r_cur.tgt_postal_code, l_postal);
+                elsif l_mode = 'MULTI_CURR' then
+                  declare
+                    l_id       number        := to_number(get_cell(l_cols, l_map, 'STG_PROF_AMT_ID') default null on conversion error);
+                    l_inc      varchar2(1)   := parse_yn(get_cell(l_cols, l_map, 'INCLUDE_Y_N', 'INCLUDE', 'INCLUDE_YN'), null);
+                    l_curr_r   varchar2(4000):= get_cell(l_cols, l_map, 'TARGET_CURRENCY', 'TGT_CURRENCY_CODE');
+                    l_ovr_str  varchar2(200) := get_cell(l_cols, l_map, 'TARGET_OVERALL_LIMIT', 'TGT_OVERALL_CREDIT_LIMIT');
+                    l_trx_str  varchar2(200) := get_cell(l_cols, l_map, 'TARGET_ORDER_LIMIT', 'TGT_TRX_CREDIT_LIMIT');
+                    l_notes_r  varchar2(4000):= get_cell(l_cols, l_map, 'USER_NOTES', 'NOTES');
+                    l_curr     varchar2(15);
+                    l_ovr      number;
+                    l_trx      number;
+                    l_notes    varchar2(1000);
+                  begin
+                    if l_id is not null then
+                      l_rows_parsed := l_rows_parsed + 1;
+                      for r_cur in (
+                        select * from xxcr_stg_profile_amts
+                         where project_id = p_project_id
+                           and stg_prof_amt_id = l_id
+                      ) loop
+                        l_curr  := resolve_cell(l_curr_r,  r_cur.tgt_currency_code);
+                        l_ovr   := resolve_num_cell(l_ovr_str, r_cur.tgt_overall_credit_limit, r_sheet.sheet_display_name, 'MULTI_CURR', r_cur.stg_prof_amt_id, r_cur.tgt_account_number || ':' || r_cur.tgt_currency_code, 'TGT_OVERALL_CREDIT_LIMIT');
+                        l_trx   := resolve_num_cell(l_trx_str, r_cur.tgt_trx_credit_limit,     r_sheet.sheet_display_name, 'MULTI_CURR', r_cur.stg_prof_amt_id, r_cur.tgt_account_number || ':' || r_cur.tgt_currency_code, 'TGT_TRX_CREDIT_LIMIT');
+                        l_notes := resolve_cell(l_notes_r, r_cur.user_notes);
 
-                      update xxcr_stg_sites
-                         set include_yn            = nvl(l_own_inc, include_yn),
-                             tgt_country           = nvl(l_ctry, tgt_country),
-                             tgt_address1          = nvl(l_addr1, tgt_address1),
-                             tgt_address2          = l_addr2,
-                             tgt_city              = l_city,
-                             tgt_state             = l_state,
-                             tgt_postal_code       = l_postal,
-                             tgt_customer_category = l_cat,
-                             tgt_sales_currency    = nvl(l_scurr, tgt_sales_currency),
-                             tgt_rps_hold_flag     = nvl(l_rps, tgt_rps_hold_flag),
-                             tgt_third_party_name  = nvl(l_3rd_nm, tgt_third_party_name),
-                             user_notes            = case
-                                                       when l_own_inc = 'N' then trim(replace(nvl(l_notes, user_notes), '[AUTO-EXCLUDED: Account]', ''))
-                                                       else nvl(l_notes, user_notes)
-                                                     end,
-                             updated_at            = systimestamp
-                       where stg_site_id = r_cur.stg_site_id;
-                    end loop;
-                  end if;
-                end;
+                        log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'MULTI_CURR', r_cur.stg_prof_amt_id, r_cur.tgt_account_number || ':' || r_cur.tgt_currency_code, 'INCLUDE_YN', r_cur.include_yn, nvl(l_inc, r_cur.include_yn));
+                        log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'MULTI_CURR', r_cur.stg_prof_amt_id, r_cur.tgt_account_number || ':' || r_cur.tgt_currency_code, 'TGT_CURRENCY_CODE', r_cur.tgt_currency_code, l_curr);
+                        log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'MULTI_CURR', r_cur.stg_prof_amt_id, r_cur.tgt_account_number || ':' || r_cur.tgt_currency_code, 'TGT_OVERALL_CREDIT_LIMIT', to_char(r_cur.tgt_overall_credit_limit), to_char(l_ovr));
+                        log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'MULTI_CURR', r_cur.stg_prof_amt_id, r_cur.tgt_account_number || ':' || r_cur.tgt_currency_code, 'TGT_TRX_CREDIT_LIMIT', to_char(r_cur.tgt_trx_credit_limit), to_char(l_trx));
+                        log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'MULTI_CURR', r_cur.stg_prof_amt_id, r_cur.tgt_account_number || ':' || r_cur.tgt_currency_code, 'USER_NOTES', r_cur.user_notes, l_notes);
 
-              elsif l_mode = 'SITE_USES' then
-                declare
-                  l_id        number        := to_number(get_cell(l_cols, l_map, 'STG_SITE_USE_ID') default null on conversion error);
-                  l_own_inc   varchar2(1)   := parse_yn(get_cell(l_cols, l_map, 'SITE_USE_INCLUDE_Y_N', 'INCLUDE', 'INCLUDE_YN'), null);
-                  l_prim      varchar2(1)   := parse_yn(get_cell(l_cols, l_map, 'PRIMARY', 'TGT_PRIMARY_FLAG'), null);
-                  l_bt_loc    varchar2(40)  := get_cell(l_cols, l_map, 'BILL_TO_LOCATION', 'TGT_BILL_TO_LOCATION_CODE');
-                  l_prof_cls  varchar2(60)  := get_cell(l_cols, l_map, 'PROFILE_CLASS', 'TGT_PROFILE_CLASS_NAME');
-                  l_coll      varchar2(100) := get_cell(l_cols, l_map, 'COLLECTOR', 'TGT_COLLECTOR_NAME');
-                  l_pay_term  varchar2(60)  := get_cell(l_cols, l_map, 'PAYMENT_TERM', 'TGT_PAYMENT_TERM_NAME');
-                  l_curr      varchar2(15)  := get_cell(l_cols, l_map, 'CREDIT_CURRENCY', 'TGT_CREDIT_CURRENCY');
-                  l_cred_lim  number        := to_number(replace(get_cell(l_cols, l_map, 'OVERALL_CREDIT_LIMIT', 'TGT_OVERALL_CREDIT_LIMIT'), ',', '') default null on conversion error);
-                  l_trx_lim   number        := to_number(replace(get_cell(l_cols, l_map, 'ORDER_CREDIT_LIMIT', 'TGT_TRX_CREDIT_LIMIT'), ',', '') default null on conversion error);
-                  l_srep      varchar2(240) := get_cell(l_cols, l_map, 'SALESPERSON', 'TGT_SALESREP_NAME');
-                  l_ord_type  varchar2(100) := get_cell(l_cols, l_map, 'ORDER_TYPE', 'TGT_ORDER_TYPE_NAME');
-                  l_plist     varchar2(240) := get_cell(l_cols, l_map, 'PRICE_LIST', 'TGT_PRICE_LIST_NAME');
-                  l_whse      varchar2(10)  := get_cell(l_cols, l_map, 'WAREHOUSE', 'TGT_WAREHOUSE_CODE');
-                  l_tax       varchar2(50)  := get_cell(l_cols, l_map, 'TAX_CODE', 'TGT_TAX_CODE');
-                  l_tax_ref   varchar2(60)  := get_cell(l_cols, l_map, 'SITE_TAX_REF_ABN', 'TGT_TAX_REFERENCE');
-                  l_genie_rep varchar2(150) := get_cell(l_cols, l_map, 'AWP_GENIE_REP_DFF', 'TGT_AWP_GENIE_REP');
-                  l_ship_via  varchar2(30)  := get_cell(l_cols, l_map, 'SHIP_VIA_CARRIER', 'TGT_SHIP_VIA');
-                  l_snd_stmt  varchar2(1)   := parse_yn(get_cell(l_cols, l_map, 'SEND_STMTS', 'TGT_SEND_STATEMENTS'), null);
-                  l_stmt_cyc  varchar2(60)  := get_cell(l_cols, l_map, 'STMT_CYCLE', 'TGT_STATEMENT_CYCLE_NAME');
-                  l_disc_trm  varchar2(1)   := parse_yn(get_cell(l_cols, l_map, 'DISCOUNT_TERMS', 'TGT_DISCOUNT_TERMS'), null);
-                  l_acash     varchar2(60)  := get_cell(l_cols, l_map, 'AUTOCASH_RULE', 'TGT_AUTOCASH_RULE_NAME');
-                  l_grule     varchar2(60)  := get_cell(l_cols, l_map, 'GROUPING_RULE', 'TGT_GROUPING_RULE_NAME');
-                  l_gl_rec    varchar2(240) := get_cell(l_cols, l_map, 'RECEIVABLE_GL_ACCOUNT', 'TGT_GL_REC_CONCAT');
-                  l_gl_rev    varchar2(240) := get_cell(l_cols, l_map, 'REVENUE_GL_ACCOUNT', 'TGT_GL_REV_CONCAT');
-                  l_gl_tax    varchar2(240) := get_cell(l_cols, l_map, 'TAX_GL_ACCOUNT', 'TGT_GL_TAX_CONCAT');
-                  l_notes     varchar2(1000):= get_cell(l_cols, l_map, 'USER_NOTES', 'NOTES');
-                begin
-                  if l_id is not null then
-                    l_rows_parsed := l_rows_parsed + 1;
-                    for r_cur in (
-                      select * from xxcr_stg_site_uses
-                       where project_id = p_project_id
-                         and stg_site_use_id = l_id
-                    ) loop
-                      log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'SITE_USE', r_cur.stg_site_use_id, r_cur.site_ref_code || ':' || r_cur.tgt_site_use_code, 'INCLUDE_YN', r_cur.include_yn, nvl(l_own_inc, r_cur.include_yn));
-                      log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'SITE_USE', r_cur.stg_site_use_id, r_cur.site_ref_code || ':' || r_cur.tgt_site_use_code, 'TGT_PAYMENT_TERM_NAME', r_cur.tgt_payment_term_name, l_pay_term);
-                      log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'SITE_USE', r_cur.stg_site_use_id, r_cur.site_ref_code || ':' || r_cur.tgt_site_use_code, 'TGT_OVERALL_CREDIT_LIMIT', to_char(r_cur.tgt_overall_credit_limit), to_char(l_cred_lim));
-                      log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'SITE_USE', r_cur.stg_site_use_id, r_cur.site_ref_code || ':' || r_cur.tgt_site_use_code, 'TGT_TRX_CREDIT_LIMIT', to_char(r_cur.tgt_trx_credit_limit), to_char(l_trx_lim));
-                      log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'SITE_USE', r_cur.stg_site_use_id, r_cur.site_ref_code || ':' || r_cur.tgt_site_use_code, 'TGT_WAREHOUSE_CODE', r_cur.tgt_warehouse_code, l_whse);
-                      log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'SITE_USE', r_cur.stg_site_use_id, r_cur.site_ref_code || ':' || r_cur.tgt_site_use_code, 'TGT_GL_REC_CONCAT', r_cur.tgt_gl_rec_concat, l_gl_rec);
-                      log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'SITE_USE', r_cur.stg_site_use_id, r_cur.site_ref_code || ':' || r_cur.tgt_site_use_code, 'TGT_GL_REV_CONCAT', r_cur.tgt_gl_rev_concat, l_gl_rev);
+                        update xxcr_stg_profile_amts
+                           set include_yn               = nvl(l_inc, include_yn),
+                               tgt_currency_code        = l_curr,
+                               tgt_overall_credit_limit = l_ovr,
+                               tgt_trx_credit_limit     = l_trx,
+                               user_notes               = l_notes,
+                               updated_at               = systimestamp
+                         where stg_prof_amt_id = r_cur.stg_prof_amt_id;
+                      end loop;
+                    end if;
+                  end;
 
-                      update xxcr_stg_site_uses
-                         set include_yn                = nvl(l_own_inc, include_yn),
-                             tgt_primary_flag          = nvl(l_prim, tgt_primary_flag),
-                             tgt_bill_to_location_code = l_bt_loc,
-                             tgt_profile_class_name    = nvl(l_prof_cls, tgt_profile_class_name),
-                             tgt_collector_name        = nvl(l_coll, tgt_collector_name),
-                             tgt_payment_term_name     = l_pay_term,
-                             tgt_credit_currency       = nvl(l_curr, tgt_credit_currency),
-                             tgt_overall_credit_limit  = l_cred_lim,
-                             tgt_trx_credit_limit      = l_trx_lim,
-                             tgt_salesrep_name         = l_srep,
-                             tgt_order_type_name       = l_ord_type,
-                             tgt_price_list_name       = l_plist,
-                             tgt_warehouse_code        = l_whse,
-                             tgt_tax_code              = l_tax,
-                             tgt_tax_reference         = nvl(l_tax_ref, tgt_tax_reference),
-                             tgt_awp_genie_rep         = nvl(l_genie_rep, tgt_awp_genie_rep),
-                             tgt_ship_via              = nvl(l_ship_via, tgt_ship_via),
-                             tgt_send_statements       = nvl(l_snd_stmt, tgt_send_statements),
-                             tgt_statement_cycle_name  = nvl(l_stmt_cyc, tgt_statement_cycle_name),
-                             tgt_discount_terms        = nvl(l_disc_trm, tgt_discount_terms),
-                             tgt_autocash_rule_name    = nvl(l_acash, tgt_autocash_rule_name),
-                             tgt_grouping_rule_name    = nvl(l_grule, tgt_grouping_rule_name),
-                             tgt_gl_rec_concat         = l_gl_rec,
-                             tgt_gl_rev_concat         = l_gl_rev,
-                             tgt_gl_tax_concat         = nvl(l_gl_tax, tgt_gl_tax_concat),
-                             user_notes                = case
-                                                           when l_own_inc = 'N' then trim(replace(replace(nvl(l_notes, user_notes), '[AUTO-EXCLUDED: Account]', ''), '[AUTO-EXCLUDED: Site]', ''))
-                                                           else nvl(l_notes, user_notes)
-                                                         end,
-                             updated_at                = systimestamp
-                       where stg_site_use_id = r_cur.stg_site_use_id;
-                    end loop;
-                  end if;
-                end;
+                elsif l_mode = 'ACCT_RELATES' then
+                  declare
+                    l_id      number        := to_number(get_cell(l_cols, l_map, 'STG_RELATE_ID') default null on conversion error);
+                    l_inc     varchar2(1)   := parse_yn(get_cell(l_cols, l_map, 'INCLUDE_Y_N', 'INCLUDE', 'INCLUDE_YN'), null);
+                    l_bt_r    varchar2(4000):= get_cell(l_cols, l_map, 'BILL_TO_ALLOWED', 'TGT_BILL_TO_FLAG');
+                    l_st_r    varchar2(4000):= get_cell(l_cols, l_map, 'SHIP_TO_ALLOWED', 'TGT_SHIP_TO_FLAG');
+                    l_rc_r    varchar2(4000):= get_cell(l_cols, l_map, 'RECIPROCAL_FLAG', 'TGT_RECIPROCAL_FLAG');
+                    l_notes_r varchar2(4000):= get_cell(l_cols, l_map, 'USER_NOTES', 'NOTES');
+                    l_bt      varchar2(1);
+                    l_st      varchar2(1);
+                    l_rc      varchar2(1);
+                    l_notes   varchar2(1000);
+                  begin
+                    if l_id is not null then
+                      l_rows_parsed := l_rows_parsed + 1;
+                      for r_cur in (
+                        select * from xxcr_stg_acct_relates
+                         where project_id = p_project_id
+                           and stg_relate_id = l_id
+                      ) loop
+                        l_bt    := resolve_yn_cell(l_bt_r, r_cur.tgt_bill_to_flag);
+                        l_st    := resolve_yn_cell(l_st_r, r_cur.tgt_ship_to_flag);
+                        l_rc    := resolve_yn_cell(l_rc_r, r_cur.tgt_reciprocal_flag);
+                        l_notes := resolve_cell(l_notes_r, r_cur.user_notes);
 
-              elsif l_mode = 'CONTACTS' then
-                declare
-                  l_id        number        := to_number(get_cell(l_cols, l_map, 'STG_CONTACT_ID') default null on conversion error);
-                  l_own_inc   varchar2(1)   := parse_yn(get_cell(l_cols, l_map, 'CONTACT_INCLUDE_Y_N', 'INCLUDE', 'INCLUDE_YN'), null);
-                  l_fname     varchar2(150) := get_cell(l_cols, l_map, 'FIRST_NAME', 'TGT_FIRST_NAME');
-                  l_lname     varchar2(150) := get_cell(l_cols, l_map, 'LAST_NAME', 'TGT_LAST_NAME');
-                  l_title     varchar2(100) := get_cell(l_cols, l_map, 'JOB_TITLE', 'TGT_JOB_TITLE');
-                  l_dept      varchar2(60)  := substr(get_cell(l_cols, l_map, 'DEPARTMENT', 'TGT_DEPARTMENT'), 1, 60);
-                  l_prim      varchar2(1)   := parse_yn(get_cell(l_cols, l_map, 'ROLE_PRIMARY', 'TGT_PRIMARY_FLAG'), null);
-                  l_email     varchar2(320) := get_cell(l_cols, l_map, 'EMAIL_ADDRESS', 'TGT_EMAIL_ADDRESS');
-                  l_ctry_cd   varchar2(10)  := get_cell(l_cols, l_map, 'COUNTRY_CODE', 'TGT_PHONE_COUNTRY_CODE');
-                  l_area_cd   varchar2(10)  := get_cell(l_cols, l_map, 'AREA_CODE', 'TGT_PHONE_AREA_CODE');
-                  l_phone     varchar2(40)  := get_cell(l_cols, l_map, 'PHONE_NUMBER', 'TGT_PHONE_NUMBER');
-                  l_mobile    varchar2(60)  := get_cell(l_cols, l_map, 'MOBILE_NUMBER', 'TGT_MOBILE_NUMBER');
-                  l_fax       varchar2(60)  := get_cell(l_cols, l_map, 'FAX_NUMBER', 'TGT_FAX_NUMBER');
-                  l_notes     varchar2(1000):= get_cell(l_cols, l_map, 'USER_NOTES', 'NOTES');
-                begin
-                  if l_id is not null then
-                    l_rows_parsed := l_rows_parsed + 1;
-                    for r_cur in (
-                      select * from xxcr_stg_contacts
-                       where project_id = p_project_id
-                         and stg_contact_id = l_id
-                    ) loop
-                      log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'CONTACT', r_cur.stg_contact_id, r_cur.contact_ref_code, 'INCLUDE_YN', r_cur.include_yn, nvl(l_own_inc, r_cur.include_yn));
-                      log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'CONTACT', r_cur.stg_contact_id, r_cur.contact_ref_code, 'TGT_EMAIL_ADDRESS', r_cur.tgt_email_address, l_email);
-                      log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'CONTACT', r_cur.stg_contact_id, r_cur.contact_ref_code, 'TGT_PHONE_NUMBER', r_cur.tgt_phone_number, l_phone);
+                        log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'ACCT_RELATES', r_cur.stg_relate_id, r_cur.tgt_account_number || '->' || r_cur.tgt_related_account_num, 'INCLUDE_YN', r_cur.include_yn, nvl(l_inc, r_cur.include_yn));
+                        log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'ACCT_RELATES', r_cur.stg_relate_id, r_cur.tgt_account_number || '->' || r_cur.tgt_related_account_num, 'TGT_BILL_TO_FLAG', r_cur.tgt_bill_to_flag, l_bt);
+                        log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'ACCT_RELATES', r_cur.stg_relate_id, r_cur.tgt_account_number || '->' || r_cur.tgt_related_account_num, 'TGT_SHIP_TO_FLAG', r_cur.tgt_ship_to_flag, l_st);
+                        log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'ACCT_RELATES', r_cur.stg_relate_id, r_cur.tgt_account_number || '->' || r_cur.tgt_related_account_num, 'TGT_RECIPROCAL_FLAG', r_cur.tgt_reciprocal_flag, l_rc);
+                        log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'ACCT_RELATES', r_cur.stg_relate_id, r_cur.tgt_account_number || '->' || r_cur.tgt_related_account_num, 'USER_NOTES', r_cur.user_notes, l_notes);
 
-                      update xxcr_stg_contacts
-                         set include_yn             = nvl(l_own_inc, include_yn),
-                             tgt_first_name         = l_fname,
-                             tgt_last_name          = nvl(l_lname, tgt_last_name),
-                             tgt_job_title          = l_title,
-                             tgt_department         = l_dept,
-                             tgt_primary_flag       = nvl(l_prim, tgt_primary_flag),
-                             tgt_email_address      = l_email,
-                             tgt_phone_country_code = l_ctry_cd,
-                             tgt_phone_area_code    = l_area_cd,
-                             tgt_phone_number       = l_phone,
-                             tgt_mobile_number      = nvl(l_mobile, tgt_mobile_number),
-                             tgt_fax_number         = nvl(l_fax, tgt_fax_number),
-                             user_notes             = case
-                                                        when l_own_inc = 'N' then trim(replace(replace(nvl(l_notes, user_notes), '[AUTO-EXCLUDED: Account]', ''), '[AUTO-EXCLUDED: Site]', ''))
-                                                        else nvl(l_notes, user_notes)
-                                                      end,
-                             updated_at             = systimestamp
-                       where stg_contact_id = r_cur.stg_contact_id;
-                    end loop;
-                  end if;
-                end;
+                        update xxcr_stg_acct_relates
+                           set include_yn          = nvl(l_inc, include_yn),
+                               tgt_bill_to_flag    = l_bt,
+                               tgt_ship_to_flag    = l_st,
+                               tgt_reciprocal_flag = l_rc,
+                               user_notes          = l_notes,
+                               updated_at          = systimestamp
+                         where stg_relate_id = r_cur.stg_relate_id;
+                      end loop;
+                    end if;
+                  end;
 
-              elsif l_mode = 'MULTI_CURR' then
-                declare
-                  l_id       number       := to_number(get_cell(l_cols, l_map, 'STG_PROF_AMT_ID') default null on conversion error);
-                  l_inc      varchar2(1)  := parse_yn(get_cell(l_cols, l_map, 'INCLUDE_Y_N', 'INCLUDE', 'INCLUDE_YN'), null);
-                  l_curr     varchar2(15) := get_cell(l_cols, l_map, 'TARGET_CURRENCY', 'TGT_CURRENCY_CODE');
-                  l_ovr      number       := to_number(replace(get_cell(l_cols, l_map, 'TARGET_OVERALL_LIMIT', 'TGT_OVERALL_CREDIT_LIMIT'), ',', '') default null on conversion error);
-                  l_trx      number       := to_number(replace(get_cell(l_cols, l_map, 'TARGET_ORDER_LIMIT', 'TGT_TRX_CREDIT_LIMIT'), ',', '') default null on conversion error);
-                  l_notes    varchar2(1000):= get_cell(l_cols, l_map, 'USER_NOTES', 'NOTES');
-                begin
-                  if l_id is not null then
-                    l_rows_parsed := l_rows_parsed + 1;
-                    update xxcr_stg_profile_amts
-                       set include_yn               = nvl(l_inc, include_yn),
-                           tgt_currency_code        = nvl(l_curr, tgt_currency_code),
-                           tgt_overall_credit_limit = l_ovr,
-                           tgt_trx_credit_limit     = l_trx,
-                           user_notes               = nvl(l_notes, user_notes)
-                     where project_id = p_project_id
-                       and stg_prof_amt_id = l_id;
-                  end if;
-                end;
+                elsif l_mode = 'PAYMENT_INSTR' then
+                  declare
+                    l_id       number        := to_number(get_cell(l_cols, l_map, 'STG_PMT_ID') default null on conversion error);
+                    l_inc      varchar2(1)   := parse_yn(get_cell(l_cols, l_map, 'INCLUDE_Y_N', 'INCLUDE', 'INCLUDE_YN'), null);
+                    l_prim_r   varchar2(4000):= get_cell(l_cols, l_map, 'PRIMARY_FLAG', 'TGT_PRIMARY_FLAG');
+                    l_pref_str varchar2(200) := get_cell(l_cols, l_map, 'PREFERENCE_ORDER', 'TGT_ORDER_OF_PREF');
+                    l_rmeth_r  varchar2(4000):= get_cell(l_cols, l_map, 'TARGET_RECEIPT_METHOD', 'TGT_RECEIPT_METHOD_NAME');
+                    l_notes_r  varchar2(4000):= get_cell(l_cols, l_map, 'USER_NOTES', 'NOTES');
+                    l_prim     varchar2(1);
+                    l_pref     number;
+                    l_rmeth    varchar2(100);
+                    l_notes    varchar2(1000);
+                  begin
+                    if l_id is not null then
+                      l_rows_parsed := l_rows_parsed + 1;
+                      for r_cur in (
+                        select * from xxcr_stg_payment_instr
+                         where project_id = p_project_id
+                           and stg_pmt_id = l_id
+                      ) loop
+                        l_prim  := resolve_yn_cell(l_prim_r, r_cur.tgt_primary_flag);
+                        l_pref  := resolve_num_cell(l_pref_str, r_cur.tgt_order_of_pref, r_sheet.sheet_display_name, 'PAYMENT_INSTR', r_cur.stg_pmt_id, r_cur.tgt_account_number || ':' || r_cur.instrument_type, 'TGT_ORDER_OF_PREF');
+                        l_rmeth := resolve_cell(l_rmeth_r, r_cur.tgt_receipt_method_name);
+                        l_notes := resolve_cell(l_notes_r, r_cur.user_notes);
 
-              elsif l_mode = 'ACCT_RELATES' then
-                declare
-                  l_id       number       := to_number(get_cell(l_cols, l_map, 'STG_RELATE_ID') default null on conversion error);
-                  l_inc      varchar2(1)  := parse_yn(get_cell(l_cols, l_map, 'INCLUDE_Y_N', 'INCLUDE', 'INCLUDE_YN'), null);
-                  l_bt       varchar2(1)  := parse_yn(get_cell(l_cols, l_map, 'BILL_TO_ALLOWED', 'TGT_BILL_TO_FLAG'), null);
-                  l_st       varchar2(1)  := parse_yn(get_cell(l_cols, l_map, 'SHIP_TO_ALLOWED', 'TGT_SHIP_TO_FLAG'), null);
-                  l_rc       varchar2(1)  := parse_yn(get_cell(l_cols, l_map, 'RECIPROCAL_FLAG', 'TGT_RECIPROCAL_FLAG'), null);
-                  l_notes    varchar2(1000):= get_cell(l_cols, l_map, 'USER_NOTES', 'NOTES');
-                begin
-                  if l_id is not null then
-                    l_rows_parsed := l_rows_parsed + 1;
-                    update xxcr_stg_acct_relates
-                       set include_yn          = nvl(l_inc, include_yn),
-                           tgt_bill_to_flag    = nvl(l_bt, tgt_bill_to_flag),
-                           tgt_ship_to_flag    = nvl(l_st, tgt_ship_to_flag),
-                           tgt_reciprocal_flag = nvl(l_rc, tgt_reciprocal_flag),
-                           user_notes          = nvl(l_notes, user_notes)
-                     where project_id = p_project_id
-                       and stg_relate_id = l_id;
-                  end if;
-                end;
+                        log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'PAYMENT_INSTR', r_cur.stg_pmt_id, r_cur.tgt_account_number || ':' || r_cur.instrument_type, 'INCLUDE_YN', r_cur.include_yn, nvl(l_inc, r_cur.include_yn));
+                        log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'PAYMENT_INSTR', r_cur.stg_pmt_id, r_cur.tgt_account_number || ':' || r_cur.instrument_type, 'TGT_PRIMARY_FLAG', r_cur.tgt_primary_flag, l_prim);
+                        log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'PAYMENT_INSTR', r_cur.stg_pmt_id, r_cur.tgt_account_number || ':' || r_cur.instrument_type, 'TGT_ORDER_OF_PREF', to_char(r_cur.tgt_order_of_pref), to_char(l_pref));
+                        log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'PAYMENT_INSTR', r_cur.stg_pmt_id, r_cur.tgt_account_number || ':' || r_cur.instrument_type, 'TGT_RECEIPT_METHOD_NAME', r_cur.tgt_receipt_method_name, l_rmeth);
+                        log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'PAYMENT_INSTR', r_cur.stg_pmt_id, r_cur.tgt_account_number || ':' || r_cur.instrument_type, 'USER_NOTES', r_cur.user_notes, l_notes);
 
-              elsif l_mode = 'PAYMENT_INSTR' then
-                declare
-                  l_id       number        := to_number(get_cell(l_cols, l_map, 'STG_PMT_ID') default null on conversion error);
-                  l_inc      varchar2(1)   := parse_yn(get_cell(l_cols, l_map, 'INCLUDE_Y_N', 'INCLUDE', 'INCLUDE_YN'), null);
-                  l_prim     varchar2(1)   := parse_yn(get_cell(l_cols, l_map, 'PRIMARY_FLAG', 'TGT_PRIMARY_FLAG'), null);
-                  l_pref     number        := to_number(get_cell(l_cols, l_map, 'PREFERENCE_ORDER', 'TGT_ORDER_OF_PREF') default null on conversion error);
-                  l_rmeth    varchar2(100) := get_cell(l_cols, l_map, 'TARGET_RECEIPT_METHOD', 'TGT_RECEIPT_METHOD_NAME');
-                  l_notes    varchar2(1000):= get_cell(l_cols, l_map, 'USER_NOTES', 'NOTES');
-                begin
-                  if l_id is not null then
-                    l_rows_parsed := l_rows_parsed + 1;
-                    update xxcr_stg_payment_instr
-                       set include_yn              = nvl(l_inc, include_yn),
-                           tgt_primary_flag        = nvl(l_prim, tgt_primary_flag),
-                           tgt_order_of_pref       = nvl(l_pref, tgt_order_of_pref),
-                           tgt_receipt_method_name = nvl(l_rmeth, tgt_receipt_method_name),
-                           user_notes              = nvl(l_notes, user_notes)
-                     where project_id = p_project_id
-                       and stg_pmt_id = l_id;
-                  end if;
-                end;
-              end if;
+                        update xxcr_stg_payment_instr
+                           set include_yn              = nvl(l_inc, include_yn),
+                               tgt_primary_flag        = l_prim,
+                               tgt_order_of_pref       = l_pref,
+                               tgt_receipt_method_name = l_rmeth,
+                               user_notes              = l_notes,
+                               updated_at              = systimestamp
+                         where stg_pmt_id = r_cur.stg_pmt_id;
+                      end loop;
+                    end if;
+                  end;
+                end if;
+              end;
+            exception
+              when others then
+                rollback to xxcr_xls_row_sp;
+                log_delta(
+                  p_import_id    => l_import_id,
+                  p_project_id   => p_project_id,
+                  p_sheet_name   => r_sheet.sheet_display_name,
+                  p_entity_level => nvl(l_mode, 'UNKNOWN'),
+                  p_stg_row_id   => null,
+                  p_record_key   => 'ROW_' || r_data.line_number,
+                  p_col_name     => 'ROW_ERROR',
+                  p_old_val      => null,
+                  p_new_val      => substr(sqlerrm, 1, 1000),
+                  p_change_type  => 'ERROR',
+                  p_applied_yn   => 'N'
+                );
             end;
           end loop;
         end if;
@@ -6266,13 +7778,18 @@ create or replace package body xxcr_rollout_pkg as
     -- Cascade Account & Site Exclusions across all child worksheets & log cascaded deltas
     cascade_exclusions(p_project_id => p_project_id, p_import_id => l_import_id);
 
-    select count(*) into l_cells_mod from xxcr_xls_deltas where import_id = l_import_id;
+    select count(case when applied_yn = 'Y' then 1 end),
+           count(case when change_type = 'ERROR' then 1 end)
+      into l_cells_mod, l_err_cnt
+      from xxcr_xls_deltas
+     where import_id = l_import_id;
 
     update xxcr_xls_imports
        set rows_parsed    = l_rows_parsed,
            cells_modified = l_cells_mod,
            new_rows_added = l_new_rows,
-           status         = 'APPLIED'
+           status         = case when l_err_cnt > 0 then 'APPLIED_WITH_ERRORS' else 'APPLIED' end,
+           error_message  = case when l_err_cnt > 0 then l_err_cnt || ' cell/row error(s) logged in XXCR_XLS_DELTAS; valid rows applied.' else null end
      where import_id = l_import_id;
 
     sync_deltas(p_project_id);
@@ -6283,6 +7800,12 @@ create or replace package body xxcr_rollout_pkg as
        set last_xls_import_at = systimestamp,
            updated_at         = systimestamp
      where project_id = p_project_id;
+  exception
+    when others then
+      if l_import_id is not null then
+        mark_import_failed(l_import_id, sqlerrm);
+      end if;
+      raise;
   end process_excel_upload;
 
 end xxcr_rollout_pkg;

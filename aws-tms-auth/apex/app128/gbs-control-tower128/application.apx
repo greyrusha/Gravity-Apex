@@ -1,5 +1,8 @@
 app GBS-CONTROL-TOWER (
     name: TMS GBS Control Tower
+    genAI {
+        service: @aws-bedrock-gpt-6-1-sol
+    }
     logo {
         type: text
         text: TMS GBS Control Tower
