@@ -7,9 +7,6 @@ authorization administration-rights (
     error {
         errorMessage: Rollout Administrator privileges are required to perform this action.
     }
-    advanced {
-        evaluationType: perPageView
-    }
 )
 
 authorization application-access (
@@ -19,10 +16,7 @@ authorization application-access (
         plsqlFunctionBody: return xxcr_security_pkg.can_access_app;
     }
     error {
-        errorMessage: Your Oracle EBS account has not been provisioned in EBS Customer OU Rollout Workbench (App 600), or access is disabled. Contact a Rollout Administrator.
-    }
-    advanced {
-        evaluationType: perPageView
+        errorMessage: You are not authorized to access EBS Customer OU Rollout Workbench (App 600). Request CUST_ROLLOUT access in the TMS Administration Console (App 400), or contact a Rollout Administrator if your App 600 role was disabled.
     }
 )
 
@@ -35,9 +29,6 @@ authorization can-admin-project (
     error {
         errorMessage: Segregation of Duties: Rollout Administrator (ROLLOUT_ADMIN) role on the active project is required to run @ADG extracts.
     }
-    advanced {
-        evaluationType: perPageView
-    }
 )
 
 authorization can-approve-finance (
@@ -48,9 +39,6 @@ authorization can-approve-finance (
     }
     error {
         errorMessage: Segregation of Duties: Finance Approver (FINANCE_APPROVER) or Rollout Admin role on the active project is required to set Target OU/BSV scope, apply bulk GL remapping, or sign off validation warnings.
-    }
-    advanced {
-        evaluationType: perPageView
     }
 )
 
@@ -63,9 +51,6 @@ authorization can-edit-data (
     error {
         errorMessage: Segregation of Duties: Data Steward (DATA_STEWARD) or Rollout Admin role on the active project is required to edit customer master data, upload Excel workbooks, or resolve duplicates.
     }
-    advanced {
-        evaluationType: perPageView
-    }
 )
 
 authorization can-edit-or-approve (
@@ -77,9 +62,6 @@ authorization can-edit-or-approve (
     error {
         errorMessage: Read-Only Viewers cannot trigger validation runs on the active project.
     }
-    advanced {
-        evaluationType: perPageView
-    }
 )
 
 authorization rollout-admin (
@@ -90,9 +72,6 @@ authorization rollout-admin (
     }
     error {
         errorMessage: Segregation of Duties: Only a Rollout Administrator (ROLLOUT_ADMIN) can create conversion projects, run @ADG extracts, or manage user roles.
-    }
-    advanced {
-        evaluationType: perPageView
     }
 )
 

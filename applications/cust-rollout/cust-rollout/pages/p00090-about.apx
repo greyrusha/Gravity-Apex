@@ -408,7 +408,7 @@ page 90 (
                         <td>Same Customer Account + same Country, City &amp; Postcode + exact normalized street key OR Jaro-Winkler street similarity &ge; 92%.</td>
                         <td>
                           1) Highest absolute <strong>Site Open AR</strong> (<span class="xxcr-code">SRC_OPEN_AR_AMT</span>)<br>
-                          2) Highest <strong>24m AR Invoices + Open Sales Orders</strong> (<span class="xxcr-code">SRC_TRX_CNT_RECENT + SRC_OPEN_SO_CNT</span>)<br>
+                          2) Highest <strong>36m AR Invoices + Open Sales Orders</strong> (<span class="xxcr-code">SRC_TRX_CNT_RECENT + SRC_OPEN_SO_CNT</span>)<br>
                           3) Has <span class="xxcr-code">Primary = Y</span> child Site Use<br>
                           4) Most recent <strong>Last Activity Date</strong> (<span class="xxcr-code">SRC_LAST_TRX_DATE</span>)
                         </td>
@@ -418,7 +418,7 @@ page 90 (
                         <td>Same Customer Account + same <span class="xxcr-code">SITE_USE_CODE</span> (<span class="xxcr-code">BILL_TO</span> or <span class="xxcr-code">SHIP_TO</span>) on the same Site OR across duplicate Sites at the same physical address.</td>
                         <td>
                           1) Highest absolute <strong>Site-Use Open AR</strong><br>
-                          2) Highest <strong>24m Invoices + Open Sales Orders</strong> on that Site Use<br>
+                          2) Highest <strong>36m Invoices + Open Sales Orders</strong> on that Site Use<br>
                           3) <span class="xxcr-code">TGT_PRIMARY_FLAG = 'Y'</span><br>
                           4) Highest <strong>Overall Credit Limit</strong> &amp; latest Activity Date
                         </td>
@@ -437,7 +437,7 @@ page 90 (
                         <td>Same <span class="xxcr-code">TGT_ACCOUNT_NAME</span> business stream + exact Tax Reference OR Jaro-Winkler normalized Party Name similarity &ge; 88%.</td>
                         <td>
                           1) Highest absolute <strong>Account Open AR</strong><br>
-                          2) Highest <strong>24m AR Invoice Count</strong><br>
+                          2) Highest <strong>36m AR Invoice Count</strong><br>
                           3) Highest <strong>Overall Credit Limit</strong> &amp; latest Invoice Date
                         </td>
                       </tr>
@@ -599,7 +599,7 @@ page 90 (
                   <div class="xxcr-grid">
                     <div class="xxcr-card">
                       <h4>Stream 1: AR Invoices &amp; Open AR</h4>
-                      <p>Scans <span class="xxcr-code">RA_CUSTOMER_TRX_ALL</span> + <span class="xxcr-code">RA_CUST_TRX_LINE_GL_DIST_ALL</span> (<span class="xxcr-code">REV</span> distributions) for invoices within the configured window (default 24 months) <strong>or</strong> with open unpaid balances in <span class="xxcr-code">AR_PAYMENT_SCHEDULES_ALL</span> (<span class="xxcr-code">STATUS = 'OP'</span>). Captures both <span class="xxcr-code">BILL_TO_SITE_USE_ID</span> and <span class="xxcr-code">SHIP_TO_SITE_USE_ID</span>, plus any linked Bill-To site use.</p>
+                      <p>Scans <span class="xxcr-code">RA_CUSTOMER_TRX_ALL</span> + <span class="xxcr-code">RA_CUST_TRX_LINE_GL_DIST_ALL</span> (<span class="xxcr-code">REV</span> distributions) for invoices within the configured window (default 36 months) <strong>or</strong> with open unpaid balances in <span class="xxcr-code">AR_PAYMENT_SCHEDULES_ALL</span> (<span class="xxcr-code">STATUS = 'OP'</span>). Captures both <span class="xxcr-code">BILL_TO_SITE_USE_ID</span> and <span class="xxcr-code">SHIP_TO_SITE_USE_ID</span>, plus any linked Bill-To site use.</p>
                     </div>
                     <div class="xxcr-card">
                       <h4>Stream 2: Open Sales Orders</h4>
@@ -663,7 +663,7 @@ page 90 (
                       </tr>
                       <tr>
                         <td><strong><span class="xxcr-code">1_Customers</span></strong></td>
-                        <td>Customer Accounts, Party/Account Names (<span class="xxcr-code">MACHINES</span> / <span class="xxcr-code">AFTERMARKET</span>), Tax ID, Collector, Payment Term, Credit Currency, Overall &amp; Order Credit Limits, Open AR, 24m Trx Count, and Dup Role.</td>
+                        <td>Customer Accounts, Party/Account Names (<span class="xxcr-code">MACHINES</span> / <span class="xxcr-code">AFTERMARKET</span>), Tax ID, Collector, Payment Term, Credit Currency, Overall &amp; Order Credit Limits, Open AR, 36m Trx Count, and Dup Role.</td>
                         <td>Master parent sheet. Setting <span class="xxcr-code">Include (Y/N) = N</span> in Column B cascades to all 6 child sheets below.</td>
                       </tr>
                       <tr>
@@ -930,9 +930,9 @@ page 90 (
                   </p>
                   <ol>
                     <li><strong>Pre-Check Admission:</strong> Verifies the user is provisioned and <span class="xxcr-code">ENABLED_YN = 'Y'</span> in <span class="xxcr-code">XXCR_APP_USERS</span> before contacting EBS.</li>
-                    <li><strong>Live HTTPS Verification:</strong> Sends an HTTPS <span class="xxcr-code">GET</span> with HTTP Basic Auth over TLS to <span class="xxcr-code">&lt;EBS_ORIGIN&gt;/OA_HTML/RF.jsp?function_id=mLogin</span> (configured in <span class="xxcr-code">XXCR_SEC_CONFIG</span>, default <span class="xxcr-code">https://erpdev4tex.terex.com</span>).</li>
-                    <li><strong>Token &amp; Identity Validation:</strong> Confirms HTTP <span class="xxcr-code">200</span>, parses XML/JSON <span class="xxcr-code">userName</span> + <span class="xxcr-code">accessToken</span>, verifies exact username match and valid session token (<span class="xxcr-code">&lt;&gt; '-1'</span>).</li>
-                    <li><strong>Immediate EBS Logout &amp; Wipe:</strong> Immediately calls <span class="xxcr-code">/OA_HTML/RF.jsp?function_id=mLogout</span> and wipes all <span class="xxcr-code">APEX_WEB_SERVICE</span> headers/cookies — <strong>zero passwords, hashes, or EBS session tokens are ever stored in APEX</strong>.</li>
+                    <li><strong>Live HTTPS Verification:</strong> Sends an HTTPS <span class="xxcr-code">POST</span> over TLS with header <span class="xxcr-code">X-Service: AuthenticateUser</span> to <span class="xxcr-code">&lt;EBS_LOGIN_URL&gt;</span> (configured in <span class="xxcr-code">XXCR_SEC_CONFIG</span>, default <span class="xxcr-code">https://erpdev4tex.terex.com/OA_HTML/AppsLocalLogin.jsp</span>, with <span class="xxcr-code">mLogin</span> fallback for bare hosts).</li>
+                    <li><strong>Status &amp; Identity Validation:</strong> Confirms HTTP <span class="xxcr-code">200</span>, verifies <span class="xxcr-code">status='success'</span>, numeric <span class="xxcr-code">userid</span>, matching <span class="xxcr-code">username</span>, and a valid session token/cookie.</li>
+                    <li><strong>Immediate EBS Logout &amp; Wipe:</strong> Immediately issues <span class="xxcr-code">POST</span> with <span class="xxcr-code">X-Service: logout</span> and wipes all <span class="xxcr-code">APEX_WEB_SERVICE</span> headers/cookies — <strong>zero passwords, hashes, or EBS session tokens are ever stored in APEX</strong>.</li>
                     <li><strong>Autonomous Audit Log:</strong> Every login attempt (<span class="xxcr-code">LOGIN_OK</span>, <span class="xxcr-code">LOGIN_FAILED</span>, <span class="xxcr-code">LOGIN_DENIED</span>) is recorded in <span class="xxcr-code">XXCR_ACCESS_AUDIT</span>.</li>
                   </ol>
                 

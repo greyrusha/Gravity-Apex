@@ -228,10 +228,10 @@ page 80 (
 
     region origin-form-reg (
         name: Oracle EBS HTTPS Authentication Endpoint Configuration
-        title: Oracle EBS HTTPS Authentication Endpoint (Borrowed from App 500 Pattern)
+        title: Central TMS Authentication Governance (Managed in App 400)
         type: staticContent
         source {
-            htmlCode: <p style="margin:0 0 .75rem;color:var(--ut-component-text-muted-color);font-size:.9rem;">App 600 verifies EBS credentials via an outbound HTTPS Basic Auth call to <span style="font-family:Consolas,monospace;">&lt;EBS_ORIGIN&gt;/OA_HTML/RF.jsp?function_id=mLogin</span>, verifies HTTP 200 + matching <span style="font-family:Consolas,monospace;">userName</span> + non-<span style="font-family:Consolas,monospace;">-1</span> access token, and <strong>immediately terminates</strong> the remote EBS session via <span style="font-family:Consolas,monospace;">function_id=mLogout</span>. Zero passwords or EBS cookies are ever stored in APEX.</p>
+            htmlCode: <p style="margin:0 0 .75rem;color:var(--ut-component-text-muted-color);font-size:.9rem;">App 600 authentication and application admission (<span style="font-family:Consolas,monospace;">CUST_ROLLOUT</span>) are governed centrally in <strong>TMS Administration Console (App 400)</strong> via <span style="font-family:Consolas,monospace;">XX_TMS_SECURITY_PKG.AUTHENTICATE_EBS</span> against Production EBS (<span style="font-family:Consolas,monospace;">https://erptex.terex.com/OA_HTML/AppsLocalLogin.jsp</span>) with a 3-strike / 15-minute EBS lockout shield. Users granted <span style="font-family:Consolas,monospace;">CUST_ROLLOUT</span> in App 400 enter App 600 as <strong>Read-Only Viewer</strong> by default unless elevated or overridden here.</p>
         }
         layout {
             sequence: 10
@@ -573,7 +573,7 @@ page 80 (
         title: 5. EBS Credentials, Multi-Project Access & Segregation of Duties (SoD)
         type: staticContent
         source {
-            htmlCode: Manage Oracle EBS user provisioning, Maker-Checker Segregation of Duties roles (ROLLOUT_ADMIN, FINANCE_APPROVER, DATA_STEWARD, VIEWER), per-project Source OU access overrides, EBS HTTPS authentication origin, and login/audit history.
+            htmlCode: Manage App 600 Maker-Checker Segregation of Duties roles (ROLLOUT_ADMIN, FINANCE_APPROVER, DATA_STEWARD, VIEWER) and per-project Source OU access overrides. Central EBS login &amp; CUST_ROLLOUT admission are governed in App 400; login/SoD audit history is shown below.
         }
         layout {
             sequence: 10
@@ -693,7 +693,7 @@ page 80 (
                       <td><span class="sod-no">BLOCKED</span></td>
                     </tr>
                     <tr>
-                      <td><strong>Provision EBS Users, Assign SoD Roles &amp; Configure EBS Origin</strong> (Page 80)</td>
+                      <td><strong>Assign App 600 SoD Roles &amp; Per-Project OU Overrides</strong> (Page 80)</td>
                       <td><span class="sod-yes">ALLOWED</span></td>
                       <td><span class="sod-no">BLOCKED</span></td>
                       <td><span class="sod-no">BLOCKED</span></td>
@@ -753,8 +753,8 @@ page 80 (
     )
 
     region tab-sod-matrix (
-        name: 3. SoD Matrix & EBS Auth Origin
-        title: 3. SoD Matrix & EBS Auth Origin
+        name: 3. SoD Matrix & Auth Governance
+        title: 3. SoD Matrix & Auth Governance
         type: staticContent
         layout {
             sequence: 30
@@ -795,7 +795,7 @@ page 80 (
         title: Provision or Update Oracle EBS User & Global SoD Role
         type: staticContent
         source {
-            htmlCode: <p style="margin:0 0 .75rem;color:var(--ut-component-text-muted-color);font-size:.9rem;">Users sign in on Page 9999 with their live <strong>Oracle EBS username &amp; password</strong> (verified over HTTPS against EBS <span style="font-family:Consolas,monospace;">/OA_HTML/RF.jsp?function_id=mLogin</span>). Leave Full Name / Email blank to auto-populate from <span style="font-family:Consolas,monospace;">FND_USER@ADG</span> when available.</p>
+            htmlCode: <p style="margin:0 0 .75rem;color:var(--ut-component-text-muted-color);font-size:.9rem;">Users sign in on Page 9999 with their live <strong>Oracle EBS username &amp; password</strong> (verified over HTTPS against EBS <span style="font-family:Consolas,monospace;">/OA_HTML/AppsLocalLogin.jsp</span>). Leave Full Name / Email blank to auto-populate from <span style="font-family:Consolas,monospace;">FND_USER@ADG</span> when available.</p>
         }
         layout {
             sequence: 10
@@ -821,7 +821,25 @@ page 80 (
                        u.full_name,
                        u.email_address,
                        u.role_code,
-                       xxcr_security_pkg.role_label(u.role_code) as role_display,
+                       xxcr_security_pkg.role_label(u.role_code)
+                         || case when not exists (
+                              select 1
+                                from xx_tms_users tu
+                               where tu.ebs_user_name = u.user_name
+                                 and tu.enabled_yn = 'Y'
+                                 and (
+                                   tu.is_console_admin_yn = 'Y'
+                                   or exists (
+                                     select 1
+                                       from xx_tms_application ta
+                                       join xx_tms_user_access ua
+                                         on ua.application_code = ta.application_code
+                                      where ta.apex_application_id = 600
+                                        and ta.enabled_yn = 'Y'
+                                        and ua.user_name in (lower(tu.ebs_user_name), nvl(tu.local_user_email, lower(tu.ebs_user_name)))
+                                   )
+                                 )
+                            ) then ' [No App 400 Access]' end as role_display,
                        u.all_projects_yn,
                        coalesce(
                          (select listagg(p.project_code || ': ' || xxcr_security_pkg.role_label(pa.project_role_code)
@@ -837,7 +855,46 @@ page 80 (
                        u.updated_by,
                        to_char(u.updated_at, 'YYYY-MM-DD HH24:MI') as updated_at_fmt
                   from xxcr_app_users u
-                 order by decode(u.role_code, 'ROLLOUT_ADMIN', 1, 'FINANCE_APPROVER', 2, 'DATA_STEWARD', 3, 4), u.user_name
+                union all
+                select tu.ebs_user_name as user_name,
+                       tu.full_name,
+                       coalesce(tu.email_address, tu.local_user_email) as email_address,
+                       'VIEWER' as role_code,
+                       'Read-Only Viewer (Default from TMS)' as role_display,
+                       'Y' as all_projects_yn,
+                       coalesce(
+                         (select listagg(p.project_code || ': ' || xxcr_security_pkg.role_label(pa.project_role_code)
+                                   || case when pa.enabled_yn = 'N' then ' [REVOKED]' end, ' | ')
+                                   within group (order by p.project_id)
+                            from xxcr_project_access pa
+                            join xxcr_projects p on p.project_id = pa.project_id
+                           where pa.user_name = tu.ebs_user_name),
+                         'Inherits Default VIEWER on All Projects'
+                       ) as project_override_summary,
+                       'Granted CUST_ROLLOUT in App 400; default VIEWER until elevated here' as notes,
+                       'Y' as enabled_yn,
+                       tu.updated_by,
+                       to_char(tu.updated_on, 'YYYY-MM-DD HH24:MI') as updated_at_fmt
+                  from xx_tms_users tu
+                 where tu.enabled_yn = 'Y'
+                   and (
+                     tu.is_console_admin_yn = 'Y'
+                     or exists (
+                       select 1
+                         from xx_tms_application ta
+                         join xx_tms_user_access ua
+                           on ua.application_code = ta.application_code
+                        where ta.apex_application_id = 600
+                          and ta.enabled_yn = 'Y'
+                          and ua.user_name in (lower(tu.ebs_user_name), nvl(tu.local_user_email, lower(tu.ebs_user_name)))
+                     )
+                   )
+                   and not exists (
+                     select 1
+                       from xxcr_app_users cu
+                      where cu.user_name = tu.ebs_user_name
+                   )
+                 order by 4, 1
                 ```
         }
         layout {
@@ -1261,7 +1318,29 @@ page 80 (
                        || ')' as d,
                        u.user_name as r
                   from xxcr_app_users u
-                 order by u.user_name
+                union all
+                select tu.ebs_user_name || ' (Global: VIEWER [Default from TMS] | All Projects)' as d,
+                       tu.ebs_user_name as r
+                  from xx_tms_users tu
+                 where tu.enabled_yn = 'Y'
+                   and (
+                     tu.is_console_admin_yn = 'Y'
+                     or exists (
+                       select 1
+                         from xx_tms_application ta
+                         join xx_tms_user_access ua
+                           on ua.application_code = ta.application_code
+                        where ta.apex_application_id = 600
+                          and ta.enabled_yn = 'Y'
+                          and ua.user_name in (lower(tu.ebs_user_name), nvl(tu.local_user_email, lower(tu.ebs_user_name)))
+                     )
+                   )
+                   and not exists (
+                     select 1
+                       from xxcr_app_users cu
+                      where cu.user_name = tu.ebs_user_name
+                   )
+                 order by 2
                 ```
             displayExtraValues: false
             nullDisplayValue: — Select EBS User —
@@ -1304,47 +1383,6 @@ page 80 (
         default {
             type: static
             staticValue: Y
-        }
-    )
-
-    pageItem P80_AUTH_ENABLED (
-        type: selectList
-        label {
-            label: App 600 Admission Gate
-        }
-        lov {
-            type: staticValues
-            staticValues: STATIC:Enabled (Y);Y
-            displayExtraValues: false
-            displayNullValue: false
-        }
-        layout {
-            sequence: 20
-            region: @origin-form-reg
-            slot: regionBody
-            startNewRow: false
-            columnSpan: 4
-        }
-        appearance {
-            template: @/required-floating
-            templateOptions: #DEFAULT#
-        }
-    )
-
-    pageItem P80_EBS_ORIGIN (
-        type: textField
-        label {
-            label: EBS HTTPS Origin URL (Must start with https://)
-        }
-        layout {
-            sequence: 10
-            region: @origin-form-reg
-            slot: regionBody
-            columnSpan: 8
-        }
-        appearance {
-            template: @/required-floating
-            templateOptions: #DEFAULT#
         }
     )
 
@@ -1475,28 +1513,6 @@ page 80 (
         }
     )
 
-    button btn-save-origin (
-        buttonName: SAVE_ORIGIN
-        label: Update EBS Auth Origin
-        layout {
-            sequence: 10
-            region: @origin-form-reg
-            slot: edit
-        }
-        appearance {
-            buttonTemplate: @/text-with-icon
-            hot: true
-            templateOptions: [
-                #DEFAULT#
-                t-Button--iconLeft
-            ]
-            icon: fa-globe
-        }
-        behavior {
-            warnOnUnsavedChanges: doNotCheck
-        }
-    )
-
     button btn-save-proj-acc (
         buttonName: SAVE_PROJ_ACC
         label: Save Project Access Override
@@ -1548,29 +1564,40 @@ page 80 (
             plsqlCode:
                 ```plsql
                 begin
-                  for r in (
-                    select ebs_origin, enabled_yn
-                      from xxcr_sec_config
-                     where application_id = 600
-                  ) loop
-                    :P80_EBS_ORIGIN   := r.ebs_origin;
-                    :P80_AUTH_ENABLED := r.enabled_yn;
-                  end loop;
-                
                   if trim(:P80_USERNAME) is not null then
-                    for u in (
-                      select user_name, role_code, all_projects_yn, enabled_yn, full_name, email_address, notes
-                        from xxcr_app_users
-                       where user_name = upper(trim(:P80_USERNAME))
-                    ) loop
-                      :P80_USERNAME        := u.user_name;
-                      :P80_ROLE_CODE       := u.role_code;
-                      :P80_ALL_PROJECTS_YN := u.all_projects_yn;
-                      :P80_ENABLED_YN      := u.enabled_yn;
-                      :P80_FULL_NAME       := u.full_name;
-                      :P80_EMAIL           := u.email_address;
-                      :P80_NOTES           := u.notes;
-                    end loop;
+                    declare
+                      l_loaded boolean := false;
+                    begin
+                      for u in (
+                        select user_name, role_code, all_projects_yn, enabled_yn, full_name, email_address, notes
+                          from xxcr_app_users
+                         where user_name = upper(trim(:P80_USERNAME))
+                      ) loop
+                        :P80_USERNAME        := u.user_name;
+                        :P80_ROLE_CODE       := u.role_code;
+                        :P80_ALL_PROJECTS_YN := u.all_projects_yn;
+                        :P80_ENABLED_YN      := u.enabled_yn;
+                        :P80_FULL_NAME       := u.full_name;
+                        :P80_EMAIL           := u.email_address;
+                        :P80_NOTES           := u.notes;
+                        l_loaded             := true;
+                      end loop;
+                      if not l_loaded then
+                        for tu in (
+                          select ebs_user_name, full_name, coalesce(email_address, local_user_email) as email_address
+                            from xx_tms_users
+                           where ebs_user_name = upper(trim(:P80_USERNAME))
+                        ) loop
+                          :P80_USERNAME        := tu.ebs_user_name;
+                          :P80_ROLE_CODE       := 'VIEWER';
+                          :P80_ALL_PROJECTS_YN := 'Y';
+                          :P80_ENABLED_YN      := 'Y';
+                          :P80_FULL_NAME       := tu.full_name;
+                          :P80_EMAIL           := tu.email_address;
+                          :P80_NOTES           := null;
+                        end loop;
+                      end if;
+                    end;
                   end if;
                 
                   if trim(:P80_ACC_PROJECT_ID) is null then
@@ -1595,15 +1622,25 @@ page 80 (
                         l_found := true;
                       end loop;
                       if not l_found then
-                        for u in (
-                          select role_code
-                            from xxcr_app_users
-                           where user_name = upper(trim(:P80_ACC_USERNAME))
-                        ) loop
-                          :P80_ACC_ROLE_CODE  := u.role_code;
-                          :P80_ACC_ENABLED_YN := 'Y';
-                          :P80_ACC_NOTES      := null;
-                        end loop;
+                        declare
+                          l_role_found boolean := false;
+                        begin
+                          for u in (
+                            select role_code
+                              from xxcr_app_users
+                             where user_name = upper(trim(:P80_ACC_USERNAME))
+                          ) loop
+                            :P80_ACC_ROLE_CODE  := u.role_code;
+                            :P80_ACC_ENABLED_YN := 'Y';
+                            :P80_ACC_NOTES      := null;
+                            l_role_found        := true;
+                          end loop;
+                          if not l_role_found then
+                            :P80_ACC_ROLE_CODE  := 'VIEWER';
+                            :P80_ACC_ENABLED_YN := 'Y';
+                            :P80_ACC_NOTES      := null;
+                          end if;
+                        end;
                       end if;
                     end;
                   end if;
@@ -1616,37 +1653,6 @@ page 80 (
         }
         advanced {
             executionMappingIdentifier: 60008010
-        }
-    )
-
-    process save-ebs-origin-proc (
-        name: Save EBS HTTPS Authentication Origin
-        type: executeCode
-        source {
-            plsqlCode:
-                ```plsql
-                begin
-                  xxcr_security_pkg.save_ebs_origin(
-                    p_ebs_origin => :P80_EBS_ORIGIN,
-                    p_enabled_yn => :P80_AUTH_ENABLED
-                  );
-                end;
-                ```
-        }
-        execution {
-            sequence: 30
-        }
-        successMessage {
-            successMessage: Oracle EBS HTTPS authentication origin updated!
-        }
-        advanced {
-            executionMappingIdentifier: 60008013
-        }
-        serverSideCondition {
-            whenButtonPressed: @btn-save-origin
-        }
-        security {
-            authorizationScheme: @rollout-admin
         }
     )
 

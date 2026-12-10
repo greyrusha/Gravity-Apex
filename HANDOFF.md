@@ -9,13 +9,16 @@
 | Item | Value / Configuration |
 | :--- | :--- |
 | **APEX Application** | **App `600`** (`Alias: CUST-ROLLOUT`, `Name: EBS Customer OU Rollout Workbench`, `mmdVersion: 26.2.0+3479`) |
-| **Runtime URL** | http://awndb010.terex.local:7779/ords/r/gl_accounts/cust-rollout/ |
+| **Runtime URL** | https://awndb010.terex.local:7779/ords/r/gl_accounts/cust-rollout/ (HTTPS only. The session cookie is `Secure`, so an old `http://…:7779` bookmark loops back to the login page) |
+| **Authentication** | Central TMS login since 2026-12-03 (`aws-auth-unification/`): `xx_tms_security_pkg.authenticate_ebs` (EBS `AppsLocalLogin.jsp`, 3-strike / 15-minute throttle), app admission = `CUST_ROLLOUT` grant in TMS Administration Console (App 400). Cookie `TMS_APP600`, path `/ords/`, `secure: true`. Users without an `XXCR_APP_USERS` row enter as `VIEWER` |
+| **Generative AI** | App AI service `aws-bedrock-gpt-6-1-sol` (workspace default, set 2026-12-10). Other Bedrock services in the workspace: Opus 5.5 and Haiku 4.5 (working), Sonnet 5.5 and Haiku 5.5 (403 on 2026-12-10). No AI agents and no consent message yet. Proposals are in [app600_review_v4.md](applications/cust-rollout/app600_review_v4.md) §3 |
 | **Target Host Database** | AWS Oracle AI Database 26ai (`23.26.1.0.0`) — `AWNDB010.terex.local:1526/QTRXAPX` |
 | **SQLcl Connection / Schema** | Saved connection `APEXQ_AWS` · Workspace & Parsing Schema: `GL_ACCOUNTS` |
 | **Source EBS System** | Oracle EBS R12.2 Production Data Guard over read-only DB link `@ADG` (`/*+ DRIVING_SITE(...) */` mandatory on every `@ADG` query) |
 | **Namespace Isolation** | Strictly standalone `XXCR_*` DB objects and `App 600` — **never** modify `App 500`, `CNV_*`, or `XXDC_*` |
 | **Active Project (`PROJECT_ID = 1`)** | `AU_AWP_17001_ROLLOUT` — Source OU `14474` (`Terex Australia Pty Ltd`, Ledger `17001`), Segment 7 filter `^1[0-9]{3}$` (AWP / Aerials `1000–1999`), Target OU & Target BSV `NULL` (`TBD` early cleansing mode) |
-| **Provisioned EBS Users** | `ARTUR.RUSHEVICH` (`ROLLOUT_ADMIN`), `CAMERON.BURRY` (`ROLLOUT_ADMIN`), `APEX.CONV` (Global: `DATA_STEWARD`; per-project `ROLLOUT_ADMIN` override removed in Wave 1) |
+| **Other Projects** | `41` `NL973_CONVERSION` (Source OU `30210`, created 2026-12-03, 6 customers / 8 sites staged) |
+| **Provisioned EBS Users** (2026-12-10) | `ARTUR.RUSHEVICH`, `CAMERON.BURRY`, `JOHN.MULROE` (all `ROLLOUT_ADMIN`); `APEX.CONV` (`DATA_STEWARD`, disabled). No `FINANCE_APPROVER` yet, so maker-checker can't be exercised; 0 per-project overrides |
 
 ---
 
@@ -24,28 +27,28 @@
 ### Live Health & Verification Baseline
 - **Database Objects:** `0` invalid `XXCR%` objects; `0` `USER_ERRORS`.
 - **APEX Build & Runtime Integrity:** `0` compile errors on `apex import -id 600`; all `29` dynamic SQL queries across App `600` verified clean via `DBMS_SQL.PARSE`.
-- **Staged Baseline (`Project 1: AU_AWP_17001_ROLLOUT`):**
-  - `1,626` Customers
-  - `6,094` Sites (`1,479` Sales Currencies, `6,050` RPS flags)
-  - `7,142` Site Uses (`1,051` AWP-Genie Reps, `2,585` Tax Refs/ABNs, `1,665` Statement Cycles)
-  - `10,651` Contacts (`133` Mobiles)
-  - `2,133` Multi-Currency Credit Limit rows (`XXCR_STG_PROFILE_AMTS`)
-  - `449` OU Account Relationships (`XXCR_STG_ACCT_RELATES`)
-  - `39` Masked Payment & Receipt Instrument rows (`XXCR_STG_PAYMENT_INSTR`, `0` raw bank/card PII)
+- **Staged Baseline (`Project 1: AU_AWP_17001_ROLLOUT`, 36-month / 3-year activity window):**
+  - `2,142` Customers
+  - `8,065` Sites (`1,943` Sales Currencies, `8,010` RPS flags)
+  - `9,565` Site Uses (`1,324` AWP-Genie Reps, `3,391` Tax Refs/ABNs, `2,206` Statement Cycles)
+  - `11,660` Contacts (`202` Mobiles)
+  - `2,865` Multi-Currency Credit Limit rows (`XXCR_STG_PROFILE_AMTS`)
+  - `523` OU Account Relationships (`XXCR_STG_ACCT_RELATES`)
+  - `48` Masked Payment & Receipt Instrument rows (`XXCR_STG_PAYMENT_INSTR`, `0` raw bank/card PII)
   - Reference Caches: `46` cached EBS OUs (`XXCR_EBS_OU_CACHE`), `2,610` cached EBS LOV rows across 17 domains (`XXCR_EBS_REF_LOVS`)
 
 ### Delivered Phase 1 Capabilities
 1. **3-Stream `@ADG` Extraction + Tier 1 & Tier 2 API Completeness (`XXCR_ROLLOUT_PKG`):**
-   - Extracts Customers, Sites, Site Uses, and Contacts active via 24-month/Open AR, Open Sales Orders, or Active Service/Warranty Contracts in a single `/*+ DRIVING_SITE */` pass.
+   - Extracts Customers, Sites, Site Uses, and Contacts active via 36-month (3-year)/Open AR, Open Sales Orders, or Active Service/Warranty Contracts in a single `/*+ DRIVING_SITE */` pass.
    - `enrich_project_api_data` populates Tier 1 & Tier 2 OU-striped TCA/IBY attributes: `RA_ADDRESSES_HZ` Site DFFs, `RA_SITE_USES_HZ` `AWP - GENIE` Rep DFF (`TGT_AWP_GENIE_REP`), Site `TAX_REFERENCE`, Multi-Currency `HZ_CUST_PROFILE_AMTS`, `HZ_CUST_ACCT_RELATE_ALL`, masked `IBY_EXTERNAL_PAYERS_ALL` / `RA_CUST_RECEIPT_METHODS`, Mobile/Fax `HZ_CONTACT_POINTS`, and sibling `STMTS`/`DUN`/`LEGAL` site uses.
 2. **Multi-Project Concurrency & SoD Security (`XXCR_SECURITY_PKG`, `Page 0`, `Page 1`, `Page 80`):**
    - Concurrent project workspace switching via global `P0_PROJECT_ID` switcher.
-   - Live EBS credential verification against `/OA_HTML/RF.jsp?function_id=mLogin` over HTTPS Basic Auth + immediate `mLogout` (zero passwords or tokens persisted).
+   - EBS credential login via the central TMS package `xx_tms_security_pkg.authenticate_ebs` (App 400 governs `CUST_ROLLOUT` admission and the EBS endpoint; 3-strike / 15-minute throttle; no passwords or tokens stored). Before 2026-12-03 App 600 had its own `AppsLocalLogin.jsp` client in `XXCR_SECURITY_PKG` (`save_ebs_origin` now raises -20535).
    - 4-role Maker-Checker Segregation of Duties (`ROLLOUT_ADMIN`, `FINANCE_APPROVER`, `DATA_STEWARD`, `VIEWER`), per-project role overrides (`XXCR_PROJECT_ACCESS`), anti-lockout admin guard, and `XXCR_ACCESS_AUDIT` trail.
 3. **5-Layer Typo-Proof Editing & 4-Stage Validation (`Page 10`, `Page 15`, `Page 50`):**
    - Read-only `displayOnly` Interactive Grid columns, cached `@ADG` Popup LOVs, pre-save row validators (`validate_cust_row`, `validate_site_row`, `validate_site_use_row`, `validate_contact_row`, `validate_prof_amt_row`), `BIU` triggers + hard `CHECK` constraints, modal Guided Edit Drawer (`Page 15`), and exhaustive 4-stage `validate_project` (`VAL-101..VAL-403`) with Finance Checker `ACK_YN` warning sign-off.
 4. **Activity-Ranked Deduplication & Connected 8-Tab `.xlsx` Round-Trip (`Page 40`, `Page 10`):**
-   - Ranks Customer, Site, Site-Use, and Contact duplicate groups by `Open AR > 24m Trx + Open SO > Primary Flag > Credit Limit` with 1-click dormant duplicate (`$0-AR` / `0-Open-SO`) auto-exclusion and reversible cascade exclusions.
+   - Ranks Customer, Site, Site-Use, and Contact duplicate groups by `Open AR > 36m Trx + Open SO > Primary Flag > Credit Limit` with 1-click dormant duplicate (`$0-AR` / `0-Open-SO`) auto-exclusion and reversible cascade exclusions.
    - Streams an ECMA-376 OpenXML Connected 8-Tab `.xlsx` workbook (plus hidden `9_EBS_LOVs` dropdowns, cascading `INDEX/MATCH` exclusion formulas, conditional strikethrough) via `generate_connected_xlsx`, and parses modified uploads via header-driven `APEX_DATA_PARSER` (`process_excel_upload`) with cross-project `0_Rollout_Summary!B1` guard (`ORA-20401`).
 
 ---
@@ -58,14 +61,19 @@
 4. **Flexible `TBD` Target OU / Target BSV Early Cleansing:** `XXCR_PROJECTS` allows `NULL` Target OU and Target BSV during extraction, deduplication, and Excel cleansing; Stage-3 Target OU/BSV COA validations activate once target values are saved.
 5. **Masked-Only `IBY` Payment Instruments:** `XXCR_STG_PAYMENT_INSTR` stores only masked bank/card strings (`MASKED_BANK_ACCOUNT_NUM`, `MASKED_CC_NUMBER`) and assignment metadata—never raw bank account or credit card numbers.
 6. **Intentional Exclusion of Tier 3 Global TCA & `ZX` Tax Profiles:** `ZX_PARTY_TAX_PROFILE`, `ZX_REGISTRATIONS`, and `RA_CUSTOMERS_HZ` account header DFFs are excluded from staging because `EXTEND_OU` + `REUSE_PARTY_SITE` automatically share global `PARTY_ID` / `PARTY_SITE_ID` / `CUST_ACCOUNT_ID` setups (documented in `Page 90: About This App`).
-7. **Internal HTTP Session Cookie vs. Outbound HTTPS EBS Auth:** Outbound EBS `mLogin` credential validation enforces `^https://` (`https://erpdev4tex.terex.com`), while `authentications.apx` omits `secure: true` (`COOKIE_SECURE = 'No'`) on `XXCR_APP600` because users access ORDS over internal HTTP `:7779`.
+7. **Session Cookie & EBS Auth (updated 2026-12-10):** ORDS on `:7779` is now HTTPS, and all five TMS apps (115/128/300/400/600) use a `Secure` cookie (`TMS_APP600`, path `/ords/`). Outbound EBS validation (`^https://` `AppsLocalLogin.jsp`, `X-Service: AuthenticateUser` / `logout`) lives in `XX_TMS_SECURITY_PKG`. The earlier "omit `secure: true`" rule applies only if a site is reached over plain `http://`.
 
 ---
 
 ## 4. Open Bugs, Operational Guardrails & Deferred Phase-2 Backlog
 
-### Open Runtime Bugs
-- **None (`0` known open runtime bugs).** Recently resolved issues:
+### Open Runtime Bugs (re-review 2026-12-10: [app600_review_v4.md](applications/cust-rollout/app600_review_v4.md))
+- **B1 (fixed, deployed 2026-12-10):** the 2026-12-01 36-month deploy compiled the unsynced `sql/02`, which silently dropped the Wave 4 package fixes (edit-history maker-checker, NLS-safe `parse_num_clean`). Re-applied by [sql/13_xxcr_wave4_reapply.sql](sql/13_xxcr_wave4_reapply.sql); `sql/02` is synced to live.
+- **B2 (fixed, deployed 2026-12-10):** `XXCR_ROLLOUT_PKG` body was INVALID after the 2026-12-03 security spec recompile; `sql/13` recompiled it.
+- **B3 (fixed 2026-12-10):** the repo app files and `sql/04` were behind live (TMS auth, page 80, genAI). Both now match the live export / `user_source`, including `workspace-components/` (Bedrock service + credential stub, no secret).
+- **B4 (fixed, deployed 2026-12-10 18:50):** a per-project override could exceed the user's global role after a demotion. Fix: [sql/14_xxcr_sec_role_cap.sql](sql/14_xxcr_sec_role_cap.sql).
+- **B5 (fixed, deployed 2026-12-10):** Page 1 "Create Project" showed a raw ORA-20410 on blank fields. Fix: 3 `itemIsNotNull` validations (`whenButtonPressed: @btn-create-project`) in `pages/p00001-home.apx`. `apex validate` passes.
+- Earlier resolved issues:
   - `Page 15` immediate auto-close on open &rarr; fixed by explicit `fireOnInit: false` on `act-cancel` and `Page 10` refresh actions.
   - `Page 90` render crash & navigation freeze &rarr; fixed `ORA-00904: "ENABLED_FLAG"` to `XXCR_EBS_REF_LOVS.ACTIVE_YN` and set all 7 columns on `live-dict-ig` to `displayOnly`.
   - `Page 15` invalid column identifier &rarr; fixed `TGT_DFF_AWP_GENIE_REP` to `TGT_AWP_GENIE_REP`.
@@ -79,12 +87,13 @@
 2. **APEXlang Dynamic Actions:** Always declare `fireOnInit: false` explicitly on `cancelDialog`, `closeDialog`, `refresh`, and click actions (omitting it defaults `EXECUTE_ON_PAGE_INIT` to `'Yes'`).
 3. **Interactive Grid Read-Only Columns:** Always set `type: displayOnly` alongside `queryOnly: true`, keep `allowedOperations: [ update ]`, and pair `whereClause` with `type: tableView`.
 4. **Local Shell Restriction:** PowerShell (`run_command`) is blocked by Windows OS policy in this workspace; use `read_file` / `write_file` / `edit_file` and `sqlcl` MCP tools exclusively.
+5. **Deploy PL/SQL from the live body:** before compiling any `XXCR_*` package, diff the repo file against live `USER_SOURCE` (B1 happened because `sql/02` was stale). Pending changes go in numbered scripts (`sql/13`, `sql/14`, …); after deploying one, sync `sql/02` / `sql/04` again. Dump source with a line marker (`'#'||text`), because a plain SQLcl `spool` drops blank lines.
 
 ### Deferred Phase-2 Items & Business Triage
 1. **Target EBS R12.2 TCA/IBY Public API Execution Engine:** Calling `HZ_CUST_ACCOUNT_V2PUB`, `HZ_CUST_ACCOUNT_SITE_V2PUB`, `HZ_CUSTOMER_PROFILE_V2PUB`, `HZ_CUST_ACCOUNT_ROLE_V2PUB`, `HZ_CONTACT_POINT_V2PUB`, and `IBY_FNDCPT_SETUP_PUB` to create Target OU records is deferred until Target OU/BSV setup and business cleansing complete.
 2. **Guided Edit Drawer Scope (`Page 15`):** Modal drawer covers Tabs 1–4 (`CUSTOMER`, `SITE`, `SITE_USE`, `CONTACT`); Tabs 5–7 (`Multi-Currency Credit`, `Account Relationships`, `Payment & Receipt Instruments`) are maintained inline via LOV-constrained Interactive Grids or via the Connected 8-Tab `.xlsx`.
 3. **Cutover Review for Manual `NEW_ACCT` / `NEW_ADDRESS` Rows:** Any row manually switched from `EXTEND_OU` / `REUSE_PARTY_SITE` to `NEW_ACCT` or `NEW_ADDRESS` requires manual `ZX` Party/Site Tax Profile and account-header review at cutover.
-4. **Project `1` Business Cleansing Backlog:** `4,468` duplicate candidates (`Page 40`) and `4,504` validation rows (`10` errors, `4,494` warnings on `Page 50`) await Data Steward / Finance Approver triage and Target OU/BSV assignment.
+4. **Project `1` Business Cleansing Backlog:** `4,778` open duplicate candidates (`Page 40`) and `4,845` validation rows (`18` errors, `849` warnings, `3,978` info on `Page 50`) await Data Steward / Finance Approver triage and Target OU/BSV assignment.
 
 ---
 
@@ -102,15 +111,19 @@
 | File | Purpose |
 | :--- | :--- |
 | [01_xxcr_tables.sql](file:///C:/Dev/Gravity-Apex/sql/01_xxcr_tables.sql) | Baseline DDL for all `XXCR_*` project, staging, duplicate, validation, Excel delta, and security tables |
-| [02_xxcr_packages.sql](file:///C:/Dev/Gravity-Apex/sql/02_xxcr_packages.sql) | Core engine `XXCR_ROLLOUT_PKG` (`@ADG` extraction, enrichment, LOV cache, dedup, 4-stage validation, pre-save validators, 8-tab `.xlsx` generator & `APEX_DATA_PARSER` importer) |
+| [02_xxcr_packages.sql](file:///C:/Dev/Gravity-Apex/sql/02_xxcr_packages.sql) | Core engine `XXCR_ROLLOUT_PKG` (`@ADG` extraction, enrichment, LOV cache, dedup, 4-stage validation, pre-save validators, 8-tab `.xlsx` generator & `APEX_DATA_PARSER` importer) **Synced to live 2026-12-10** (includes Wave 4 via `sql/13`) |
 | [03_xxcr_site_activity_dups.sql](file:///C:/Dev/Gravity-Apex/sql/03_xxcr_site_activity_dups.sql) | Migration adding Site / Site-Use Open AR, 24m AR counts, Open SO counts, `DUP_ROLE`, and `DUP_COUNT` |
-| [04_xxcr_multi_project_and_security.sql](file:///C:/Dev/Gravity-Apex/sql/04_xxcr_multi_project_and_security.sql) | `XXCR_SECURITY_PKG` & security tables (EBS `mLogin`/`mLogout` HTTPS auth, 4-role SoD, per-project overrides, audit) |
+| [04_xxcr_multi_project_and_security.sql](file:///C:/Dev/Gravity-Apex/sql/04_xxcr_multi_project_and_security.sql) | `XXCR_SECURITY_PKG` & security tables (EBS `AppsLocalLogin.jsp` `X-Service` auth + `mLogin` fallback, 4-role SoD, per-project overrides, audit) **Package section synced to live 2026-12-10** (TMS-delegating version from `aws-auth-unification/`; sections 1/5 EBS-origin config are legacy) |
 | [05_xxcr_lovs_and_constraints.sql](file:///C:/Dev/Gravity-Apex/sql/05_xxcr_lovs_and_constraints.sql) | `XXCR_EBS_REF_LOVS` cache table, data normalization, `CHECK` constraints, and `BIU` validation triggers |
 | [06_xxcr_api_completeness_tier1_tier2.sql](file:///C:/Dev/Gravity-Apex/sql/06_xxcr_api_completeness_tier1_tier2.sql) | Tier 1 & Tier 2 TCA/IBY columns, child tables (`XXCR_STG_PROFILE_AMTS`, `XXCR_STG_ACCT_RELATES`, `XXCR_STG_PAYMENT_INSTR`), constraints, and triggers |
 | [07_xxcr_wave1_hardening.sql](file:///C:/Dev/Gravity-Apex/sql/07_xxcr_wave1_hardening.sql) | Wave 1 hardening: `XXCR_CTX_PKG` system-update isolation, `USER_UPDATED_BY`/`USER_UPDATED_AT` on 7 staging tables & `BIU` triggers, SoD constraint (`XXCR_PROJ_ACC_ROLE_CK`) & `APEX.CONV` override removal |
 | [08_xxcr_wave2_hardening.sql](file:///C:/Dev/Gravity-Apex/sql/08_xxcr_wave2_hardening.sql) | Wave 2 hardening (`M5`): non-destructive `TGT_REUSE_PARTY_SITE_ID` and `TGT_REUSE_LOCATION_ID` columns on `XXCR_STG_SITES` |
 | [09_xxcr_wave3_hardening.sql](file:///C:/Dev/Gravity-Apex/sql/09_xxcr_wave3_hardening.sql) | Wave 3 hardening (`H4` & `M3`): `XXCR_EBS_REF_LOVS_IX2` OU index and `XXCR_GL_VAL_WORK` work table for set-based Target COA/CVR validation |
 | [10_xxcr_wave35_polish.sql](file:///C:/Dev/Gravity-Apex/sql/10_xxcr_wave35_polish.sql) | Wave 3.5 polish (`R8`): converts `XXCR_GL_VAL_WORK` to an `ON COMMIT DELETE ROWS` global temporary table |
+| [11_xxcr_36m_window.sql](file:///C:/Dev/Gravity-Apex/sql/11_xxcr_36m_window.sql) | Expands `XXCR_PROJECTS.FILTER_ACTIVE_MONTHS` default and existing projects from `24` (2 years) to `36` months (3 years) |
+| [12_xxcr_apps_local_login.sql](file:///C:/Dev/Gravity-Apex/sql/12_xxcr_apps_local_login.sql) | Updates `XXCR_SEC_CONFIG_CK2` and sets App `600` `EBS_ORIGIN` to `https://erpdev4tex.terex.com/OA_HTML/AppsLocalLogin.jsp` |
+| [13_xxcr_wave4_reapply.sql](file:///C:/Dev/Gravity-Apex/sql/13_xxcr_wave4_reapply.sql) | B1/B2: re-applies Wave 4 package fixes onto the 36-month body. **Deployed 2026-12-10 18:20** (rollback: `applications/cust-rollout/db/xxcr_rollout_pkg_body_aws_20261210_pre_reapply.sql`) |
+| [14_xxcr_sec_role_cap.sql](file:///C:/Dev/Gravity-Apex/sql/14_xxcr_sec_role_cap.sql) | B4: caps per-project overrides at the global role (`effective_role` + `save_user`). **Deployed 2026-12-10 18:50** (rollback: `applications/cust-rollout/db/xxcr_security_pkg_body_aws_20261210_pre_b4.sql`) |
 
 ### Oracle APEX `26.2` Application `600` (`applications/cust-rollout/cust-rollout/`)
 | File | Purpose |
@@ -119,7 +132,7 @@
 | [application.apx](file:///C:/Dev/Gravity-Apex/applications/cust-rollout/cust-rollout/application.apx) | Root App `600` (`CUST-ROLLOUT`) definition |
 | [default.json](file:///C:/Dev/Gravity-Apex/applications/cust-rollout/cust-rollout/deployments/default.json) | Deployment configuration (`GL_ACCOUNTS` workspace, App `600`, parsing schema `GL_ACCOUNTS`) |
 | [page-groups.apx](file:///C:/Dev/Gravity-Apex/applications/cust-rollout/cust-rollout/page-groups.apx) | Application page group definitions (`Administration`) |
-| [authentications.apx](file:///C:/Dev/Gravity-Apex/applications/cust-rollout/cust-rollout/shared-components/authentications.apx) | `@ebs-credentials` scheme & `XXCR_APP600` cookie config |
+| [authentications.apx](file:///C:/Dev/Gravity-Apex/applications/cust-rollout/cust-rollout/shared-components/authentications.apx) | `@ebs-credentials` scheme (`xx_tms_security_pkg.authenticate_ebs`) & `TMS_APP600` secure cookie, path `/ords/` |
 | [authorizations.apx](file:///C:/Dev/Gravity-Apex/applications/cust-rollout/cust-rollout/shared-components/authorizations.apx) | `7` `perPageView` (`L5`) SoD & project-scoped authorization schemes |
 | [breadcrumb.apx](file:///C:/Dev/Gravity-Apex/applications/cust-rollout/cust-rollout/shared-components/breadcrumbs/breadcrumb.apx) | Shared navigation breadcrumb definition |
 | [build-options.apx](file:///C:/Dev/Gravity-Apex/applications/cust-rollout/cust-rollout/shared-components/build-options.apx) | Application build options (`Commented Out`) |
@@ -141,7 +154,8 @@
 | [p00050-validation-phase.apx](file:///C:/Dev/Gravity-Apex/applications/cust-rollout/cust-rollout/pages/p00050-validation-phase.apx) | `4. Validation & Triage` (4-stage findings & Finance Checker `ACK_YN` warning sign-off) |
 | [p00080-security-admin.apx](file:///C:/Dev/Gravity-Apex/applications/cust-rollout/cust-rollout/pages/p00080-security-admin.apx) | `5. Security, Roles & SoD` (EBS user provisioning, per-project overrides, SoD matrix, HTTPS origin config, audit log) |
 | [p00090-about.apx](file:///C:/Dev/Gravity-Apex/applications/cust-rollout/cust-rollout/pages/p00090-about.apx) | `About This App` (7-tab guide, Tier 1/2 API coverage, Tier 3 Global TCA/`ZX` exclusion note, live 14-table dictionary) |
-| [p09999-login.apx](file:///C:/Dev/Gravity-Apex/applications/cust-rollout/cust-rollout/pages/p09999-login.apx) | `Sign In` (EBS credentials login page) |
+| [p09999-login.apx](file:///C:/Dev/Gravity-Apex/applications/cust-rollout/cust-rollout/pages/p09999-login.apx) | `Login Page` (TMS (Windows) username / password, optional Remember username) |
+| `workspace-components/` | Exported with the app since 2026-12-10: `aws-bedrock-gpt-6-1-sol` Generative AI service + its credential stub (no secret) |
 
 ---
 
@@ -175,3 +189,4 @@
   - **`R7` (`xxcr_ctx_pkg` Depth Safety):** Added `l_began boolean` guards in `extract_project_data`, `validate_project`, `refresh_val_rollup`, `update_target_scope`, and `bulk_manipulate_data`, plus `xxcr_ctx_pkg.reset_system_update;` in `application.apx` `databaseSession` (`initPlsqlCode` & `cleanupPlsqlCode`).
   - **`R8` & `R9` (`XXCR_GL_VAL_WORK` GTT & Workbook Instructions):** Converted `XXCR_GL_VAL_WORK` to an `ON COMMIT DELETE ROWS` GTT ([10_xxcr_wave35_polish.sql](file:///C:/Dev/Gravity-Apex/sql/10_xxcr_wave35_polish.sql)), verified `VAL-306` over `@ADG`, and updated `0_Rollout_Summary` in `generate_connected_xlsx` to document blank = keep, `#CLEAR#` = set `NULL`, and update-only upload behavior (referencing `Tab 8`).
   - **All Remediation Waves (`Wave 1`–`Wave 3.5`) Complete.**
+- **Re-review #4 (2026-12-10, [app600_review_v4.md](applications/cust-rollout/app600_review_v4.md)):** B1/B2 fixed and deployed (`sql/13`), B3 repo synced to live, B4 (`sql/14`) and B5 (page 1 validations) deployed and verified, B6 this handoff refreshed. AI proposals ranked in §3 of the review.

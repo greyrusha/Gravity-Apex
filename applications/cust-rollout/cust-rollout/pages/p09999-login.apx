@@ -1,7 +1,7 @@
 page 9999 (
-    name: Sign In
+    name: Login Page
     alias: LOGIN
-    title: Sign In | EBS Customer OU Rollout Workbench
+    title: EBS Customer OU Rollout Workbench - Log In
     appearance {
         pageTemplate: @/login
         templateOptions: #DEFAULT#
@@ -22,7 +22,11 @@ page 9999 (
         title: EBS Customer OU Rollout Workbench
         type: staticContent
         source {
-            htmlCode: <p class="xxcr-login-note">Sign in with your <strong>Oracle E-Business Suite</strong> username and password. Credentials are verified live over HTTPS against EBS and governed by App 600 Segregation of Duties roles.</p>
+            htmlCode:
+                ```html
+                <p class="xxcr-login-note">Sign in with your <strong>TMS (Windows)</strong> username (<strong>FIRST.LAST</strong>) and password.</p>
+                <p class="xxcr-login-note">Application access is governed centrally in the TMS Administration Console; default workbench role is Read-Only Viewer unless elevated under Security &amp; SoD.</p>
+                ```
         }
         layout {
             sequence: 10
@@ -38,8 +42,8 @@ page 9999 (
     pageItem P9999_PASSWORD (
         type: password
         label {
-            label: EBS Password
-            alignment: left
+            label: TMS (Windows) Password
+            alignment: right
         }
         layout {
             sequence: 20
@@ -52,7 +56,7 @@ page 9999 (
             templateOptions: #DEFAULT#
             icon: fa-key
             width: 40
-            valuePlaceholder: EBS Password
+            valuePlaceholder: TMS (Windows) Password
         }
         validation {
             maxLength: 256
@@ -65,11 +69,33 @@ page 9999 (
         }
     )
 
+    pageItem P9999_REMEMBER (
+        type: checkbox
+        label {
+            label: Remember username
+            alignment: right
+        }
+        layout {
+            sequence: 30
+            region: @ebs-login-card
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/hidden
+            templateOptions: #DEFAULT#
+        }
+        serverSideCondition {
+            type: expression
+            plsqlExpression: apex_authentication.persistent_cookies_enabled
+        }
+    )
+
     pageItem P9999_USERNAME (
         type: textField
         label {
-            label: EBS Username
-            alignment: left
+            label: TMS (Windows) Username
+            alignment: right
         }
         layout {
             sequence: 10
@@ -82,7 +108,7 @@ page 9999 (
             templateOptions: #DEFAULT#
             icon: fa-user
             width: 40
-            valuePlaceholder: EBS Username (e.g. FIRST.LAST)
+            valuePlaceholder: FIRST.LAST
         }
         validation {
             maxLength: 100
@@ -97,9 +123,9 @@ page 9999 (
 
     button login (
         buttonName: LOGIN
-        label: Sign In with EBS
+        label: Sign In
         layout {
-            sequence: 30
+            sequence: 40
             region: @ebs-login-card
             slot: next
         }
@@ -113,34 +139,163 @@ page 9999 (
         }
     )
 
-    process sign-in-with-ebs (
-        name: Sign in with Oracle EBS Credentials
+    validation reject-email-username (
+        name: Reject Email Username
+        execution {
+            sequence: 10
+        }
+        validation {
+            plsqlExpression: instr(nvl(:P9999_USERNAME, '-'), '@') = 0
+        }
+        error {
+            errorMessage: Enter your TMS (Windows) username (FIRST.LAST), not your @terex.com email address.
+            associatedItem: @P9999_USERNAME
+        }
+    )
+
+    process clear-page-s-cache (
+        name: Clear Page(s) Cache
+        type: clearSessionState
+        execution {
+            sequence: 30
+        }
+        advanced {
+            executionMappingIdentifier: 600099995
+        }
+    )
+
+    process get-username-cookie (
+        name: Get Username Cookie
         type: executeCode
         source {
             plsqlCode:
                 ```plsql
+                declare
+                  l_cookie_user varchar2(255) := trim(apex_authentication.get_login_username_cookie);
                 begin
-                  apex_authentication.login(
-                    p_username => upper(trim(:P9999_USERNAME)),
-                    p_password => :P9999_PASSWORD
-                  );
-                  :P9999_PASSWORD := null;
-                exception
-                  when others then
-                    :P9999_PASSWORD := null;
-                    raise;
+                  if l_cookie_user is not null and instr(l_cookie_user, '@') > 0 then
+                    select max(ebs_user_name)
+                      into l_cookie_user
+                      from xx_tms_users
+                     where local_user_email = lower(l_cookie_user)
+                       and enabled_yn = 'Y';
+                  elsif l_cookie_user is not null then
+                    l_cookie_user := upper(l_cookie_user);
+                  end if;
+                  :P9999_USERNAME := l_cookie_user;
+                  :P9999_REMEMBER := case when :P9999_USERNAME is not null then 'Y' end;
                 end;
                 ```
         }
         execution {
             sequence: 10
+            point: beforeHeader
+        }
+        advanced {
+            executionMappingIdentifier: 600099992
+        }
+    )
+
+    process login (
+        name: Login
+        type: invokeApi
+        invoke {
+            package: APEX_AUTHENTICATION
+            procedureOrFunction: LOGIN
+        }
+        execution {
+            sequence: 20
         }
         advanced {
             executionMappingIdentifier: 600099991
         }
-        serverSideCondition {
-            whenButtonPressed: @login
+
+        parameter p_password (
+            value {
+                type: item
+                item: P9999_PASSWORD
+            }
+            advanced {
+                displaySequence: 2
+            }
+        )
+
+        parameter p_set_persistent_auth (
+            parameter {
+                dataType: boolean
+                hasDefault: true
+            }
+            value {
+                type: apiDefault
+            }
+            advanced {
+                displaySequence: 3
+            }
+        )
+
+        parameter p_username (
+            value {
+                type: item
+                item: P9999_USERNAME
+            }
+            advanced {
+                displaySequence: 1
+            }
+        )
+
+    )
+
+    process normalize-ebs-username (
+        name: Normalize EBS Username
+        type: executeCode
+        source {
+            plsqlCode: :P9999_USERNAME := upper(trim(:P9999_USERNAME));
         }
+        execution {
+            sequence: 5
+        }
+        advanced {
+            executionMappingIdentifier: 600099993
+        }
+    )
+
+    process set-username-cookie (
+        name: Set Username Cookie
+        type: invokeApi
+        invoke {
+            package: APEX_AUTHENTICATION
+            procedureOrFunction: SEND_LOGIN_USERNAME_COOKIE
+        }
+        execution {
+            sequence: 10
+        }
+        advanced {
+            executionMappingIdentifier: 600099994
+        }
+
+        parameter p_consent (
+            parameter {
+                dataType: boolean
+            }
+            value {
+                type: item
+                item: P9999_REMEMBER
+            }
+            advanced {
+                displaySequence: 2
+            }
+        )
+
+        parameter p_username (
+            value {
+                type: expression
+                plsqlExpression: upper( trim( :P9999_USERNAME ) )
+            }
+            advanced {
+                displaySequence: 1
+            }
+        )
+
     )
 
 )

@@ -221,7 +221,7 @@ page 40 (
         column DUP_ACTIVITY_CNT (
             type: displayOnly
             heading {
-                heading: Duplicate 24m Trx+SO
+                heading: Duplicate 36m Trx+SO
                 alignment: end
             }
             layout {
@@ -395,7 +395,7 @@ page 40 (
         column SURVIVOR_ACTIVITY_CNT (
             type: displayOnly
             heading {
-                heading: Survivor 24m Trx+SO
+                heading: Survivor 36m Trx+SO
                 alignment: end
             }
             layout {

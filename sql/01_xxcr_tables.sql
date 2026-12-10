@@ -30,7 +30,7 @@ create table xxcr_projects (
   tgt_ou_name             varchar2(240),
   tgt_bsv                 varchar2(30),
   -- Extract Scope Filters
-  filter_active_months    number        default 24,
+  filter_active_months    number        default 36,
   filter_open_ar_only     varchar2(1)   default 'N',
   filter_cust_name_like   varchar2(240),
   filter_customer_class   varchar2(60),
@@ -512,7 +512,13 @@ create table xxcr_sec_config (
   updated_by              varchar2(100) default coalesce(sys_context('APEX$SESSION','APP_USER'), user) not null,
   updated_at              timestamp with time zone default systimestamp not null,
   constraint xxcr_sec_config_ck1 check (enabled_yn in ('Y', 'N')),
-  constraint xxcr_sec_config_ck2 check (regexp_like(ebs_origin, '^https://[A-Za-z0-9.-]+(:[0-9]+)?$', 'c'))
+  constraint xxcr_sec_config_ck2 check (
+    regexp_like(
+      ebs_origin,
+      '^https://[A-Za-z0-9.-]+(:[0-9]+)?(/OA_HTML/AppsLocalLogin[.]jsp|/OA_HTML/RF[.]jsp[?]function_id=mLogin)?$',
+      'i'
+    )
+  )
 );
 
 create table xxcr_app_users (

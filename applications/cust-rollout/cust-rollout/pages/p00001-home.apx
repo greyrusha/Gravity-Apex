@@ -593,29 +593,6 @@ page 1 (
         }
     )
 
-    pageItem P1_BULK_WAREHOUSE (
-        type: popupLov
-        label {
-            label: Set Target Warehouse Code (EBS Lookup)
-        }
-        lov {
-            type: sharedComponent
-            lov: @lov-ebs-warehouses
-            nullDisplayValue: — Unchanged —
-        }
-        layout {
-            sequence: 20
-            region: @bulk-manipulate
-            slot: regionBody
-            startNewRow: false
-            columnSpan: 4
-        }
-        appearance {
-            template: @/optional-floating
-            templateOptions: #DEFAULT#
-        }
-    )
-
     pageItem P1_BULK_PRICE_LIST (
         type: popupLov
         label {
@@ -661,6 +638,59 @@ page 1 (
         }
     )
 
+    pageItem P1_BULK_WAREHOUSE (
+        type: popupLov
+        label {
+            label: Set Target Warehouse Code (EBS Lookup)
+        }
+        lov {
+            type: sharedComponent
+            lov: @lov-ebs-warehouses
+            nullDisplayValue: — Unchanged —
+        }
+        layout {
+            sequence: 20
+            region: @bulk-manipulate
+            slot: regionBody
+            startNewRow: false
+            columnSpan: 4
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P1_FORCE_DISCARD_YN (
+        type: checkbox
+        label {
+            label: Discard Existing User Work & Re-Extract
+        }
+        settings {
+            useDefaults: false
+            checkedValue: Y
+            uncheckedValue: N
+        }
+        layout {
+            sequence: 90
+            region: @extract-config
+            slot: regionBody
+            startNewRow: false
+            columnSpan: 4
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        default {
+            type: static
+            staticValue: N
+        }
+        security {
+            authorizationScheme: @can-admin-project
+        }
+    )
+
     pageItem P1_MAX_CUSTOMERS (
         type: numberField
         label {
@@ -676,59 +706,6 @@ page 1 (
         appearance {
             template: @/optional-floating
             templateOptions: #DEFAULT#
-        }
-    )
-
-    pageItem P1_WORK_SUMMARY (
-        type: displayOnly
-        label {
-            label: Active Project Work Status
-        }
-        layout {
-            sequence: 85
-            region: @extract-config
-            slot: regionBody
-            startNewRow: true
-            columnSpan: 8
-        }
-        appearance {
-            template: @/optional-floating
-            templateOptions: #DEFAULT#
-        }
-        settings {
-            format: plainText
-            basedOn: value
-            showLineBreaks: false
-        }
-    )
-
-    pageItem P1_FORCE_DISCARD_YN (
-        type: checkbox
-        label {
-            label: Discard Existing User Work & Re-Extract
-        }
-        layout {
-            sequence: 90
-            region: @extract-config
-            slot: regionBody
-            startNewRow: false
-            columnSpan: 4
-        }
-        appearance {
-            template: @/optional-floating
-            templateOptions: #DEFAULT#
-        }
-        settings {
-            useDefaults: false
-            checkedValue: Y
-            uncheckedValue: N
-        }
-        default {
-            type: static
-            staticValue: N
-        }
-        security {
-            authorizationScheme: @can-admin-project
         }
     )
 
@@ -762,7 +739,7 @@ page 1 (
             columnSpan: 3
         }
         appearance {
-            template: @/optional-floating
+            template: @/required-floating
             templateOptions: #DEFAULT#
             valuePlaceholder: e.g. US_AWP_OU82_ROLLOUT
         }
@@ -781,7 +758,7 @@ page 1 (
             columnSpan: 5
         }
         appearance {
-            template: @/optional-floating
+            template: @/required-floating
             templateOptions: #DEFAULT#
             valuePlaceholder: e.g. North America AWP Customer Rollout to New OU
         }
@@ -833,7 +810,7 @@ page 1 (
             columnSpan: 5
         }
         appearance {
-            template: @/optional-floating
+            template: @/required-floating
             templateOptions: #DEFAULT#
         }
     )
@@ -970,6 +947,26 @@ page 1 (
         }
     )
 
+    pageItem P1_WORK_SUMMARY (
+        type: displayOnly
+        label {
+            label: Active Project Work Status
+        }
+        settings {
+            showLineBreaks: false
+        }
+        layout {
+            sequence: 85
+            region: @extract-config
+            slot: regionBody
+            columnSpan: 8
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+    )
+
     button btn-apply-bsv-remap (
         buttonName: APPLY_BSV_REMAP
         label: Apply GL BSV Remap & Re-Validate
@@ -1096,45 +1093,6 @@ page 1 (
         }
     )
 
-    dynamicAction da-confirm-extract (
-        name: Confirm Extract / Re-Extract
-        execution {
-            sequence: 10
-        }
-        when {
-            event: click
-            selectionType: button
-            button: @btn-extract-adg
-        }
-
-        action act-confirm-extract (
-            action: confirm
-            execution {
-                sequence: 10
-                fireOnInit: false
-            }
-            settings {
-                title: Confirm Extract / Re-Extract
-                message: &P1_WORK_SUMMARY. Extracting from ADG refreshes staging tables. Existing steward edits, duplicate resolutions, and warning acknowledgments will block re-extraction unless "Discard Existing User Work & Re-Extract" is checked.
-                style: warning
-                confirmLabel: Re-Extract
-                cancelLabel: Cancel
-            }
-        )
-
-        action act-submit-extract (
-            action: submitPage
-            execution {
-                sequence: 20
-                fireOnInit: false
-            }
-            settings {
-                requestButtonName: EXTRACT_ADG
-                showProcessing: true
-            }
-        )
-    )
-
     button btn-save-target-scope (
         buttonName: SAVE_TARGET_SCOPE
         label: Save Target OU / BSV Scope (Keep Staged Data)
@@ -1159,6 +1117,99 @@ page 1 (
         }
     )
 
+    dynamicAction da-confirm-extract (
+        name: Confirm Extract / Re-Extract
+        execution {
+            sequence: 10
+        }
+        when {
+            event: click
+            selectionType: button
+            button: @btn-extract-adg
+        }
+
+        action act-confirm-extract (
+            action: confirm
+            settings {
+                title: Confirm Extract / Re-Extract
+                message: &P1_WORK_SUMMARY. Extracting from ADG refreshes staging tables. Existing steward edits, duplicate resolutions, and warning acknowledgments will block re-extraction unless "Discard Existing User Work & Re-Extract" is checked.
+                style: warning
+                confirmLabel: Re-Extract
+                cancelLabel: Cancel
+            }
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+
+        action act-submit-extract (
+            action: submitPage
+            settings {
+                requestButtonName: EXTRACT_ADG
+            }
+            execution {
+                sequence: 20
+                fireOnInit: false
+            }
+        )
+
+    )
+
+    validation val-new-proj-code-req (
+        name: New Project Code Required
+        execution {
+            sequence: 10
+        }
+        validation {
+            type: itemIsNotNull
+            item: P1_NEW_PROJ_CODE
+        }
+        error {
+            errorMessage: Enter a Project Code for the new conversion project.
+            associatedItem: @P1_NEW_PROJ_CODE
+        }
+        serverSideCondition {
+            whenButtonPressed: @btn-create-project
+        }
+    )
+
+    validation val-new-proj-name-req (
+        name: New Project Name Required
+        execution {
+            sequence: 20
+        }
+        validation {
+            type: itemIsNotNull
+            item: P1_NEW_PROJ_NAME
+        }
+        error {
+            errorMessage: Enter a Project Name for the new conversion project.
+            associatedItem: @P1_NEW_PROJ_NAME
+        }
+        serverSideCondition {
+            whenButtonPressed: @btn-create-project
+        }
+    )
+
+    validation val-new-src-org-req (
+        name: New Project Source OU Required
+        execution {
+            sequence: 30
+        }
+        validation {
+            type: itemIsNotNull
+            item: P1_NEW_SRC_ORG_ID
+        }
+        error {
+            errorMessage: Select the Source Operating Unit for the new conversion project.
+            associatedItem: @P1_NEW_SRC_ORG_ID
+        }
+        serverSideCondition {
+            whenButtonPressed: @btn-create-project
+        }
+    )
+
     process create-new-project-proc (
         name: Create Concurrent Conversion Project & Switch Context
         type: executeCode
@@ -1175,7 +1226,7 @@ page 1 (
                     p_tgt_org_id     => :P1_NEW_TGT_ORG_ID,
                     p_tgt_bsv        => :P1_NEW_TGT_BSV,
                     p_awp_seg7_re    => nvl(trim(:P1_NEW_SEG7_RE), '^1[0-9]{3}$'),
-                    p_active_months  => 24,
+                    p_active_months  => 36,
                     p_new_project_id => l_new_id
                   );
                   :P0_PROJECT_ID   := l_new_id;
@@ -1241,14 +1292,14 @@ page 1 (
                     :P1_NAME_FILTER   := r.filter_cust_name_like;
                     :P1_MAX_CUSTOMERS := r.max_customers;
                   end loop;
-
+                
                   xxcr_rollout_pkg.get_project_work_counts(
                     p_project_id  => l_active_id,
                     p_mod_cnt     => l_mod_cnt,
                     p_dup_res_cnt => l_dup_res_cnt,
                     p_ack_cnt     => l_ack_cnt
                   );
-
+                
                   if (l_mod_cnt + l_dup_res_cnt + l_ack_cnt) > 0 then
                     :P1_WORK_SUMMARY := 'PROTECTED WORK IN PROGRESS — Steward edits: '
                       || to_char(l_mod_cnt, 'FM999G999')
@@ -1286,7 +1337,7 @@ page 1 (
                          tgt_org_id            = :P1_TGT_ORG_ID,
                          tgt_bsv               = trim(:P1_TGT_BSV),
                          filter_awp_seg7_re    = nvl(trim(:P1_AWP_SEG7_RE), '^1[0-9]{3}$'),
-                         filter_active_months  = nvl(:P1_ACTIVE_MONTHS, 24),
+                         filter_active_months  = nvl(:P1_ACTIVE_MONTHS, 36),
                          filter_cust_name_like = trim(:P1_NAME_FILTER),
                          max_customers         = :P1_MAX_CUSTOMERS
                    where project_id = l_proj_id;

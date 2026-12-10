@@ -1,5 +1,8 @@
 app CUST-ROLLOUT (
     name: EBS Customer OU Rollout Workbench
+    genAI {
+        service: @aws-bedrock-gpt-6-1-sol
+    }
     logo {
         type: text
         text: &APP_TITLE.
@@ -9,7 +12,7 @@ app CUST-ROLLOUT (
             page: 1
         }
         loginUrl: {
-            page: 9999
+            page: LOGIN
         }
     }
     navigationMenu {
@@ -32,10 +35,6 @@ app CUST-ROLLOUT (
         globalPage: 0
         addBuiltWithApexToFooter: false
     }
-    databaseSession {
-        initPlsqlCode: xxcr_ctx_pkg.reset_system_update;
-        cleanupPlsqlCode: xxcr_ctx_pkg.reset_system_update;
-    }
     appFormatMasks {
         date: DS
         timestamp: DS
@@ -47,6 +46,14 @@ app CUST-ROLLOUT (
     authorization {
         scheme: @application-access
         runOnBackgroundJob: false
+    }
+    sessionManagement {
+        maxSessionLength: 28800
+        maxSessionIdleTime: 3600
+    }
+    databaseSession {
+        initPlsqlCode: xxcr_ctx_pkg.reset_system_update;
+        cleanupPlsqlCode: xxcr_ctx_pkg.reset_system_update;
     }
     runtime {
         allowFeedback: true

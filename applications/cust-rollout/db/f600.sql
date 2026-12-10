@@ -33,11 +33,12 @@ prompt APPLICATION 600 - EBS Customer OU Rollout Workbench
 -- Application Export:
 --   Application:     600
 --   Name:            EBS Customer OU Rollout Workbench
+--   Date and Time:   14:53 Thursday December 3, 2026
 --   Exported By:     GL_ACCOUNTS
 --   Flashback:       0
 --   Export Type:     Application Export
 --     Pages:                     11
---       Items:                  103
+--       Items:                  105
 --       Validations:              6
 --       Processes:               32
 --       Regions:                 54
@@ -107,7 +108,7 @@ wwv_imp_workspace.create_flow(
 ,p_csv_encoding=>'Y'
 ,p_modernization_available=>'Y'
 ,p_file_prefix=>nvl(wwv_flow_application_install.get_static_app_file_prefix,'')
-,p_files_version=>2461375011246
+,p_files_version=>2461378145152
 ,p_print_server_type=>'NATIVE'
 ,p_file_storage=>'DB'
 ,p_is_pwa=>'Y'
@@ -1597,7 +1598,7 @@ wwv_flow_imp_shared.create_theme(
 ,p_default_required_label=>1610598484065263269
 ,p_default_navbar_list_template=>2849019392706229583
 ,p_file_prefix=>nvl(wwv_flow_application_install.get_static_theme_file_prefix(42),'#APEX_FILES#themes/theme_42/26.1/')
-,p_files_version=>2461375011246
+,p_files_version=>2461378145152
 ,p_icon_library=>'FONTAPEX'
 ,p_javascript_file_urls=>wwv_flow_string.join(wwv_flow_t_varchar2(
 '#APEX_FILES#libraries/apex/#MIN_DIRECTORY#widget.stickyWidget#MIN#.js?v=#APEX_VERSION#',
@@ -2331,7 +2332,7 @@ wwv_flow_imp_page.create_ig_report(
 ,p_settings_area_expanded=>true
 );
 wwv_flow_imp_page.create_ig_report_view(
- p_id=>wwv_flow_imp.id(13889962159285091)
+ p_id=>wwv_flow_imp.id(14535583032119780)
 ,p_report_id=>wwv_flow_imp.id(10442829730915144)
 ,p_view_type=>'GRID'
 ,p_stretch_columns=>true
@@ -2340,112 +2341,112 @@ wwv_flow_imp_page.create_ig_report_view(
 ,p_edit_mode=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13890041104285091)
-,p_view_id=>wwv_flow_imp.id(13889962159285091)
+ p_id=>wwv_flow_imp.id(14535677219119780)
+,p_view_id=>wwv_flow_imp.id(14535583032119780)
 ,p_display_seq=>10
 ,p_column_id=>wwv_flow_imp.id(10443179982915157)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13890104673285091)
-,p_view_id=>wwv_flow_imp.id(13889962159285091)
+ p_id=>wwv_flow_imp.id(14535798629119781)
+,p_view_id=>wwv_flow_imp.id(14535583032119780)
 ,p_display_seq=>20
 ,p_column_id=>wwv_flow_imp.id(10443229606915160)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13890207349285091)
-,p_view_id=>wwv_flow_imp.id(13889962159285091)
+ p_id=>wwv_flow_imp.id(14535865546119781)
+,p_view_id=>wwv_flow_imp.id(14535583032119780)
 ,p_display_seq=>30
 ,p_column_id=>wwv_flow_imp.id(10443316123915160)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13890318008285091)
-,p_view_id=>wwv_flow_imp.id(13889962159285091)
+ p_id=>wwv_flow_imp.id(14535935983119781)
+,p_view_id=>wwv_flow_imp.id(14535583032119780)
 ,p_display_seq=>40
 ,p_column_id=>wwv_flow_imp.id(10443461396915160)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13890464452285126)
-,p_view_id=>wwv_flow_imp.id(13889962159285091)
+ p_id=>wwv_flow_imp.id(14536069994119815)
+,p_view_id=>wwv_flow_imp.id(14535583032119780)
 ,p_display_seq=>50
 ,p_column_id=>wwv_flow_imp.id(10443547051915161)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13890586413285126)
-,p_view_id=>wwv_flow_imp.id(13889962159285091)
+ p_id=>wwv_flow_imp.id(14536115459119815)
+,p_view_id=>wwv_flow_imp.id(14535583032119780)
 ,p_display_seq=>60
 ,p_column_id=>wwv_flow_imp.id(10443688347915161)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13890694733285126)
-,p_view_id=>wwv_flow_imp.id(13889962159285091)
+ p_id=>wwv_flow_imp.id(14536235042119815)
+,p_view_id=>wwv_flow_imp.id(14535583032119780)
 ,p_display_seq=>70
 ,p_column_id=>wwv_flow_imp.id(10443707195915161)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13890772576285126)
-,p_view_id=>wwv_flow_imp.id(13889962159285091)
+ p_id=>wwv_flow_imp.id(14536394890119815)
+,p_view_id=>wwv_flow_imp.id(14535583032119780)
 ,p_display_seq=>80
 ,p_column_id=>wwv_flow_imp.id(10443863271915161)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13890802844285126)
-,p_view_id=>wwv_flow_imp.id(13889962159285091)
+ p_id=>wwv_flow_imp.id(14536446330119815)
+,p_view_id=>wwv_flow_imp.id(14535583032119780)
 ,p_display_seq=>90
 ,p_column_id=>wwv_flow_imp.id(10443969816915161)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13890968526285126)
-,p_view_id=>wwv_flow_imp.id(13889962159285091)
+ p_id=>wwv_flow_imp.id(14536584427119815)
+,p_view_id=>wwv_flow_imp.id(14535583032119780)
 ,p_display_seq=>100
 ,p_column_id=>wwv_flow_imp.id(10444082079915161)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13891002284285126)
-,p_view_id=>wwv_flow_imp.id(13889962159285091)
+ p_id=>wwv_flow_imp.id(14536685213119816)
+,p_view_id=>wwv_flow_imp.id(14535583032119780)
 ,p_display_seq=>110
 ,p_column_id=>wwv_flow_imp.id(10444114664915161)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13891177753285126)
-,p_view_id=>wwv_flow_imp.id(13889962159285091)
+ p_id=>wwv_flow_imp.id(14536701415119816)
+,p_view_id=>wwv_flow_imp.id(14535583032119780)
 ,p_display_seq=>120
 ,p_column_id=>wwv_flow_imp.id(10444214687915161)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13891252323285126)
-,p_view_id=>wwv_flow_imp.id(13889962159285091)
+ p_id=>wwv_flow_imp.id(14536886058119816)
+,p_view_id=>wwv_flow_imp.id(14535583032119780)
 ,p_display_seq=>130
 ,p_column_id=>wwv_flow_imp.id(10444359511915161)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13891331948285126)
-,p_view_id=>wwv_flow_imp.id(13889962159285091)
+ p_id=>wwv_flow_imp.id(14536957479119816)
+,p_view_id=>wwv_flow_imp.id(14535583032119780)
 ,p_display_seq=>140
 ,p_column_id=>wwv_flow_imp.id(10444418916915161)
 ,p_is_visible=>true
@@ -2647,6 +2648,59 @@ wwv_flow_imp_page.create_page_item(
 ,p_named_lov=>'EBS_PAYMENT_TERMS'
 ,p_lov_display_null=>'YES'
 ,p_lov_null_text=>unistr('\2014 Unchanged \2014')
+,p_colspan=>4
+,p_label_alignment=>'RIGHT-CENTER'
+,p_field_alignment=>'LEFT-CENTER'
+,p_field_template=>1610598304472262251
+,p_item_template_options=>'#DEFAULT#'
+,p_lov_display_extra=>'YES'
+,p_attributes=>wwv_flow_t_plugin_attributes(wwv_flow_t_varchar2(
+  'case_sensitive', 'N',
+  'display_as', 'POPUP',
+  'fetch_on_search', 'N',
+  'initial_fetch', 'FIRST_ROWSET',
+  'manual_entry', 'N',
+  'match_type', 'CONTAINS',
+  'min_chars', '0')).to_clob
+);
+wwv_flow_imp_page.create_page_item(
+ p_id=>wwv_flow_imp.id(13919007583273827)
+,p_name=>'P1_BULK_PRICE_LIST'
+,p_item_sequence=>40
+,p_item_plug_id=>wwv_flow_imp.id(10444675872915164)
+,p_prompt=>'Set Target Price List (EBS Lookup)'
+,p_source_type=>'ALWAYS_NULL'
+,p_display_as=>'NATIVE_POPUP_LOV'
+,p_named_lov=>'EBS_PRICE_LISTS'
+,p_lov_display_null=>'YES'
+,p_lov_null_text=>unistr('\2014 Unchanged \2014')
+,p_colspan=>4
+,p_label_alignment=>'RIGHT-CENTER'
+,p_field_alignment=>'LEFT-CENTER'
+,p_field_template=>1610598304472262251
+,p_item_template_options=>'#DEFAULT#'
+,p_lov_display_extra=>'YES'
+,p_attributes=>wwv_flow_t_plugin_attributes(wwv_flow_t_varchar2(
+  'case_sensitive', 'N',
+  'display_as', 'POPUP',
+  'fetch_on_search', 'N',
+  'initial_fetch', 'FIRST_ROWSET',
+  'manual_entry', 'N',
+  'match_type', 'CONTAINS',
+  'min_chars', '0')).to_clob
+);
+wwv_flow_imp_page.create_page_item(
+ p_id=>wwv_flow_imp.id(13919195365273827)
+,p_name=>'P1_BULK_TAX_CODE'
+,p_item_sequence=>50
+,p_item_plug_id=>wwv_flow_imp.id(10444675872915164)
+,p_prompt=>'Set Target Tax Rate Code (EBS Lookup)'
+,p_source_type=>'ALWAYS_NULL'
+,p_display_as=>'NATIVE_POPUP_LOV'
+,p_named_lov=>'EBS_TAX_CODES'
+,p_lov_display_null=>'YES'
+,p_lov_null_text=>unistr('\2014 Unchanged \2014')
+,p_begin_on_new_line=>'N'
 ,p_colspan=>4
 ,p_label_alignment=>'RIGHT-CENTER'
 ,p_field_alignment=>'LEFT-CENTER'
@@ -3033,7 +3087,7 @@ wwv_flow_imp_page.create_page_process(
 '    p_tgt_org_id     => :P1_NEW_TGT_ORG_ID,',
 '    p_tgt_bsv        => :P1_NEW_TGT_BSV,',
 '    p_awp_seg7_re    => nvl(trim(:P1_NEW_SEG7_RE), ''^1[0-9]{3}$''),',
-'    p_active_months  => 24,',
+'    p_active_months  => 36,',
 '    p_new_project_id => l_new_id',
 '  );',
 '  :P0_PROJECT_ID   := l_new_id;',
@@ -3128,7 +3182,7 @@ wwv_flow_imp_page.create_page_process(
 '         tgt_org_id            = :P1_TGT_ORG_ID,',
 '         tgt_bsv               = trim(:P1_TGT_BSV),',
 '         filter_awp_seg7_re    = nvl(trim(:P1_AWP_SEG7_RE), ''^1[0-9]{3}$''),',
-'         filter_active_months  = nvl(:P1_ACTIVE_MONTHS, 24),',
+'         filter_active_months  = nvl(:P1_ACTIVE_MONTHS, 36),',
 '         filter_cust_name_like = trim(:P1_NAME_FILTER),',
 '         max_customers         = :P1_MAX_CUSTOMERS',
 '   where project_id = l_proj_id;',
@@ -3196,6 +3250,8 @@ wwv_flow_imp_page.create_page_process(
 '      p_payment_term   => :P1_BULK_PAYMENT_TERM,',
 '      p_warehouse_code => :P1_BULK_WAREHOUSE,',
 '      p_order_type     => :P1_BULK_ORDER_TYPE,',
+'      p_price_list     => :P1_BULK_PRICE_LIST,',
+'      p_tax_code       => :P1_BULK_TAX_CODE,',
 '      p_only_included  => ''Y''',
 '    );',
 '  end if;',
@@ -3633,7 +3689,7 @@ wwv_flow_imp_page.create_ig_report(
 ,p_settings_area_expanded=>true
 );
 wwv_flow_imp_page.create_ig_report_view(
- p_id=>wwv_flow_imp.id(13891702116285129)
+ p_id=>wwv_flow_imp.id(14537160768119824)
 ,p_report_id=>wwv_flow_imp.id(10957857915679465)
 ,p_view_type=>'GRID'
 ,p_stretch_columns=>true
@@ -3642,96 +3698,96 @@ wwv_flow_imp_page.create_ig_report_view(
 ,p_edit_mode=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13891890676285129)
-,p_view_id=>wwv_flow_imp.id(13891702116285129)
+ p_id=>wwv_flow_imp.id(14537296200119824)
+,p_view_id=>wwv_flow_imp.id(14537160768119824)
 ,p_display_seq=>10
 ,p_column_id=>wwv_flow_imp.id(10958008645679465)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13891906157285129)
-,p_view_id=>wwv_flow_imp.id(13891702116285129)
+ p_id=>wwv_flow_imp.id(14537357057119824)
+,p_view_id=>wwv_flow_imp.id(14537160768119824)
 ,p_display_seq=>20
 ,p_column_id=>wwv_flow_imp.id(10958241848679465)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13892003407285129)
-,p_view_id=>wwv_flow_imp.id(13891702116285129)
+ p_id=>wwv_flow_imp.id(14537452747119824)
+,p_view_id=>wwv_flow_imp.id(14537160768119824)
 ,p_display_seq=>30
 ,p_column_id=>wwv_flow_imp.id(10958478266679465)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13892123662285129)
-,p_view_id=>wwv_flow_imp.id(13891702116285129)
+ p_id=>wwv_flow_imp.id(14537567588119824)
+,p_view_id=>wwv_flow_imp.id(14537160768119824)
 ,p_display_seq=>40
 ,p_column_id=>wwv_flow_imp.id(10958688729679465)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13892267278285129)
-,p_view_id=>wwv_flow_imp.id(13891702116285129)
+ p_id=>wwv_flow_imp.id(14537682952119824)
+,p_view_id=>wwv_flow_imp.id(14537160768119824)
 ,p_display_seq=>50
 ,p_column_id=>wwv_flow_imp.id(10958844019679465)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13892316822285129)
-,p_view_id=>wwv_flow_imp.id(13891702116285129)
+ p_id=>wwv_flow_imp.id(14537763769119824)
+,p_view_id=>wwv_flow_imp.id(14537160768119824)
 ,p_display_seq=>60
 ,p_column_id=>wwv_flow_imp.id(10959068841679465)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13892470498285129)
-,p_view_id=>wwv_flow_imp.id(13891702116285129)
+ p_id=>wwv_flow_imp.id(14537808315119824)
+,p_view_id=>wwv_flow_imp.id(14537160768119824)
 ,p_display_seq=>70
 ,p_column_id=>wwv_flow_imp.id(10959239200679465)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13892551192285129)
-,p_view_id=>wwv_flow_imp.id(13891702116285129)
+ p_id=>wwv_flow_imp.id(14537907418119824)
+,p_view_id=>wwv_flow_imp.id(14537160768119824)
 ,p_display_seq=>80
 ,p_column_id=>wwv_flow_imp.id(10959411183679465)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13892677522285129)
-,p_view_id=>wwv_flow_imp.id(13891702116285129)
+ p_id=>wwv_flow_imp.id(14538070532119824)
+,p_view_id=>wwv_flow_imp.id(14537160768119824)
 ,p_display_seq=>90
 ,p_column_id=>wwv_flow_imp.id(10959623104679465)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13892763830285129)
-,p_view_id=>wwv_flow_imp.id(13891702116285129)
+ p_id=>wwv_flow_imp.id(14538104160119824)
+,p_view_id=>wwv_flow_imp.id(14537160768119824)
 ,p_display_seq=>100
 ,p_column_id=>wwv_flow_imp.id(10959881720679465)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13892830248285129)
-,p_view_id=>wwv_flow_imp.id(13891702116285129)
+ p_id=>wwv_flow_imp.id(14538291765119824)
+,p_view_id=>wwv_flow_imp.id(14537160768119824)
 ,p_display_seq=>110
 ,p_column_id=>wwv_flow_imp.id(10960053975679465)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13892915331285129)
-,p_view_id=>wwv_flow_imp.id(13891702116285129)
+ p_id=>wwv_flow_imp.id(14538376450119824)
+,p_view_id=>wwv_flow_imp.id(14537160768119824)
 ,p_display_seq=>120
 ,p_column_id=>wwv_flow_imp.id(10960203458679465)
 ,p_is_visible=>true
@@ -4347,7 +4403,7 @@ wwv_flow_imp_page.create_ig_report(
 ,p_settings_area_expanded=>true
 );
 wwv_flow_imp_page.create_ig_report_view(
- p_id=>wwv_flow_imp.id(13893020596285166)
+ p_id=>wwv_flow_imp.id(14538483146119859)
 ,p_report_id=>wwv_flow_imp.id(10531630160341896)
 ,p_view_type=>'GRID'
 ,p_stretch_columns=>true
@@ -4356,160 +4412,160 @@ wwv_flow_imp_page.create_ig_report_view(
 ,p_edit_mode=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13893122879285166)
-,p_view_id=>wwv_flow_imp.id(13893020596285166)
+ p_id=>wwv_flow_imp.id(14538579043119859)
+,p_view_id=>wwv_flow_imp.id(14538483146119859)
 ,p_display_seq=>10
 ,p_column_id=>wwv_flow_imp.id(10531815900341896)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13893221458285166)
-,p_view_id=>wwv_flow_imp.id(13893020596285166)
+ p_id=>wwv_flow_imp.id(14538628725119859)
+,p_view_id=>wwv_flow_imp.id(14538483146119859)
 ,p_display_seq=>15
 ,p_column_id=>wwv_flow_imp.id(10842400072220905)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13893369672285166)
-,p_view_id=>wwv_flow_imp.id(13893020596285166)
+ p_id=>wwv_flow_imp.id(14538771997119859)
+,p_view_id=>wwv_flow_imp.id(14538483146119859)
 ,p_display_seq=>20
 ,p_column_id=>wwv_flow_imp.id(10532049719341896)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13893496468285166)
-,p_view_id=>wwv_flow_imp.id(13893020596285166)
+ p_id=>wwv_flow_imp.id(14538830865119859)
+,p_view_id=>wwv_flow_imp.id(14538483146119859)
 ,p_display_seq=>30
 ,p_column_id=>wwv_flow_imp.id(10532261160341896)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13893550645285166)
-,p_view_id=>wwv_flow_imp.id(13893020596285166)
+ p_id=>wwv_flow_imp.id(14538930571119859)
+,p_view_id=>wwv_flow_imp.id(14538483146119859)
 ,p_display_seq=>40
 ,p_column_id=>wwv_flow_imp.id(10532434519341896)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13893674602285166)
-,p_view_id=>wwv_flow_imp.id(13893020596285166)
+ p_id=>wwv_flow_imp.id(14539099743119859)
+,p_view_id=>wwv_flow_imp.id(14538483146119859)
 ,p_display_seq=>50
 ,p_column_id=>wwv_flow_imp.id(10532692969341896)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13893722308285166)
-,p_view_id=>wwv_flow_imp.id(13893020596285166)
+ p_id=>wwv_flow_imp.id(14539105686119859)
+,p_view_id=>wwv_flow_imp.id(14538483146119859)
 ,p_display_seq=>60
 ,p_column_id=>wwv_flow_imp.id(10532864349341896)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13893818745285166)
-,p_view_id=>wwv_flow_imp.id(13893020596285166)
+ p_id=>wwv_flow_imp.id(14539293035119859)
+,p_view_id=>wwv_flow_imp.id(14538483146119859)
 ,p_display_seq=>70
 ,p_column_id=>wwv_flow_imp.id(10533003831341896)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13893952088285166)
-,p_view_id=>wwv_flow_imp.id(13893020596285166)
+ p_id=>wwv_flow_imp.id(14539326125119859)
+,p_view_id=>wwv_flow_imp.id(14538483146119859)
 ,p_display_seq=>80
 ,p_column_id=>wwv_flow_imp.id(10533207032341896)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13894000649285166)
-,p_view_id=>wwv_flow_imp.id(13893020596285166)
+ p_id=>wwv_flow_imp.id(14539440128119859)
+,p_view_id=>wwv_flow_imp.id(14538483146119859)
 ,p_display_seq=>90
 ,p_column_id=>wwv_flow_imp.id(10533490575341896)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13894117236285166)
-,p_view_id=>wwv_flow_imp.id(13893020596285166)
+ p_id=>wwv_flow_imp.id(14539586174119859)
+,p_view_id=>wwv_flow_imp.id(14538483146119859)
 ,p_display_seq=>100
 ,p_column_id=>wwv_flow_imp.id(10533623017341896)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13894202354285166)
-,p_view_id=>wwv_flow_imp.id(13893020596285166)
+ p_id=>wwv_flow_imp.id(14539679973119859)
+,p_view_id=>wwv_flow_imp.id(14538483146119859)
 ,p_display_seq=>110
 ,p_column_id=>wwv_flow_imp.id(10533826395341896)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13894315788285166)
-,p_view_id=>wwv_flow_imp.id(13893020596285166)
+ p_id=>wwv_flow_imp.id(14539761562119859)
+,p_view_id=>wwv_flow_imp.id(14538483146119859)
 ,p_display_seq=>120
 ,p_column_id=>wwv_flow_imp.id(10534087404341896)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13894483061285166)
-,p_view_id=>wwv_flow_imp.id(13893020596285166)
+ p_id=>wwv_flow_imp.id(14539801958119859)
+,p_view_id=>wwv_flow_imp.id(14538483146119859)
 ,p_display_seq=>130
 ,p_column_id=>wwv_flow_imp.id(10534224391341896)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13894552765285166)
-,p_view_id=>wwv_flow_imp.id(13893020596285166)
+ p_id=>wwv_flow_imp.id(14539938505119859)
+,p_view_id=>wwv_flow_imp.id(14538483146119859)
 ,p_display_seq=>140
 ,p_column_id=>wwv_flow_imp.id(10534467701341896)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13894629577285166)
-,p_view_id=>wwv_flow_imp.id(13893020596285166)
+ p_id=>wwv_flow_imp.id(14540060052119859)
+,p_view_id=>wwv_flow_imp.id(14538483146119859)
 ,p_display_seq=>150
 ,p_column_id=>wwv_flow_imp.id(10534665325341896)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13894739218285166)
-,p_view_id=>wwv_flow_imp.id(13893020596285166)
+ p_id=>wwv_flow_imp.id(14540152901119859)
+,p_view_id=>wwv_flow_imp.id(14538483146119859)
 ,p_display_seq=>160
 ,p_column_id=>wwv_flow_imp.id(10534870760341896)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13894883180285166)
-,p_view_id=>wwv_flow_imp.id(13893020596285166)
+ p_id=>wwv_flow_imp.id(14540253149119859)
+,p_view_id=>wwv_flow_imp.id(14538483146119859)
 ,p_display_seq=>162
 ,p_column_id=>wwv_flow_imp.id(10954077178679464)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13894979328285166)
-,p_view_id=>wwv_flow_imp.id(13893020596285166)
+ p_id=>wwv_flow_imp.id(14540376413119859)
+,p_view_id=>wwv_flow_imp.id(14538483146119859)
 ,p_display_seq=>164
 ,p_column_id=>wwv_flow_imp.id(10954292431679464)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13895051556285166)
-,p_view_id=>wwv_flow_imp.id(13893020596285166)
+ p_id=>wwv_flow_imp.id(14540482574119859)
+,p_view_id=>wwv_flow_imp.id(14538483146119859)
 ,p_display_seq=>170
 ,p_column_id=>wwv_flow_imp.id(10535074242341896)
 ,p_is_visible=>true
@@ -4804,7 +4860,7 @@ wwv_flow_imp_page.create_region_column(
 ,p_session_state_data_type=>'VARCHAR2'
 ,p_is_query_only=>true
 ,p_item_type=>'NATIVE_DISPLAY_ONLY'
-,p_heading=>'24m Trx Cnt'
+,p_heading=>'36m Trx Cnt'
 ,p_heading_alignment=>'RIGHT'
 ,p_display_sequence=>145
 ,p_value_alignment=>'RIGHT'
@@ -5297,7 +5353,7 @@ wwv_flow_imp_page.create_ig_report(
 ,p_settings_area_expanded=>true
 );
 wwv_flow_imp_page.create_ig_report_view(
- p_id=>wwv_flow_imp.id(13895175461285167)
+ p_id=>wwv_flow_imp.id(14540580917119860)
 ,p_report_id=>wwv_flow_imp.id(10446772361915221)
 ,p_view_type=>'GRID'
 ,p_stretch_columns=>true
@@ -5306,200 +5362,200 @@ wwv_flow_imp_page.create_ig_report_view(
 ,p_edit_mode=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13895270459285167)
-,p_view_id=>wwv_flow_imp.id(13895175461285167)
+ p_id=>wwv_flow_imp.id(14540612940119860)
+,p_view_id=>wwv_flow_imp.id(14540580917119860)
 ,p_display_seq=>10
 ,p_column_id=>wwv_flow_imp.id(10446973312915221)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13895318608285167)
-,p_view_id=>wwv_flow_imp.id(13895175461285167)
+ p_id=>wwv_flow_imp.id(14540729048119860)
+,p_view_id=>wwv_flow_imp.id(14540580917119860)
 ,p_display_seq=>15
 ,p_column_id=>wwv_flow_imp.id(10833635062220835)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13895452164285167)
-,p_view_id=>wwv_flow_imp.id(13895175461285167)
+ p_id=>wwv_flow_imp.id(14540823353119860)
+,p_view_id=>wwv_flow_imp.id(14540580917119860)
 ,p_display_seq=>20
 ,p_column_id=>wwv_flow_imp.id(10447194834915222)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13895520653285167)
-,p_view_id=>wwv_flow_imp.id(13895175461285167)
+ p_id=>wwv_flow_imp.id(14540960519119860)
+,p_view_id=>wwv_flow_imp.id(14540580917119860)
 ,p_display_seq=>30
 ,p_column_id=>wwv_flow_imp.id(10447225949915222)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13895632078285167)
-,p_view_id=>wwv_flow_imp.id(13895175461285167)
+ p_id=>wwv_flow_imp.id(14541085953119860)
+,p_view_id=>wwv_flow_imp.id(14540580917119860)
 ,p_display_seq=>40
 ,p_column_id=>wwv_flow_imp.id(10447358530915222)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13895777920285167)
-,p_view_id=>wwv_flow_imp.id(13895175461285167)
+ p_id=>wwv_flow_imp.id(14541125900119860)
+,p_view_id=>wwv_flow_imp.id(14540580917119860)
 ,p_display_seq=>45
 ,p_column_id=>wwv_flow_imp.id(10467583231137665)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13895837584285167)
-,p_view_id=>wwv_flow_imp.id(13895175461285167)
+ p_id=>wwv_flow_imp.id(14541293788119860)
+,p_view_id=>wwv_flow_imp.id(14540580917119860)
 ,p_display_seq=>50
 ,p_column_id=>wwv_flow_imp.id(10447477008915222)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13895951855285167)
-,p_view_id=>wwv_flow_imp.id(13895175461285167)
+ p_id=>wwv_flow_imp.id(14541342902119860)
+,p_view_id=>wwv_flow_imp.id(14540580917119860)
 ,p_display_seq=>60
 ,p_column_id=>wwv_flow_imp.id(10447528976915222)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13896017862285167)
-,p_view_id=>wwv_flow_imp.id(13895175461285167)
+ p_id=>wwv_flow_imp.id(14541430027119860)
+,p_view_id=>wwv_flow_imp.id(14540580917119860)
 ,p_display_seq=>70
 ,p_column_id=>wwv_flow_imp.id(10447625202915222)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13896182360285167)
-,p_view_id=>wwv_flow_imp.id(13895175461285167)
+ p_id=>wwv_flow_imp.id(14541529647119860)
+,p_view_id=>wwv_flow_imp.id(14540580917119860)
 ,p_display_seq=>80
 ,p_column_id=>wwv_flow_imp.id(10447703952915222)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13896257536285167)
-,p_view_id=>wwv_flow_imp.id(13895175461285167)
+ p_id=>wwv_flow_imp.id(14541626456119860)
+,p_view_id=>wwv_flow_imp.id(14540580917119860)
 ,p_display_seq=>90
 ,p_column_id=>wwv_flow_imp.id(10447872244915222)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13896318001285167)
-,p_view_id=>wwv_flow_imp.id(13895175461285167)
+ p_id=>wwv_flow_imp.id(14541746765119860)
+,p_view_id=>wwv_flow_imp.id(14540580917119860)
 ,p_display_seq=>100
 ,p_column_id=>wwv_flow_imp.id(10447903319915222)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13896451429285167)
-,p_view_id=>wwv_flow_imp.id(13895175461285167)
+ p_id=>wwv_flow_imp.id(14541890362119860)
+,p_view_id=>wwv_flow_imp.id(14540580917119860)
 ,p_display_seq=>105
 ,p_column_id=>wwv_flow_imp.id(10505456570164836)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13896508758285167)
-,p_view_id=>wwv_flow_imp.id(13895175461285167)
+ p_id=>wwv_flow_imp.id(14541974254119860)
+,p_view_id=>wwv_flow_imp.id(14540580917119860)
 ,p_display_seq=>110
 ,p_column_id=>wwv_flow_imp.id(10448002036915222)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13896608792285167)
-,p_view_id=>wwv_flow_imp.id(13895175461285167)
+ p_id=>wwv_flow_imp.id(14542056967119861)
+,p_view_id=>wwv_flow_imp.id(14540580917119860)
 ,p_display_seq=>120
 ,p_column_id=>wwv_flow_imp.id(10448113004915222)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13896720551285167)
-,p_view_id=>wwv_flow_imp.id(13895175461285167)
+ p_id=>wwv_flow_imp.id(14542135825119861)
+,p_view_id=>wwv_flow_imp.id(14540580917119860)
 ,p_display_seq=>130
 ,p_column_id=>wwv_flow_imp.id(10448214548915222)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13896851033285167)
-,p_view_id=>wwv_flow_imp.id(13895175461285167)
+ p_id=>wwv_flow_imp.id(14542276289119861)
+,p_view_id=>wwv_flow_imp.id(14540580917119860)
 ,p_display_seq=>135
 ,p_column_id=>wwv_flow_imp.id(10505916037164836)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13896993489285167)
-,p_view_id=>wwv_flow_imp.id(13895175461285167)
+ p_id=>wwv_flow_imp.id(14542381649119861)
+,p_view_id=>wwv_flow_imp.id(14540580917119860)
 ,p_display_seq=>140
 ,p_column_id=>wwv_flow_imp.id(10448360709915222)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13897045443285167)
-,p_view_id=>wwv_flow_imp.id(13895175461285167)
+ p_id=>wwv_flow_imp.id(14542480324119861)
+,p_view_id=>wwv_flow_imp.id(14540580917119860)
 ,p_display_seq=>145
 ,p_column_id=>wwv_flow_imp.id(10546919482690183)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13897127853285167)
-,p_view_id=>wwv_flow_imp.id(13895175461285167)
+ p_id=>wwv_flow_imp.id(14542538390119861)
+,p_view_id=>wwv_flow_imp.id(14540580917119860)
 ,p_display_seq=>147
 ,p_column_id=>wwv_flow_imp.id(10547197504690183)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13897279736285167)
-,p_view_id=>wwv_flow_imp.id(13895175461285167)
+ p_id=>wwv_flow_imp.id(14542659427119861)
+,p_view_id=>wwv_flow_imp.id(14540580917119860)
 ,p_display_seq=>148
 ,p_column_id=>wwv_flow_imp.id(10448775218915222)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13897322419285167)
-,p_view_id=>wwv_flow_imp.id(13895175461285167)
+ p_id=>wwv_flow_imp.id(14542767500119861)
+,p_view_id=>wwv_flow_imp.id(14540580917119860)
 ,p_display_seq=>150
 ,p_column_id=>wwv_flow_imp.id(10448467956915222)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13897433984285167)
-,p_view_id=>wwv_flow_imp.id(13895175461285167)
+ p_id=>wwv_flow_imp.id(14542828717119861)
+,p_view_id=>wwv_flow_imp.id(14540580917119860)
 ,p_display_seq=>160
 ,p_column_id=>wwv_flow_imp.id(10448537092915222)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13897525737285167)
-,p_view_id=>wwv_flow_imp.id(13895175461285167)
+ p_id=>wwv_flow_imp.id(14542989515119861)
+,p_view_id=>wwv_flow_imp.id(14540580917119860)
 ,p_display_seq=>170
 ,p_column_id=>wwv_flow_imp.id(10448641471915222)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13897627444285167)
-,p_view_id=>wwv_flow_imp.id(13895175461285167)
+ p_id=>wwv_flow_imp.id(14543093487119861)
+,p_view_id=>wwv_flow_imp.id(14540580917119860)
 ,p_display_seq=>190
 ,p_column_id=>wwv_flow_imp.id(10448876358915222)
 ,p_is_visible=>true
@@ -5808,7 +5864,7 @@ wwv_flow_imp_page.create_ig_report(
 ,p_settings_area_expanded=>true
 );
 wwv_flow_imp_page.create_ig_report_view(
- p_id=>wwv_flow_imp.id(13897712815285169)
+ p_id=>wwv_flow_imp.id(14543147101119862)
 ,p_report_id=>wwv_flow_imp.id(10535648283341897)
 ,p_view_type=>'GRID'
 ,p_stretch_columns=>true
@@ -5817,72 +5873,72 @@ wwv_flow_imp_page.create_ig_report_view(
 ,p_edit_mode=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13897895626285169)
-,p_view_id=>wwv_flow_imp.id(13897712815285169)
+ p_id=>wwv_flow_imp.id(14543202702119862)
+,p_view_id=>wwv_flow_imp.id(14543147101119862)
 ,p_display_seq=>10
 ,p_column_id=>wwv_flow_imp.id(10535898558341897)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13897965854285169)
-,p_view_id=>wwv_flow_imp.id(13897712815285169)
+ p_id=>wwv_flow_imp.id(14543312953119862)
+,p_view_id=>wwv_flow_imp.id(14543147101119862)
 ,p_display_seq=>20
 ,p_column_id=>wwv_flow_imp.id(10536078619341897)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13898049901285169)
-,p_view_id=>wwv_flow_imp.id(13897712815285169)
+ p_id=>wwv_flow_imp.id(14543404523119862)
+,p_view_id=>wwv_flow_imp.id(14543147101119862)
 ,p_display_seq=>30
 ,p_column_id=>wwv_flow_imp.id(10536219740341897)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13898120751285169)
-,p_view_id=>wwv_flow_imp.id(13897712815285169)
+ p_id=>wwv_flow_imp.id(14543529170119862)
+,p_view_id=>wwv_flow_imp.id(14543147101119862)
 ,p_display_seq=>40
 ,p_column_id=>wwv_flow_imp.id(10536447748341897)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13898223984285169)
-,p_view_id=>wwv_flow_imp.id(13897712815285169)
+ p_id=>wwv_flow_imp.id(14543612505119862)
+,p_view_id=>wwv_flow_imp.id(14543147101119862)
 ,p_display_seq=>50
 ,p_column_id=>wwv_flow_imp.id(10536627725341897)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13898309371285169)
-,p_view_id=>wwv_flow_imp.id(13897712815285169)
+ p_id=>wwv_flow_imp.id(14543713331119862)
+,p_view_id=>wwv_flow_imp.id(14543147101119862)
 ,p_display_seq=>60
 ,p_column_id=>wwv_flow_imp.id(10536859149341897)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13898483427285169)
-,p_view_id=>wwv_flow_imp.id(13897712815285169)
+ p_id=>wwv_flow_imp.id(14543835991119862)
+,p_view_id=>wwv_flow_imp.id(14543147101119862)
 ,p_display_seq=>70
 ,p_column_id=>wwv_flow_imp.id(10537084965341897)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13898501276285169)
-,p_view_id=>wwv_flow_imp.id(13897712815285169)
+ p_id=>wwv_flow_imp.id(14543919712119862)
+,p_view_id=>wwv_flow_imp.id(14543147101119862)
 ,p_display_seq=>80
 ,p_column_id=>wwv_flow_imp.id(10537222856341897)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13898609296285169)
-,p_view_id=>wwv_flow_imp.id(13897712815285169)
+ p_id=>wwv_flow_imp.id(14544068752119862)
+,p_view_id=>wwv_flow_imp.id(14543147101119862)
 ,p_display_seq=>90
 ,p_column_id=>wwv_flow_imp.id(10537454407341897)
 ,p_is_visible=>true
@@ -6351,7 +6407,7 @@ wwv_flow_imp_page.create_ig_report(
 ,p_settings_area_expanded=>true
 );
 wwv_flow_imp_page.create_ig_report_view(
- p_id=>wwv_flow_imp.id(13898746971285203)
+ p_id=>wwv_flow_imp.id(14544197942119895)
 ,p_report_id=>wwv_flow_imp.id(10960734685679499)
 ,p_view_type=>'GRID'
 ,p_stretch_columns=>true
@@ -6360,112 +6416,112 @@ wwv_flow_imp_page.create_ig_report_view(
 ,p_edit_mode=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13898864121285203)
-,p_view_id=>wwv_flow_imp.id(13898746971285203)
+ p_id=>wwv_flow_imp.id(14544234961119895)
+,p_view_id=>wwv_flow_imp.id(14544197942119895)
 ,p_display_seq=>10
 ,p_column_id=>wwv_flow_imp.id(10960945584679499)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13898956863285203)
-,p_view_id=>wwv_flow_imp.id(13898746971285203)
+ p_id=>wwv_flow_imp.id(14544395392119895)
+,p_view_id=>wwv_flow_imp.id(14544197942119895)
 ,p_display_seq=>20
 ,p_column_id=>wwv_flow_imp.id(10961151371679499)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13899009261285203)
-,p_view_id=>wwv_flow_imp.id(13898746971285203)
+ p_id=>wwv_flow_imp.id(14544455477119895)
+,p_view_id=>wwv_flow_imp.id(14544197942119895)
 ,p_display_seq=>30
 ,p_column_id=>wwv_flow_imp.id(10961327242679499)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13899124261285203)
-,p_view_id=>wwv_flow_imp.id(13898746971285203)
+ p_id=>wwv_flow_imp.id(14544599129119895)
+,p_view_id=>wwv_flow_imp.id(14544197942119895)
 ,p_display_seq=>40
 ,p_column_id=>wwv_flow_imp.id(10961549765679499)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13899233992285203)
-,p_view_id=>wwv_flow_imp.id(13898746971285203)
+ p_id=>wwv_flow_imp.id(14544684122119895)
+,p_view_id=>wwv_flow_imp.id(14544197942119895)
 ,p_display_seq=>50
 ,p_column_id=>wwv_flow_imp.id(10961703870679499)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13899301900285203)
-,p_view_id=>wwv_flow_imp.id(13898746971285203)
+ p_id=>wwv_flow_imp.id(14544751754119895)
+,p_view_id=>wwv_flow_imp.id(14544197942119895)
 ,p_display_seq=>60
 ,p_column_id=>wwv_flow_imp.id(10961903877679499)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13899453588285203)
-,p_view_id=>wwv_flow_imp.id(13898746971285203)
+ p_id=>wwv_flow_imp.id(14544822832119895)
+,p_view_id=>wwv_flow_imp.id(14544197942119895)
 ,p_display_seq=>70
 ,p_column_id=>wwv_flow_imp.id(10962102474679499)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13899510712285203)
-,p_view_id=>wwv_flow_imp.id(13898746971285203)
+ p_id=>wwv_flow_imp.id(14544947287119895)
+,p_view_id=>wwv_flow_imp.id(14544197942119895)
 ,p_display_seq=>80
 ,p_column_id=>wwv_flow_imp.id(10962325461679499)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13899696375285203)
-,p_view_id=>wwv_flow_imp.id(13898746971285203)
+ p_id=>wwv_flow_imp.id(14545084585119895)
+,p_view_id=>wwv_flow_imp.id(14544197942119895)
 ,p_display_seq=>90
 ,p_column_id=>wwv_flow_imp.id(10962513791679499)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13899737345285203)
-,p_view_id=>wwv_flow_imp.id(13898746971285203)
+ p_id=>wwv_flow_imp.id(14545147488119895)
+,p_view_id=>wwv_flow_imp.id(14544197942119895)
 ,p_display_seq=>100
 ,p_column_id=>wwv_flow_imp.id(10962796497679499)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13899802497285203)
-,p_view_id=>wwv_flow_imp.id(13898746971285203)
+ p_id=>wwv_flow_imp.id(14545201882119895)
+,p_view_id=>wwv_flow_imp.id(14544197942119895)
 ,p_display_seq=>110
 ,p_column_id=>wwv_flow_imp.id(10962955798679499)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13899945579285203)
-,p_view_id=>wwv_flow_imp.id(13898746971285203)
+ p_id=>wwv_flow_imp.id(14545355131119895)
+,p_view_id=>wwv_flow_imp.id(14544197942119895)
 ,p_display_seq=>120
 ,p_column_id=>wwv_flow_imp.id(10963151585679499)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13900057025285203)
-,p_view_id=>wwv_flow_imp.id(13898746971285203)
+ p_id=>wwv_flow_imp.id(14545413207119895)
+,p_view_id=>wwv_flow_imp.id(14544197942119895)
 ,p_display_seq=>130
 ,p_column_id=>wwv_flow_imp.id(10963339426679499)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13900194377285203)
-,p_view_id=>wwv_flow_imp.id(13898746971285203)
+ p_id=>wwv_flow_imp.id(14545571181119895)
+,p_view_id=>wwv_flow_imp.id(14544197942119895)
 ,p_display_seq=>140
 ,p_column_id=>wwv_flow_imp.id(10963546001679499)
 ,p_is_visible=>true
@@ -6878,7 +6934,7 @@ wwv_flow_imp_page.create_ig_report(
 ,p_settings_area_expanded=>true
 );
 wwv_flow_imp_page.create_ig_report_view(
- p_id=>wwv_flow_imp.id(13900254924285204)
+ p_id=>wwv_flow_imp.id(14545631546119896)
 ,p_report_id=>wwv_flow_imp.id(10954750870679464)
 ,p_view_type=>'GRID'
 ,p_stretch_columns=>true
@@ -6887,104 +6943,104 @@ wwv_flow_imp_page.create_ig_report_view(
 ,p_edit_mode=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13900389849285204)
-,p_view_id=>wwv_flow_imp.id(13900254924285204)
+ p_id=>wwv_flow_imp.id(14545760100119896)
+,p_view_id=>wwv_flow_imp.id(14545631546119896)
 ,p_display_seq=>10
 ,p_column_id=>wwv_flow_imp.id(10954989840679464)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13900492903285204)
-,p_view_id=>wwv_flow_imp.id(13900254924285204)
+ p_id=>wwv_flow_imp.id(14545888452119896)
+,p_view_id=>wwv_flow_imp.id(14545631546119896)
 ,p_display_seq=>20
 ,p_column_id=>wwv_flow_imp.id(10955121253679464)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13900547693285204)
-,p_view_id=>wwv_flow_imp.id(13900254924285204)
+ p_id=>wwv_flow_imp.id(14545977272119896)
+,p_view_id=>wwv_flow_imp.id(14545631546119896)
 ,p_display_seq=>30
 ,p_column_id=>wwv_flow_imp.id(10955339868679464)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13900678410285204)
-,p_view_id=>wwv_flow_imp.id(13900254924285204)
+ p_id=>wwv_flow_imp.id(14546099521119896)
+,p_view_id=>wwv_flow_imp.id(14545631546119896)
 ,p_display_seq=>40
 ,p_column_id=>wwv_flow_imp.id(10955530766679465)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13900700333285204)
-,p_view_id=>wwv_flow_imp.id(13900254924285204)
+ p_id=>wwv_flow_imp.id(14546151182119896)
+,p_view_id=>wwv_flow_imp.id(14545631546119896)
 ,p_display_seq=>50
 ,p_column_id=>wwv_flow_imp.id(10955766673679465)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13900815061285204)
-,p_view_id=>wwv_flow_imp.id(13900254924285204)
+ p_id=>wwv_flow_imp.id(14546282102119896)
+,p_view_id=>wwv_flow_imp.id(14545631546119896)
 ,p_display_seq=>60
 ,p_column_id=>wwv_flow_imp.id(10955928722679465)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13900919631285204)
-,p_view_id=>wwv_flow_imp.id(13900254924285204)
+ p_id=>wwv_flow_imp.id(14546386999119896)
+,p_view_id=>wwv_flow_imp.id(14545631546119896)
 ,p_display_seq=>70
 ,p_column_id=>wwv_flow_imp.id(10956101672679465)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13901070836285204)
-,p_view_id=>wwv_flow_imp.id(13900254924285204)
+ p_id=>wwv_flow_imp.id(14546418598119896)
+,p_view_id=>wwv_flow_imp.id(14545631546119896)
 ,p_display_seq=>80
 ,p_column_id=>wwv_flow_imp.id(10956351334679465)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13901146412285204)
-,p_view_id=>wwv_flow_imp.id(13900254924285204)
+ p_id=>wwv_flow_imp.id(14546553906119896)
+,p_view_id=>wwv_flow_imp.id(14545631546119896)
 ,p_display_seq=>90
 ,p_column_id=>wwv_flow_imp.id(10956584320679465)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13901276896285204)
-,p_view_id=>wwv_flow_imp.id(13900254924285204)
+ p_id=>wwv_flow_imp.id(14546624079119896)
+,p_view_id=>wwv_flow_imp.id(14545631546119896)
 ,p_display_seq=>100
 ,p_column_id=>wwv_flow_imp.id(10956716992679465)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13901311038285204)
-,p_view_id=>wwv_flow_imp.id(13900254924285204)
+ p_id=>wwv_flow_imp.id(14546718081119896)
+,p_view_id=>wwv_flow_imp.id(14545631546119896)
 ,p_display_seq=>110
 ,p_column_id=>wwv_flow_imp.id(10956925076679465)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13901456804285204)
-,p_view_id=>wwv_flow_imp.id(13900254924285204)
+ p_id=>wwv_flow_imp.id(14546872519119896)
+,p_view_id=>wwv_flow_imp.id(14545631546119896)
 ,p_display_seq=>120
 ,p_column_id=>wwv_flow_imp.id(10957126471679465)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13901583496285204)
-,p_view_id=>wwv_flow_imp.id(13900254924285204)
+ p_id=>wwv_flow_imp.id(14546993457119896)
+,p_view_id=>wwv_flow_imp.id(14545631546119896)
 ,p_display_seq=>130
 ,p_column_id=>wwv_flow_imp.id(10957371542679465)
 ,p_is_visible=>true
@@ -7385,7 +7441,7 @@ wwv_flow_imp_page.create_region_column(
 ,p_session_state_data_type=>'VARCHAR2'
 ,p_is_query_only=>true
 ,p_item_type=>'NATIVE_DISPLAY_ONLY'
-,p_heading=>'24m Trx Cnt'
+,p_heading=>'36m Trx Cnt'
 ,p_heading_alignment=>'RIGHT'
 ,p_display_sequence=>86
 ,p_value_alignment=>'RIGHT'
@@ -8247,7 +8303,7 @@ wwv_flow_imp_page.create_ig_report(
 ,p_settings_area_expanded=>true
 );
 wwv_flow_imp_page.create_ig_report_view(
- p_id=>wwv_flow_imp.id(13901679313285205)
+ p_id=>wwv_flow_imp.id(14547082519119896)
 ,p_report_id=>wwv_flow_imp.id(10526129590341863)
 ,p_view_type=>'GRID'
 ,p_stretch_columns=>true
@@ -8256,328 +8312,328 @@ wwv_flow_imp_page.create_ig_report_view(
 ,p_edit_mode=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13901738836285205)
-,p_view_id=>wwv_flow_imp.id(13901679313285205)
+ p_id=>wwv_flow_imp.id(14547177150119896)
+,p_view_id=>wwv_flow_imp.id(14547082519119896)
 ,p_display_seq=>10
 ,p_column_id=>wwv_flow_imp.id(10526383911341863)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13901882288285205)
-,p_view_id=>wwv_flow_imp.id(13901679313285205)
+ p_id=>wwv_flow_imp.id(14547239839119896)
+,p_view_id=>wwv_flow_imp.id(14547082519119896)
 ,p_display_seq=>15
 ,p_column_id=>wwv_flow_imp.id(10839025774220871)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13901943286285205)
-,p_view_id=>wwv_flow_imp.id(13901679313285205)
+ p_id=>wwv_flow_imp.id(14547331254119896)
+,p_view_id=>wwv_flow_imp.id(14547082519119896)
 ,p_display_seq=>20
 ,p_column_id=>wwv_flow_imp.id(10526543832341863)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13902081316285205)
-,p_view_id=>wwv_flow_imp.id(13901679313285205)
+ p_id=>wwv_flow_imp.id(14547459930119896)
+,p_view_id=>wwv_flow_imp.id(14547082519119896)
 ,p_display_seq=>30
 ,p_column_id=>wwv_flow_imp.id(10526762665341863)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13902192504285205)
-,p_view_id=>wwv_flow_imp.id(13901679313285205)
+ p_id=>wwv_flow_imp.id(14547541435119897)
+,p_view_id=>wwv_flow_imp.id(14547082519119896)
 ,p_display_seq=>35
 ,p_column_id=>wwv_flow_imp.id(10526907197341863)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13902283042285205)
-,p_view_id=>wwv_flow_imp.id(13901679313285205)
+ p_id=>wwv_flow_imp.id(14547689894119897)
+,p_view_id=>wwv_flow_imp.id(14547082519119896)
 ,p_display_seq=>40
 ,p_column_id=>wwv_flow_imp.id(10527180260341863)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13902375847285205)
-,p_view_id=>wwv_flow_imp.id(13901679313285205)
+ p_id=>wwv_flow_imp.id(14547774997119897)
+,p_view_id=>wwv_flow_imp.id(14547082519119896)
 ,p_display_seq=>50
 ,p_column_id=>wwv_flow_imp.id(10527380328341863)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13902435450285205)
-,p_view_id=>wwv_flow_imp.id(13901679313285205)
+ p_id=>wwv_flow_imp.id(14547875745119897)
+,p_view_id=>wwv_flow_imp.id(14547082519119896)
 ,p_display_seq=>60
 ,p_column_id=>wwv_flow_imp.id(10527561495341863)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13902594747285205)
-,p_view_id=>wwv_flow_imp.id(13901679313285205)
+ p_id=>wwv_flow_imp.id(14547954146119897)
+,p_view_id=>wwv_flow_imp.id(14547082519119896)
 ,p_display_seq=>70
 ,p_column_id=>wwv_flow_imp.id(10527761970341863)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13902623799285205)
-,p_view_id=>wwv_flow_imp.id(13901679313285205)
+ p_id=>wwv_flow_imp.id(14548051166119897)
+,p_view_id=>wwv_flow_imp.id(14547082519119896)
 ,p_display_seq=>80
 ,p_column_id=>wwv_flow_imp.id(10527960303341863)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13902756473285205)
-,p_view_id=>wwv_flow_imp.id(13901679313285205)
+ p_id=>wwv_flow_imp.id(14548130246119897)
+,p_view_id=>wwv_flow_imp.id(14547082519119896)
 ,p_display_seq=>82
 ,p_column_id=>wwv_flow_imp.id(10551808791690218)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13902856433285205)
-,p_view_id=>wwv_flow_imp.id(13901679313285205)
+ p_id=>wwv_flow_imp.id(14548259830119897)
+,p_view_id=>wwv_flow_imp.id(14547082519119896)
 ,p_display_seq=>83
 ,p_column_id=>wwv_flow_imp.id(10552057281690218)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13902952211285205)
-,p_view_id=>wwv_flow_imp.id(13901679313285205)
+ p_id=>wwv_flow_imp.id(14548392675119897)
+,p_view_id=>wwv_flow_imp.id(14547082519119896)
 ,p_display_seq=>84
 ,p_column_id=>wwv_flow_imp.id(10552246294690218)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13903007227285205)
-,p_view_id=>wwv_flow_imp.id(13901679313285205)
+ p_id=>wwv_flow_imp.id(14548498750119897)
+,p_view_id=>wwv_flow_imp.id(14547082519119896)
 ,p_display_seq=>86
 ,p_column_id=>wwv_flow_imp.id(10552427563690218)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13903166703285205)
-,p_view_id=>wwv_flow_imp.id(13901679313285205)
+ p_id=>wwv_flow_imp.id(14548579206119897)
+,p_view_id=>wwv_flow_imp.id(14547082519119896)
 ,p_display_seq=>87
 ,p_column_id=>wwv_flow_imp.id(10552655653690218)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13903244143285205)
-,p_view_id=>wwv_flow_imp.id(13901679313285205)
+ p_id=>wwv_flow_imp.id(14548604965119897)
+,p_view_id=>wwv_flow_imp.id(14547082519119896)
 ,p_display_seq=>88
 ,p_column_id=>wwv_flow_imp.id(10552811780690218)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13903357461285205)
-,p_view_id=>wwv_flow_imp.id(13901679313285205)
+ p_id=>wwv_flow_imp.id(14548772117119897)
+,p_view_id=>wwv_flow_imp.id(14547082519119896)
 ,p_display_seq=>90
 ,p_column_id=>wwv_flow_imp.id(10528114228341863)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13903456342285205)
-,p_view_id=>wwv_flow_imp.id(13901679313285205)
+ p_id=>wwv_flow_imp.id(14548897873119897)
+,p_view_id=>wwv_flow_imp.id(14547082519119896)
 ,p_display_seq=>92
 ,p_column_id=>wwv_flow_imp.id(10528317113341863)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13903579277285205)
-,p_view_id=>wwv_flow_imp.id(13901679313285205)
+ p_id=>wwv_flow_imp.id(14548984532119897)
+,p_view_id=>wwv_flow_imp.id(14547082519119896)
 ,p_display_seq=>94
 ,p_column_id=>wwv_flow_imp.id(10528585724341863)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13903648942285205)
-,p_view_id=>wwv_flow_imp.id(13901679313285205)
+ p_id=>wwv_flow_imp.id(14549030693119897)
+,p_view_id=>wwv_flow_imp.id(14547082519119896)
 ,p_display_seq=>100
 ,p_column_id=>wwv_flow_imp.id(10528741021341863)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13903791771285205)
-,p_view_id=>wwv_flow_imp.id(13901679313285205)
+ p_id=>wwv_flow_imp.id(14549170607119897)
+,p_view_id=>wwv_flow_imp.id(14547082519119896)
 ,p_display_seq=>102
 ,p_column_id=>wwv_flow_imp.id(10528957874341863)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13903852240285205)
-,p_view_id=>wwv_flow_imp.id(13901679313285205)
+ p_id=>wwv_flow_imp.id(14549264626119897)
+,p_view_id=>wwv_flow_imp.id(14547082519119896)
 ,p_display_seq=>104
 ,p_column_id=>wwv_flow_imp.id(10529109085341863)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13903928442285205)
-,p_view_id=>wwv_flow_imp.id(13901679313285205)
+ p_id=>wwv_flow_imp.id(14549362011119897)
+,p_view_id=>wwv_flow_imp.id(14547082519119896)
 ,p_display_seq=>106
 ,p_column_id=>wwv_flow_imp.id(10529354388341863)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13904062278285205)
-,p_view_id=>wwv_flow_imp.id(13901679313285205)
+ p_id=>wwv_flow_imp.id(14549417875119897)
+,p_view_id=>wwv_flow_imp.id(14547082519119896)
 ,p_display_seq=>110
 ,p_column_id=>wwv_flow_imp.id(10529519284341863)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13904174100285205)
-,p_view_id=>wwv_flow_imp.id(13901679313285205)
+ p_id=>wwv_flow_imp.id(14549520459119897)
+,p_view_id=>wwv_flow_imp.id(14547082519119896)
 ,p_display_seq=>120
 ,p_column_id=>wwv_flow_imp.id(10529791876341863)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13904209369285205)
-,p_view_id=>wwv_flow_imp.id(13901679313285205)
+ p_id=>wwv_flow_imp.id(14549682256119897)
+,p_view_id=>wwv_flow_imp.id(14547082519119896)
 ,p_display_seq=>130
 ,p_column_id=>wwv_flow_imp.id(10529939745341863)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13904356244285205)
-,p_view_id=>wwv_flow_imp.id(13901679313285205)
+ p_id=>wwv_flow_imp.id(14549773997119897)
+,p_view_id=>wwv_flow_imp.id(14547082519119896)
 ,p_display_seq=>131
 ,p_column_id=>wwv_flow_imp.id(10949813979679418)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13904488152285205)
-,p_view_id=>wwv_flow_imp.id(13901679313285205)
+ p_id=>wwv_flow_imp.id(14549802173119897)
+,p_view_id=>wwv_flow_imp.id(14547082519119896)
 ,p_display_seq=>132
 ,p_column_id=>wwv_flow_imp.id(10950057970679418)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13904521626285205)
-,p_view_id=>wwv_flow_imp.id(13901679313285205)
+ p_id=>wwv_flow_imp.id(14549951073119898)
+,p_view_id=>wwv_flow_imp.id(14547082519119896)
 ,p_display_seq=>133
 ,p_column_id=>wwv_flow_imp.id(10950264884679418)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13904627295285205)
-,p_view_id=>wwv_flow_imp.id(13901679313285205)
+ p_id=>wwv_flow_imp.id(14550022764119898)
+,p_view_id=>wwv_flow_imp.id(14547082519119896)
 ,p_display_seq=>134
 ,p_column_id=>wwv_flow_imp.id(10950477069679418)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13904703602285205)
-,p_view_id=>wwv_flow_imp.id(13901679313285205)
+ p_id=>wwv_flow_imp.id(14550104756119898)
+,p_view_id=>wwv_flow_imp.id(14547082519119896)
 ,p_display_seq=>135
 ,p_column_id=>wwv_flow_imp.id(10950638314679418)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13904800359285205)
-,p_view_id=>wwv_flow_imp.id(13901679313285205)
+ p_id=>wwv_flow_imp.id(14550209299119898)
+,p_view_id=>wwv_flow_imp.id(14547082519119896)
 ,p_display_seq=>136
 ,p_column_id=>wwv_flow_imp.id(10950891045679418)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13904915787285205)
-,p_view_id=>wwv_flow_imp.id(13901679313285205)
+ p_id=>wwv_flow_imp.id(14550343994119898)
+,p_view_id=>wwv_flow_imp.id(14547082519119896)
 ,p_display_seq=>137
 ,p_column_id=>wwv_flow_imp.id(10951040779679418)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13905037322285205)
-,p_view_id=>wwv_flow_imp.id(13901679313285205)
+ p_id=>wwv_flow_imp.id(14550468638119898)
+,p_view_id=>wwv_flow_imp.id(14547082519119896)
 ,p_display_seq=>138
 ,p_column_id=>wwv_flow_imp.id(10951268536679418)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13905162483285205)
-,p_view_id=>wwv_flow_imp.id(13901679313285205)
+ p_id=>wwv_flow_imp.id(14550512791119898)
+,p_view_id=>wwv_flow_imp.id(14547082519119896)
 ,p_display_seq=>139
 ,p_column_id=>wwv_flow_imp.id(10951444618679419)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13905200187285205)
-,p_view_id=>wwv_flow_imp.id(13901679313285205)
+ p_id=>wwv_flow_imp.id(14550690143119898)
+,p_view_id=>wwv_flow_imp.id(14547082519119896)
 ,p_display_seq=>140
 ,p_column_id=>wwv_flow_imp.id(10530133114341863)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13905357231285205)
-,p_view_id=>wwv_flow_imp.id(13901679313285205)
+ p_id=>wwv_flow_imp.id(14550793413119898)
+,p_view_id=>wwv_flow_imp.id(14547082519119896)
 ,p_display_seq=>150
 ,p_column_id=>wwv_flow_imp.id(10530393649341863)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13905445525285205)
-,p_view_id=>wwv_flow_imp.id(13901679313285205)
+ p_id=>wwv_flow_imp.id(14550874487119898)
+,p_view_id=>wwv_flow_imp.id(14547082519119896)
 ,p_display_seq=>160
 ,p_column_id=>wwv_flow_imp.id(10530518401341863)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13905587050285205)
-,p_view_id=>wwv_flow_imp.id(13901679313285205)
+ p_id=>wwv_flow_imp.id(14550948024119898)
+,p_view_id=>wwv_flow_imp.id(14547082519119896)
 ,p_display_seq=>170
 ,p_column_id=>wwv_flow_imp.id(10530789254341863)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13905655409285205)
-,p_view_id=>wwv_flow_imp.id(13901679313285205)
+ p_id=>wwv_flow_imp.id(14551049737119898)
+,p_view_id=>wwv_flow_imp.id(14547082519119896)
 ,p_display_seq=>180
 ,p_column_id=>wwv_flow_imp.id(10530953990341863)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13905777414285205)
-,p_view_id=>wwv_flow_imp.id(13901679313285205)
+ p_id=>wwv_flow_imp.id(14551178584119898)
+,p_view_id=>wwv_flow_imp.id(14547082519119896)
 ,p_display_seq=>190
 ,p_column_id=>wwv_flow_imp.id(10531119624341863)
 ,p_is_visible=>true
@@ -8924,7 +8980,7 @@ wwv_flow_imp_page.create_region_column(
 ,p_session_state_data_type=>'VARCHAR2'
 ,p_is_query_only=>true
 ,p_item_type=>'NATIVE_DISPLAY_ONLY'
-,p_heading=>'24m Trx Cnt'
+,p_heading=>'36m Trx Cnt'
 ,p_heading_alignment=>'RIGHT'
 ,p_display_sequence=>56
 ,p_value_alignment=>'RIGHT'
@@ -9410,7 +9466,7 @@ wwv_flow_imp_page.create_ig_report(
 ,p_settings_area_expanded=>true
 );
 wwv_flow_imp_page.create_ig_report_view(
- p_id=>wwv_flow_imp.id(13905899451285243)
+ p_id=>wwv_flow_imp.id(14551216342119932)
 ,p_report_id=>wwv_flow_imp.id(10449151586915222)
 ,p_view_type=>'GRID'
 ,p_stretch_columns=>true
@@ -9419,224 +9475,224 @@ wwv_flow_imp_page.create_ig_report_view(
 ,p_edit_mode=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13905926606285243)
-,p_view_id=>wwv_flow_imp.id(13905899451285243)
+ p_id=>wwv_flow_imp.id(14551311936119932)
+,p_view_id=>wwv_flow_imp.id(14551216342119932)
 ,p_display_seq=>10
 ,p_column_id=>wwv_flow_imp.id(10449308878915222)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13906086514285243)
-,p_view_id=>wwv_flow_imp.id(13905899451285243)
+ p_id=>wwv_flow_imp.id(14551438063119932)
+,p_view_id=>wwv_flow_imp.id(14551216342119932)
 ,p_display_seq=>15
 ,p_column_id=>wwv_flow_imp.id(10836372544220870)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13906190669285243)
-,p_view_id=>wwv_flow_imp.id(13905899451285243)
+ p_id=>wwv_flow_imp.id(14551591386119932)
+,p_view_id=>wwv_flow_imp.id(14551216342119932)
 ,p_display_seq=>20
 ,p_column_id=>wwv_flow_imp.id(10449577356915223)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13906285382285243)
-,p_view_id=>wwv_flow_imp.id(13905899451285243)
+ p_id=>wwv_flow_imp.id(14551691743119932)
+,p_view_id=>wwv_flow_imp.id(14551216342119932)
 ,p_display_seq=>30
 ,p_column_id=>wwv_flow_imp.id(10449631026915223)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13906393764285243)
-,p_view_id=>wwv_flow_imp.id(13905899451285243)
+ p_id=>wwv_flow_imp.id(14551704577119932)
+,p_view_id=>wwv_flow_imp.id(14551216342119932)
 ,p_display_seq=>40
 ,p_column_id=>wwv_flow_imp.id(10449721101915223)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13906483846285243)
-,p_view_id=>wwv_flow_imp.id(13905899451285243)
+ p_id=>wwv_flow_imp.id(14551877144119932)
+,p_view_id=>wwv_flow_imp.id(14551216342119932)
 ,p_display_seq=>50
 ,p_column_id=>wwv_flow_imp.id(10449841634915223)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13906525405285243)
-,p_view_id=>wwv_flow_imp.id(13905899451285243)
+ p_id=>wwv_flow_imp.id(14551946642119932)
+,p_view_id=>wwv_flow_imp.id(14551216342119932)
 ,p_display_seq=>52
 ,p_column_id=>wwv_flow_imp.id(10548444399690184)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13906601658285243)
-,p_view_id=>wwv_flow_imp.id(13905899451285243)
+ p_id=>wwv_flow_imp.id(14552023078119932)
+,p_view_id=>wwv_flow_imp.id(14551216342119932)
 ,p_display_seq=>53
 ,p_column_id=>wwv_flow_imp.id(10451146313915225)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13906721067285243)
-,p_view_id=>wwv_flow_imp.id(13905899451285243)
+ p_id=>wwv_flow_imp.id(14552156756119932)
+,p_view_id=>wwv_flow_imp.id(14551216342119932)
 ,p_display_seq=>54
 ,p_column_id=>wwv_flow_imp.id(10548724771690184)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13906807955285243)
-,p_view_id=>wwv_flow_imp.id(13905899451285243)
+ p_id=>wwv_flow_imp.id(14552219339119932)
+,p_view_id=>wwv_flow_imp.id(14551216342119932)
 ,p_display_seq=>56
 ,p_column_id=>wwv_flow_imp.id(10548929988690184)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13906942789285243)
-,p_view_id=>wwv_flow_imp.id(13905899451285243)
+ p_id=>wwv_flow_imp.id(14552326574119932)
+,p_view_id=>wwv_flow_imp.id(14551216342119932)
 ,p_display_seq=>57
 ,p_column_id=>wwv_flow_imp.id(10549114253690184)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13907038813285243)
-,p_view_id=>wwv_flow_imp.id(13905899451285243)
+ p_id=>wwv_flow_imp.id(14552416869119932)
+,p_view_id=>wwv_flow_imp.id(14551216342119932)
 ,p_display_seq=>58
 ,p_column_id=>wwv_flow_imp.id(10549396751690184)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13907132199285243)
-,p_view_id=>wwv_flow_imp.id(13905899451285243)
+ p_id=>wwv_flow_imp.id(14552560776119932)
+,p_view_id=>wwv_flow_imp.id(14551216342119932)
 ,p_display_seq=>60
 ,p_column_id=>wwv_flow_imp.id(10449922075915223)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13907261531285243)
-,p_view_id=>wwv_flow_imp.id(13905899451285243)
+ p_id=>wwv_flow_imp.id(14552644024119932)
+,p_view_id=>wwv_flow_imp.id(14551216342119932)
 ,p_display_seq=>70
 ,p_column_id=>wwv_flow_imp.id(10450034280915224)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13907341068285243)
-,p_view_id=>wwv_flow_imp.id(13905899451285243)
+ p_id=>wwv_flow_imp.id(14552731844119932)
+,p_view_id=>wwv_flow_imp.id(14551216342119932)
 ,p_display_seq=>80
 ,p_column_id=>wwv_flow_imp.id(10450102564915224)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13907419901285243)
-,p_view_id=>wwv_flow_imp.id(13905899451285243)
+ p_id=>wwv_flow_imp.id(14552842733119932)
+,p_view_id=>wwv_flow_imp.id(14551216342119932)
 ,p_display_seq=>90
 ,p_column_id=>wwv_flow_imp.id(10450274465915224)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13907540751285243)
-,p_view_id=>wwv_flow_imp.id(13905899451285243)
+ p_id=>wwv_flow_imp.id(14552941926119932)
+,p_view_id=>wwv_flow_imp.id(14551216342119932)
 ,p_display_seq=>100
 ,p_column_id=>wwv_flow_imp.id(10450383283915224)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13907626663285243)
-,p_view_id=>wwv_flow_imp.id(13905899451285243)
+ p_id=>wwv_flow_imp.id(14553063574119932)
+,p_view_id=>wwv_flow_imp.id(14551216342119932)
 ,p_display_seq=>110
 ,p_column_id=>wwv_flow_imp.id(10450461105915224)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13907748840285243)
-,p_view_id=>wwv_flow_imp.id(13905899451285243)
+ p_id=>wwv_flow_imp.id(14553145614119932)
+,p_view_id=>wwv_flow_imp.id(14551216342119932)
 ,p_display_seq=>120
 ,p_column_id=>wwv_flow_imp.id(10450574377915224)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13907808955285243)
-,p_view_id=>wwv_flow_imp.id(13905899451285243)
+ p_id=>wwv_flow_imp.id(14553230754119932)
+,p_view_id=>wwv_flow_imp.id(14551216342119932)
 ,p_display_seq=>130
 ,p_column_id=>wwv_flow_imp.id(10450616047915225)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13907919607285243)
-,p_view_id=>wwv_flow_imp.id(13905899451285243)
+ p_id=>wwv_flow_imp.id(14553346345119932)
+,p_view_id=>wwv_flow_imp.id(14551216342119932)
 ,p_display_seq=>140
 ,p_column_id=>wwv_flow_imp.id(10450710692915225)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13908025679285243)
-,p_view_id=>wwv_flow_imp.id(13905899451285243)
+ p_id=>wwv_flow_imp.id(14553461001119932)
+,p_view_id=>wwv_flow_imp.id(14551216342119932)
 ,p_display_seq=>142
 ,p_column_id=>wwv_flow_imp.id(10946111956679417)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13908179939285243)
-,p_view_id=>wwv_flow_imp.id(13905899451285243)
+ p_id=>wwv_flow_imp.id(14553569949119932)
+,p_view_id=>wwv_flow_imp.id(14551216342119932)
 ,p_display_seq=>144
 ,p_column_id=>wwv_flow_imp.id(10946321487679417)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13908271402285243)
-,p_view_id=>wwv_flow_imp.id(13905899451285243)
+ p_id=>wwv_flow_imp.id(14553633681119932)
+,p_view_id=>wwv_flow_imp.id(14551216342119932)
 ,p_display_seq=>146
 ,p_column_id=>wwv_flow_imp.id(10946592940679417)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13908389050285243)
-,p_view_id=>wwv_flow_imp.id(13905899451285243)
+ p_id=>wwv_flow_imp.id(14553798970119932)
+,p_view_id=>wwv_flow_imp.id(14551216342119932)
 ,p_display_seq=>150
 ,p_column_id=>wwv_flow_imp.id(10450877803915225)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13908407937285243)
-,p_view_id=>wwv_flow_imp.id(13905899451285243)
+ p_id=>wwv_flow_imp.id(14553822420119932)
+,p_view_id=>wwv_flow_imp.id(14551216342119932)
 ,p_display_seq=>160
 ,p_column_id=>wwv_flow_imp.id(10450924288915225)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13908508289285243)
-,p_view_id=>wwv_flow_imp.id(13905899451285243)
+ p_id=>wwv_flow_imp.id(14553965784119932)
+,p_view_id=>wwv_flow_imp.id(14551216342119932)
 ,p_display_seq=>170
 ,p_column_id=>wwv_flow_imp.id(10451083680915225)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13908600939285243)
-,p_view_id=>wwv_flow_imp.id(13905899451285243)
+ p_id=>wwv_flow_imp.id(14554022419119933)
+,p_view_id=>wwv_flow_imp.id(14551216342119932)
 ,p_display_seq=>190
 ,p_column_id=>wwv_flow_imp.id(10451290929915225)
 ,p_is_visible=>true
@@ -10364,18 +10420,20 @@ wwv_flow_imp_page.create_page_plug(
 'begin',
 '  if :P15_ENTITY = ''CUSTOMER'' then',
 '    for r in (',
-'      select src_account_number, src_party_name, scope_class,',
-'             nvl(src_open_ar_amt, 0) as open_ar, nvl(src_trx_cnt_recent, 0) as trx_cnt,',
-'             nvl(dup_role, ''UNIQUE'') as dup_role, val_status',
-'        from xxcr_stg_customers',
-'       where stg_cust_id = to_number(:P15_ROW_ID default null on conversion error)',
-'         and project_id = :P0_PROJECT_ID',
+'      select c.src_account_number, c.src_party_name, c.scope_class,',
+'             nvl(c.src_open_ar_amt, 0) as open_ar, nvl(c.src_trx_cnt_recent, 0) as trx_cnt,',
+'             nvl(p.filter_active_months, 36) as act_mths,',
+'             nvl(c.dup_role, ''UNIQUE'') as dup_role, c.val_status',
+'        from xxcr_stg_customers c',
+'        join xxcr_projects p on p.project_id = c.project_id',
+'       where c.stg_cust_id = to_number(:P15_ROW_ID default null on conversion error)',
+'         and c.project_id = :P0_PROJECT_ID',
 '    ) loop',
 '      l_html := ''<div style="background:#f8fbff;border:1px solid #d0e0fc;border-left:4px solid #174ea6;border-radius:6px;padding:10px 14px;margin-bottom:12px;font-size:13px;">''',
 '             || ''<strong>Customer Account #'' || apex_escape.html(r.src_account_number) || ''</strong> &mdash; '' || apex_escape.html(r.src_party_name)',
 '             || ''<br><span style="color:#4b5563;">Scope: <strong>'' || apex_escape.html(r.scope_class)',
 '             || ''</strong> | Open AR: <strong>'' || to_char(r.open_ar, ''FM999G999G990D00'')',
-'             || ''</strong> | 24m Trx: <strong>'' || r.trx_cnt',
+'             || ''</strong> | '' || r.act_mths || ''m Trx: <strong>'' || r.trx_cnt',
 '             || ''</strong> | Dup Role: <strong>'' || apex_escape.html(r.dup_role)',
 '             || ''</strong> | Validation: <strong>'' || apex_escape.html(r.val_status) || ''</strong></span></div>'';',
 '    end loop;',
@@ -12085,7 +12143,7 @@ wwv_flow_imp_page.create_page(
 ,p_protection_level=>'C'
 );
 wwv_flow_imp_page.create_page_branch(
- p_id=>wwv_flow_imp.id(13908908905285329)
+ p_id=>wwv_flow_imp.id(14554344797120012)
 ,p_branch_name=>'Redirect Legacy Page 20 to Unified Workbench Page 10'
 ,p_branch_action=>'f?p=&APP_ID.:10:&SESSION.::&DEBUG.&success_msg=#SUCCESS_MSG#'
 ,p_branch_point=>'BEFORE_HEADER'
@@ -12107,7 +12165,7 @@ wwv_flow_imp_page.create_page(
 ,p_protection_level=>'C'
 );
 wwv_flow_imp_page.create_page_branch(
- p_id=>wwv_flow_imp.id(13909144079285329)
+ p_id=>wwv_flow_imp.id(14554550843120013)
 ,p_branch_name=>'Redirect Legacy Page 30 to Unified Workbench Page 10'
 ,p_branch_action=>'f?p=&APP_ID.:10:&SESSION.::&DEBUG.&success_msg=#SUCCESS_MSG#'
 ,p_branch_point=>'BEFORE_HEADER'
@@ -12216,7 +12274,7 @@ wwv_flow_imp_page.create_region_column(
 ,p_session_state_data_type=>'VARCHAR2'
 ,p_is_query_only=>true
 ,p_item_type=>'NATIVE_DISPLAY_ONLY'
-,p_heading=>'Duplicate 24m Trx+SO'
+,p_heading=>'Duplicate 36m Trx+SO'
 ,p_heading_alignment=>'RIGHT'
 ,p_display_sequence=>84
 ,p_value_alignment=>'RIGHT'
@@ -12517,7 +12575,7 @@ wwv_flow_imp_page.create_region_column(
 ,p_session_state_data_type=>'VARCHAR2'
 ,p_is_query_only=>true
 ,p_item_type=>'NATIVE_DISPLAY_ONLY'
-,p_heading=>'Survivor 24m Trx+SO'
+,p_heading=>'Survivor 36m Trx+SO'
 ,p_heading_alignment=>'RIGHT'
 ,p_display_sequence=>94
 ,p_value_alignment=>'RIGHT'
@@ -12598,7 +12656,7 @@ wwv_flow_imp_page.create_ig_report(
 ,p_settings_area_expanded=>true
 );
 wwv_flow_imp_page.create_ig_report_view(
- p_id=>wwv_flow_imp.id(13909340928285329)
+ p_id=>wwv_flow_imp.id(14554771482120013)
 ,p_report_id=>wwv_flow_imp.id(10459215159915266)
 ,p_view_type=>'GRID'
 ,p_stretch_columns=>true
@@ -12607,120 +12665,120 @@ wwv_flow_imp_page.create_ig_report_view(
 ,p_edit_mode=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13909443665285329)
-,p_view_id=>wwv_flow_imp.id(13909340928285329)
+ p_id=>wwv_flow_imp.id(14554803549120013)
+,p_view_id=>wwv_flow_imp.id(14554771482120013)
 ,p_display_seq=>10
 ,p_column_id=>wwv_flow_imp.id(10459451511915266)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13909503934285329)
-,p_view_id=>wwv_flow_imp.id(13909340928285329)
+ p_id=>wwv_flow_imp.id(14554930872120013)
+,p_view_id=>wwv_flow_imp.id(14554771482120013)
 ,p_display_seq=>20
 ,p_column_id=>wwv_flow_imp.id(10459617824915266)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13909662907285329)
-,p_view_id=>wwv_flow_imp.id(13909340928285329)
+ p_id=>wwv_flow_imp.id(14555084521120013)
+,p_view_id=>wwv_flow_imp.id(14554771482120013)
 ,p_display_seq=>30
 ,p_column_id=>wwv_flow_imp.id(10459756032915267)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13909727695285329)
-,p_view_id=>wwv_flow_imp.id(13909340928285329)
+ p_id=>wwv_flow_imp.id(14555152886120013)
+,p_view_id=>wwv_flow_imp.id(14554771482120013)
 ,p_display_seq=>40
 ,p_column_id=>wwv_flow_imp.id(10459819622915267)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13909855837285329)
-,p_view_id=>wwv_flow_imp.id(13909340928285329)
+ p_id=>wwv_flow_imp.id(14555227299120013)
+,p_view_id=>wwv_flow_imp.id(14554771482120013)
 ,p_display_seq=>50
 ,p_column_id=>wwv_flow_imp.id(10459941220915267)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13909900356285329)
-,p_view_id=>wwv_flow_imp.id(13909340928285329)
+ p_id=>wwv_flow_imp.id(14555302974120013)
+,p_view_id=>wwv_flow_imp.id(14554771482120013)
 ,p_display_seq=>60
 ,p_column_id=>wwv_flow_imp.id(10460097811915267)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13910057122285329)
-,p_view_id=>wwv_flow_imp.id(13909340928285329)
+ p_id=>wwv_flow_imp.id(14555438226120013)
+,p_view_id=>wwv_flow_imp.id(14554771482120013)
 ,p_display_seq=>70
 ,p_column_id=>wwv_flow_imp.id(10460137785915267)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13910172864285329)
-,p_view_id=>wwv_flow_imp.id(13909340928285329)
+ p_id=>wwv_flow_imp.id(14555510668120013)
+,p_view_id=>wwv_flow_imp.id(14554771482120013)
 ,p_display_seq=>80
 ,p_column_id=>wwv_flow_imp.id(10460237231915267)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13910239793285329)
-,p_view_id=>wwv_flow_imp.id(13909340928285329)
+ p_id=>wwv_flow_imp.id(14555664552120013)
+,p_view_id=>wwv_flow_imp.id(14554771482120013)
 ,p_display_seq=>82
 ,p_column_id=>wwv_flow_imp.id(10559077408690255)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13910323085285329)
-,p_view_id=>wwv_flow_imp.id(13909340928285329)
+ p_id=>wwv_flow_imp.id(14555767563120013)
+,p_view_id=>wwv_flow_imp.id(14554771482120013)
 ,p_display_seq=>84
 ,p_column_id=>wwv_flow_imp.id(10559216627690255)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13910487591285329)
-,p_view_id=>wwv_flow_imp.id(13909340928285329)
+ p_id=>wwv_flow_imp.id(14555849978120013)
+,p_view_id=>wwv_flow_imp.id(14554771482120013)
 ,p_display_seq=>90
 ,p_column_id=>wwv_flow_imp.id(10460321163915267)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13910589755285329)
-,p_view_id=>wwv_flow_imp.id(13909340928285329)
+ p_id=>wwv_flow_imp.id(14555940272120013)
+,p_view_id=>wwv_flow_imp.id(14554771482120013)
 ,p_display_seq=>92
 ,p_column_id=>wwv_flow_imp.id(10559568792690255)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13910660052285329)
-,p_view_id=>wwv_flow_imp.id(13909340928285329)
+ p_id=>wwv_flow_imp.id(14556046660120013)
+,p_view_id=>wwv_flow_imp.id(14554771482120013)
 ,p_display_seq=>94
 ,p_column_id=>wwv_flow_imp.id(10559748043690255)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13910784406285329)
-,p_view_id=>wwv_flow_imp.id(13909340928285329)
+ p_id=>wwv_flow_imp.id(14556127668120013)
+,p_view_id=>wwv_flow_imp.id(14554771482120013)
 ,p_display_seq=>100
 ,p_column_id=>wwv_flow_imp.id(10460412619915267)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13910876300285329)
-,p_view_id=>wwv_flow_imp.id(13909340928285329)
+ p_id=>wwv_flow_imp.id(14556293916120013)
+,p_view_id=>wwv_flow_imp.id(14554771482120013)
 ,p_display_seq=>110
 ,p_column_id=>wwv_flow_imp.id(10460562416915267)
 ,p_is_visible=>true
@@ -13289,7 +13347,7 @@ wwv_flow_imp_page.create_ig_report(
 ,p_settings_area_expanded=>true
 );
 wwv_flow_imp_page.create_ig_report_view(
- p_id=>wwv_flow_imp.id(13911041136285331)
+ p_id=>wwv_flow_imp.id(14556487268120015)
 ,p_report_id=>wwv_flow_imp.id(10461481143915268)
 ,p_view_type=>'GRID'
 ,p_stretch_columns=>true
@@ -13298,104 +13356,104 @@ wwv_flow_imp_page.create_ig_report_view(
 ,p_edit_mode=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13911167707285331)
-,p_view_id=>wwv_flow_imp.id(13911041136285331)
+ p_id=>wwv_flow_imp.id(14556575361120015)
+,p_view_id=>wwv_flow_imp.id(14556487268120015)
 ,p_display_seq=>10
 ,p_column_id=>wwv_flow_imp.id(10461600589915268)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13911203158285331)
-,p_view_id=>wwv_flow_imp.id(13911041136285331)
+ p_id=>wwv_flow_imp.id(14556638901120015)
+,p_view_id=>wwv_flow_imp.id(14556487268120015)
 ,p_display_seq=>20
 ,p_column_id=>wwv_flow_imp.id(10461889671915268)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13911375242285331)
-,p_view_id=>wwv_flow_imp.id(13911041136285331)
+ p_id=>wwv_flow_imp.id(14556715496120015)
+,p_view_id=>wwv_flow_imp.id(14556487268120015)
 ,p_display_seq=>30
 ,p_column_id=>wwv_flow_imp.id(10461932256915268)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13911491734285331)
-,p_view_id=>wwv_flow_imp.id(13911041136285331)
+ p_id=>wwv_flow_imp.id(14556831955120015)
+,p_view_id=>wwv_flow_imp.id(14556487268120015)
 ,p_display_seq=>40
 ,p_column_id=>wwv_flow_imp.id(10462070503915268)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13911597094285331)
-,p_view_id=>wwv_flow_imp.id(13911041136285331)
+ p_id=>wwv_flow_imp.id(14556978834120015)
+,p_view_id=>wwv_flow_imp.id(14556487268120015)
 ,p_display_seq=>50
 ,p_column_id=>wwv_flow_imp.id(10462181428915268)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13911607061285331)
-,p_view_id=>wwv_flow_imp.id(13911041136285331)
+ p_id=>wwv_flow_imp.id(14557091164120015)
+,p_view_id=>wwv_flow_imp.id(14556487268120015)
 ,p_display_seq=>60
 ,p_column_id=>wwv_flow_imp.id(10462246056915268)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13911736261285331)
-,p_view_id=>wwv_flow_imp.id(13911041136285331)
+ p_id=>wwv_flow_imp.id(14557106346120015)
+,p_view_id=>wwv_flow_imp.id(14556487268120015)
 ,p_display_seq=>70
 ,p_column_id=>wwv_flow_imp.id(10462329254915268)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13911896667285331)
-,p_view_id=>wwv_flow_imp.id(13911041136285331)
+ p_id=>wwv_flow_imp.id(14557263387120015)
+,p_view_id=>wwv_flow_imp.id(14556487268120015)
 ,p_display_seq=>80
 ,p_column_id=>wwv_flow_imp.id(10462497466915268)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13911950159285331)
-,p_view_id=>wwv_flow_imp.id(13911041136285331)
+ p_id=>wwv_flow_imp.id(14557344729120015)
+,p_view_id=>wwv_flow_imp.id(14556487268120015)
 ,p_display_seq=>90
 ,p_column_id=>wwv_flow_imp.id(10462544472915268)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13912043218285331)
-,p_view_id=>wwv_flow_imp.id(13911041136285331)
+ p_id=>wwv_flow_imp.id(14557469750120015)
+,p_view_id=>wwv_flow_imp.id(14556487268120015)
 ,p_display_seq=>100
 ,p_column_id=>wwv_flow_imp.id(10462672656915268)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13912190757285331)
-,p_view_id=>wwv_flow_imp.id(13911041136285331)
+ p_id=>wwv_flow_imp.id(14557591356120015)
+,p_view_id=>wwv_flow_imp.id(14556487268120015)
 ,p_display_seq=>110
 ,p_column_id=>wwv_flow_imp.id(10462700808915268)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13912202270285331)
-,p_view_id=>wwv_flow_imp.id(13911041136285331)
+ p_id=>wwv_flow_imp.id(14557692729120015)
+,p_view_id=>wwv_flow_imp.id(14556487268120015)
 ,p_display_seq=>120
 ,p_column_id=>wwv_flow_imp.id(10462819844915268)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13912333988285331)
-,p_view_id=>wwv_flow_imp.id(13911041136285331)
+ p_id=>wwv_flow_imp.id(14557716046120015)
+,p_view_id=>wwv_flow_imp.id(14556487268120015)
 ,p_display_seq=>130
 ,p_column_id=>wwv_flow_imp.id(10462928010915268)
 ,p_is_visible=>true
@@ -13817,7 +13875,7 @@ wwv_flow_imp_page.create_ig_report(
 ,p_settings_area_expanded=>true
 );
 wwv_flow_imp_page.create_ig_report_view(
- p_id=>wwv_flow_imp.id(13912600185285369)
+ p_id=>wwv_flow_imp.id(14557933663120049)
 ,p_report_id=>wwv_flow_imp.id(10816245638519190)
 ,p_view_type=>'GRID'
 ,p_stretch_columns=>true
@@ -13826,56 +13884,56 @@ wwv_flow_imp_page.create_ig_report_view(
 ,p_edit_mode=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13912746220285369)
-,p_view_id=>wwv_flow_imp.id(13912600185285369)
+ p_id=>wwv_flow_imp.id(14558066745120049)
+,p_view_id=>wwv_flow_imp.id(14557933663120049)
 ,p_display_seq=>10
 ,p_column_id=>wwv_flow_imp.id(10816441516519190)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13912838125285369)
-,p_view_id=>wwv_flow_imp.id(13912600185285369)
+ p_id=>wwv_flow_imp.id(14558175662120049)
+,p_view_id=>wwv_flow_imp.id(14557933663120049)
 ,p_display_seq=>20
 ,p_column_id=>wwv_flow_imp.id(10816682471519191)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13912919712285369)
-,p_view_id=>wwv_flow_imp.id(13912600185285369)
+ p_id=>wwv_flow_imp.id(14558256916120049)
+,p_view_id=>wwv_flow_imp.id(14557933663120049)
 ,p_display_seq=>30
 ,p_column_id=>wwv_flow_imp.id(10816879174519191)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13913016548285369)
-,p_view_id=>wwv_flow_imp.id(13912600185285369)
+ p_id=>wwv_flow_imp.id(14558324256120049)
+,p_view_id=>wwv_flow_imp.id(14557933663120049)
 ,p_display_seq=>40
 ,p_column_id=>wwv_flow_imp.id(10817051977519191)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13913145043285369)
-,p_view_id=>wwv_flow_imp.id(13912600185285369)
+ p_id=>wwv_flow_imp.id(14558408507120049)
+,p_view_id=>wwv_flow_imp.id(14557933663120049)
 ,p_display_seq=>50
 ,p_column_id=>wwv_flow_imp.id(10817264108519191)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13913268887285369)
-,p_view_id=>wwv_flow_imp.id(13912600185285369)
+ p_id=>wwv_flow_imp.id(14558515108120049)
+,p_view_id=>wwv_flow_imp.id(14557933663120049)
 ,p_display_seq=>60
 ,p_column_id=>wwv_flow_imp.id(10817483119519191)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13913329937285369)
-,p_view_id=>wwv_flow_imp.id(13912600185285369)
+ p_id=>wwv_flow_imp.id(14558698347120049)
+,p_view_id=>wwv_flow_imp.id(14557933663120049)
 ,p_display_seq=>70
 ,p_column_id=>wwv_flow_imp.id(10817693621519191)
 ,p_is_visible=>true
@@ -13885,7 +13943,7 @@ wwv_flow_imp_page.create_page_plug(
  p_id=>wwv_flow_imp.id(10815783239519190)
 ,p_plug_name=>'Oracle EBS HTTPS Authentication Endpoint Configuration'
 ,p_static_id=>'origin-form-reg'
-,p_title=>'Oracle EBS HTTPS Authentication Endpoint (Borrowed from App 500 Pattern)'
+,p_title=>'Oracle EBS HTTPS Authentication Endpoint (AppsLocalLogin.jsp)'
 ,p_parent_plug_id=>wwv_flow_imp.id(10815661800519190)
 ,p_region_template_options=>'#DEFAULT#'
 ,p_plug_template=>4073835273271169698
@@ -13893,9 +13951,11 @@ wwv_flow_imp_page.create_page_plug(
 ,p_plug_display_point=>'SUB_REGIONS'
 ,p_plug_item_display_point=>'ABOVE'
 ,p_location=>null
-,p_plug_source=>'<p style="margin:0 0 .75rem;color:var(--ut-component-text-muted-color);font-size:.9rem;">App 600 verifies EBS credentials via an outbound HTTPS Basic Auth call to <span style="font-family:Consolas,monospace;">&lt;EBS_ORIGIN&gt;/OA_HTML/RF.jsp?functio'
-||'n_id=mLogin</span>, verifies HTTP 200 + matching <span style="font-family:Consolas,monospace;">userName</span> + non-<span style="font-family:Consolas,monospace;">-1</span> access token, and <strong>immediately terminates</strong> the remote EBS sess'
-||'ion via <span style="font-family:Consolas,monospace;">function_id=mLogout</span>. Zero passwords or EBS cookies are ever stored in APEX.</p>'
+,p_plug_source=>'<p style="margin:0 0 .75rem;color:var(--ut-component-text-muted-color);font-size:.9rem;">App 600 verifies EBS credentials via an outbound HTTPS <span style="font-family:Consolas,monospace;">POST</span> to <span style="font-family:Consolas,monospace;"'
+||'>&lt;EBS_LOGIN_URL&gt;</span> (e.g. <span style="font-family:Consolas,monospace;">https://erpdev4tex.terex.com/OA_HTML/AppsLocalLogin.jsp</span>) with header <span style="font-family:Consolas,monospace;">X-Service: AuthenticateUser</span>, verifies H'
+||'TTP 200 + <span style="font-family:Consolas,monospace;">status=''success''</span> + matching <span style="font-family:Consolas,monospace;">username</span> &amp; numeric <span style="font-family:Consolas,monospace;">userid</span>, and <strong>immediatel'
+||'y terminates</strong> the remote EBS session via <span style="font-family:Consolas,monospace;">X-Service: logout</span> (with <span style="font-family:Consolas,monospace;">mLogin</span> fallback if a bare host origin is supplied). Zero passwords or E'
+||'BS cookies are ever stored in APEX.</p>'
 ,p_attributes=>wwv_flow_t_plugin_attributes(wwv_flow_t_varchar2(
   'expand_shortcuts', 'N',
   'output_as', 'HTML')).to_clob
@@ -14270,7 +14330,7 @@ wwv_flow_imp_page.create_ig_report(
 ,p_settings_area_expanded=>true
 );
 wwv_flow_imp_page.create_ig_report_view(
- p_id=>wwv_flow_imp.id(13913445730285370)
+ p_id=>wwv_flow_imp.id(14558729110120050)
 ,p_report_id=>wwv_flow_imp.id(10813734203519189)
 ,p_view_type=>'GRID'
 ,p_stretch_columns=>true
@@ -14279,72 +14339,72 @@ wwv_flow_imp_page.create_ig_report_view(
 ,p_edit_mode=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13913556158285370)
-,p_view_id=>wwv_flow_imp.id(13913445730285370)
+ p_id=>wwv_flow_imp.id(14558862849120050)
+,p_view_id=>wwv_flow_imp.id(14558729110120050)
 ,p_display_seq=>6
 ,p_column_id=>wwv_flow_imp.id(11031307758256901)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13913615311285370)
-,p_view_id=>wwv_flow_imp.id(13913445730285370)
+ p_id=>wwv_flow_imp.id(14558984856120050)
+,p_view_id=>wwv_flow_imp.id(14558729110120050)
 ,p_display_seq=>10
 ,p_column_id=>wwv_flow_imp.id(10813910721519189)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13913791866285370)
-,p_view_id=>wwv_flow_imp.id(13913445730285370)
+ p_id=>wwv_flow_imp.id(14559087298120050)
+,p_view_id=>wwv_flow_imp.id(14558729110120050)
 ,p_display_seq=>20
 ,p_column_id=>wwv_flow_imp.id(10814144543519189)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13913844300285370)
-,p_view_id=>wwv_flow_imp.id(13913445730285370)
+ p_id=>wwv_flow_imp.id(14559149440120050)
+,p_view_id=>wwv_flow_imp.id(14558729110120050)
 ,p_display_seq=>30
 ,p_column_id=>wwv_flow_imp.id(10814309667519189)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13913958352285370)
-,p_view_id=>wwv_flow_imp.id(13913445730285370)
+ p_id=>wwv_flow_imp.id(14559208149120050)
+,p_view_id=>wwv_flow_imp.id(14558729110120050)
 ,p_display_seq=>40
 ,p_column_id=>wwv_flow_imp.id(10814510064519189)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13914001671285370)
-,p_view_id=>wwv_flow_imp.id(13913445730285370)
+ p_id=>wwv_flow_imp.id(14559395698120050)
+,p_view_id=>wwv_flow_imp.id(14558729110120050)
 ,p_display_seq=>50
 ,p_column_id=>wwv_flow_imp.id(10814758990519189)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13914113726285370)
-,p_view_id=>wwv_flow_imp.id(13913445730285370)
+ p_id=>wwv_flow_imp.id(14559404780120050)
+,p_view_id=>wwv_flow_imp.id(14558729110120050)
 ,p_display_seq=>60
 ,p_column_id=>wwv_flow_imp.id(10814998879519189)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13914297172285370)
-,p_view_id=>wwv_flow_imp.id(13913445730285370)
+ p_id=>wwv_flow_imp.id(14559590689120050)
+,p_view_id=>wwv_flow_imp.id(14558729110120050)
 ,p_display_seq=>70
 ,p_column_id=>wwv_flow_imp.id(10815102340519189)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13914377385285370)
-,p_view_id=>wwv_flow_imp.id(13913445730285370)
+ p_id=>wwv_flow_imp.id(14559684956120050)
+,p_view_id=>wwv_flow_imp.id(14558729110120050)
 ,p_display_seq=>80
 ,p_column_id=>wwv_flow_imp.id(10815311568519189)
 ,p_is_visible=>true
@@ -14565,7 +14625,7 @@ wwv_flow_imp_page.create_page_plug(
 ,p_plug_item_display_point=>'ABOVE'
 ,p_location=>null
 ,p_plug_source=>'<p style="margin:0 0 .75rem;color:var(--ut-component-text-muted-color);font-size:.9rem;">Users sign in on Page 9999 with their live <strong>Oracle EBS username &amp; password</strong> (verified over HTTPS against EBS <span style="font-family:Consolas'
-||',monospace;">/OA_HTML/RF.jsp?function_id=mLogin</span>). Leave Full Name / Email blank to auto-populate from <span style="font-family:Consolas,monospace;">FND_USER@ADG</span> when available.</p>'
+||',monospace;">/OA_HTML/AppsLocalLogin.jsp</span>). Leave Full Name / Email blank to auto-populate from <span style="font-family:Consolas,monospace;">FND_USER@ADG</span> when available.</p>'
 ,p_attributes=>wwv_flow_t_plugin_attributes(wwv_flow_t_varchar2(
   'expand_shortcuts', 'N',
   'output_as', 'HTML')).to_clob
@@ -14953,7 +15013,7 @@ wwv_flow_imp_page.create_ig_report(
 ,p_settings_area_expanded=>true
 );
 wwv_flow_imp_page.create_ig_report_view(
- p_id=>wwv_flow_imp.id(13914457435285372)
+ p_id=>wwv_flow_imp.id(14559742646120051)
 ,p_report_id=>wwv_flow_imp.id(10811020574519188)
 ,p_view_type=>'GRID'
 ,p_stretch_columns=>true
@@ -14962,88 +15022,88 @@ wwv_flow_imp_page.create_ig_report_view(
 ,p_edit_mode=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13914562642285372)
-,p_view_id=>wwv_flow_imp.id(13914457435285372)
+ p_id=>wwv_flow_imp.id(14559896311120052)
+,p_view_id=>wwv_flow_imp.id(14559742646120051)
 ,p_display_seq=>5
 ,p_column_id=>wwv_flow_imp.id(11029953997256900)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13914643613285372)
-,p_view_id=>wwv_flow_imp.id(13914457435285372)
+ p_id=>wwv_flow_imp.id(14559951516120052)
+,p_view_id=>wwv_flow_imp.id(14559742646120051)
 ,p_display_seq=>10
 ,p_column_id=>wwv_flow_imp.id(10811294533519188)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13914729182285372)
-,p_view_id=>wwv_flow_imp.id(13914457435285372)
+ p_id=>wwv_flow_imp.id(14560053272120052)
+,p_view_id=>wwv_flow_imp.id(14559742646120051)
 ,p_display_seq=>20
 ,p_column_id=>wwv_flow_imp.id(10811442154519188)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13914829390285372)
-,p_view_id=>wwv_flow_imp.id(13914457435285372)
+ p_id=>wwv_flow_imp.id(14560131388120052)
+,p_view_id=>wwv_flow_imp.id(14559742646120051)
 ,p_display_seq=>30
 ,p_column_id=>wwv_flow_imp.id(10811653607519188)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13914985253285372)
-,p_view_id=>wwv_flow_imp.id(13914457435285372)
+ p_id=>wwv_flow_imp.id(14560232653120052)
+,p_view_id=>wwv_flow_imp.id(14559742646120051)
 ,p_display_seq=>40
 ,p_column_id=>wwv_flow_imp.id(10811854709519188)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13915046856285372)
-,p_view_id=>wwv_flow_imp.id(13914457435285372)
+ p_id=>wwv_flow_imp.id(14560379686120052)
+,p_view_id=>wwv_flow_imp.id(14559742646120051)
 ,p_display_seq=>50
 ,p_column_id=>wwv_flow_imp.id(11030569957256900)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13915122714285372)
-,p_view_id=>wwv_flow_imp.id(13914457435285372)
+ p_id=>wwv_flow_imp.id(14560404631120052)
+,p_view_id=>wwv_flow_imp.id(14559742646120051)
 ,p_display_seq=>60
 ,p_column_id=>wwv_flow_imp.id(10812278573519188)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13915247767285372)
-,p_view_id=>wwv_flow_imp.id(13914457435285372)
+ p_id=>wwv_flow_imp.id(14560518474120052)
+,p_view_id=>wwv_flow_imp.id(14559742646120051)
 ,p_display_seq=>70
 ,p_column_id=>wwv_flow_imp.id(10812441365519188)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13915389101285372)
-,p_view_id=>wwv_flow_imp.id(13914457435285372)
+ p_id=>wwv_flow_imp.id(14560603917120052)
+,p_view_id=>wwv_flow_imp.id(14559742646120051)
 ,p_display_seq=>80
 ,p_column_id=>wwv_flow_imp.id(10812692351519188)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13915498970285372)
-,p_view_id=>wwv_flow_imp.id(13914457435285372)
+ p_id=>wwv_flow_imp.id(14560755867120052)
+,p_view_id=>wwv_flow_imp.id(14559742646120051)
 ,p_display_seq=>90
 ,p_column_id=>wwv_flow_imp.id(10812884305519188)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13915506475285372)
-,p_view_id=>wwv_flow_imp.id(13914457435285372)
+ p_id=>wwv_flow_imp.id(14560885891120052)
+,p_view_id=>wwv_flow_imp.id(14559742646120051)
 ,p_display_seq=>100
 ,p_column_id=>wwv_flow_imp.id(10813047234519188)
 ,p_is_visible=>true
@@ -15060,7 +15120,7 @@ wwv_flow_imp_page.create_page_button(
 ,p_button_template_options=>'#DEFAULT#:t-Button--iconLeft'
 ,p_button_template_id=>2084305881903810008
 ,p_button_is_hot=>'Y'
-,p_button_image_alt=>'Update EBS Auth Origin'
+,p_button_image_alt=>'Update EBS Login URL'
 ,p_button_position=>'EDIT'
 ,p_icon_css_classes=>'fa-globe'
 ,p_grid_new_row=>'Y'
@@ -15260,7 +15320,7 @@ wwv_flow_imp_page.create_page_item(
 ,p_name=>'P80_EBS_ORIGIN'
 ,p_item_sequence=>10
 ,p_item_plug_id=>wwv_flow_imp.id(10815783239519190)
-,p_prompt=>'EBS HTTPS Origin URL (Must start with https://)'
+,p_prompt=>'EBS HTTPS Login URL (e.g. https://erpdev4tex.terex.com/OA_HTML/AppsLocalLogin.jsp)'
 ,p_source_type=>'ALWAYS_NULL'
 ,p_display_as=>'NATIVE_TEXT_FIELD'
 ,p_colspan=>8
@@ -15483,7 +15543,7 @@ wwv_flow_imp_page.create_page_process(
 ,p_process_clob_language=>'PLSQL'
 ,p_error_display_location=>'INLINE_IN_NOTIFICATION'
 ,p_process_when_button_id=>wwv_flow_imp.id(10819478751519225)
-,p_process_success_message=>'Oracle EBS HTTPS authentication origin updated!'
+,p_process_success_message=>'Oracle EBS HTTPS login URL updated!'
 ,p_security_scheme=>wwv_flow_imp.id(10791991748518984)
 ,p_internal_uid=>60008013
 );
@@ -15927,7 +15987,7 @@ wwv_flow_imp_page.create_ig_report(
 ,p_settings_area_expanded=>true
 );
 wwv_flow_imp_page.create_ig_report_view(
- p_id=>wwv_flow_imp.id(13915795790285400)
+ p_id=>wwv_flow_imp.id(14561054822120080)
 ,p_report_id=>wwv_flow_imp.id(10599344141133421)
 ,p_view_type=>'GRID'
 ,p_stretch_columns=>true
@@ -15936,56 +15996,56 @@ wwv_flow_imp_page.create_ig_report_view(
 ,p_edit_mode=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13915822898285400)
-,p_view_id=>wwv_flow_imp.id(13915795790285400)
+ p_id=>wwv_flow_imp.id(14561145420120080)
+,p_view_id=>wwv_flow_imp.id(14561054822120080)
 ,p_display_seq=>10
 ,p_column_id=>wwv_flow_imp.id(10599558053133421)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13915964824285400)
-,p_view_id=>wwv_flow_imp.id(13915795790285400)
+ p_id=>wwv_flow_imp.id(14561265509120080)
+,p_view_id=>wwv_flow_imp.id(14561054822120080)
 ,p_display_seq=>20
 ,p_column_id=>wwv_flow_imp.id(10599783718133421)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13916038063285400)
-,p_view_id=>wwv_flow_imp.id(13915795790285400)
+ p_id=>wwv_flow_imp.id(14561398996120080)
+,p_view_id=>wwv_flow_imp.id(14561054822120080)
 ,p_display_seq=>30
 ,p_column_id=>wwv_flow_imp.id(10599947752133421)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13916181980285400)
-,p_view_id=>wwv_flow_imp.id(13915795790285400)
+ p_id=>wwv_flow_imp.id(14561473918120080)
+,p_view_id=>wwv_flow_imp.id(14561054822120080)
 ,p_display_seq=>40
 ,p_column_id=>wwv_flow_imp.id(10600115519133421)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13916255607285400)
-,p_view_id=>wwv_flow_imp.id(13915795790285400)
+ p_id=>wwv_flow_imp.id(14561543979120080)
+,p_view_id=>wwv_flow_imp.id(14561054822120080)
 ,p_display_seq=>50
 ,p_column_id=>wwv_flow_imp.id(10600342432133421)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13916397146285400)
-,p_view_id=>wwv_flow_imp.id(13915795790285400)
+ p_id=>wwv_flow_imp.id(14561695763120080)
+,p_view_id=>wwv_flow_imp.id(14561054822120080)
 ,p_display_seq=>60
 ,p_column_id=>wwv_flow_imp.id(10600522745133421)
 ,p_is_visible=>true
 ,p_is_frozen=>false
 );
 wwv_flow_imp_page.create_ig_report_column(
- p_id=>wwv_flow_imp.id(13916401656285400)
-,p_view_id=>wwv_flow_imp.id(13915795790285400)
+ p_id=>wwv_flow_imp.id(14561719600120080)
+,p_view_id=>wwv_flow_imp.id(14561054822120080)
 ,p_display_seq=>70
 ,p_column_id=>wwv_flow_imp.id(10600741715133421)
 ,p_is_visible=>true
@@ -16051,7 +16111,7 @@ unistr('    In Terex Australia, customers frequently have two separate Customer 
 '        <td>Same Customer Account + same Country, City &amp; Postcode + exact normalized street key OR Jaro-Winkler street similarity &ge; 92%.</td>',
 '        <td>',
 '          1) Highest absolute <strong>Site Open AR</strong> (<span class="xxcr-code">SRC_OPEN_AR_AMT</span>)<br>',
-'          2) Highest <strong>24m AR Invoices + Open Sales Orders</strong> (<span class="xxcr-code">SRC_TRX_CNT_RECENT + SRC_OPEN_SO_CNT</span>)<br>',
+'          2) Highest <strong>36m AR Invoices + Open Sales Orders</strong> (<span class="xxcr-code">SRC_TRX_CNT_RECENT + SRC_OPEN_SO_CNT</span>)<br>',
 '          3) Has <span class="xxcr-code">Primary = Y</span> child Site Use<br>',
 '          4) Most recent <strong>Last Activity Date</strong> (<span class="xxcr-code">SRC_LAST_TRX_DATE</span>)',
 '        </td>',
@@ -16061,7 +16121,7 @@ unistr('    In Terex Australia, customers frequently have two separate Customer 
 '        <td>Same Customer Account + same <span class="xxcr-code">SITE_USE_CODE</span> (<span class="xxcr-code">BILL_TO</span> or <span class="xxcr-code">SHIP_TO</span>) on the same Site OR across duplicate Sites at the same physical address.</td>',
 '        <td>',
 '          1) Highest absolute <strong>Site-Use Open AR</strong><br>',
-'          2) Highest <strong>24m Invoices + Open Sales Orders</strong> on that Site Use<br>',
+'          2) Highest <strong>36m Invoices + Open Sales Orders</strong> on that Site Use<br>',
 '          3) <span class="xxcr-code">TGT_PRIMARY_FLAG = ''Y''</span><br>',
 '          4) Highest <strong>Overall Credit Limit</strong> &amp; latest Activity Date',
 '        </td>',
@@ -16080,7 +16140,7 @@ unistr('    In Terex Australia, customers frequently have two separate Customer 
 '        <td>Same <span class="xxcr-code">TGT_ACCOUNT_NAME</span> business stream + exact Tax Reference OR Jaro-Winkler normalized Party Name similarity &ge; 88%.</td>',
 '        <td>',
 '          1) Highest absolute <strong>Account Open AR</strong><br>',
-'          2) Highest <strong>24m AR Invoice Count</strong><br>',
+'          2) Highest <strong>36m AR Invoice Count</strong><br>',
 '          3) Highest <strong>Overall Credit Limit</strong> &amp; latest Invoice Date',
 '        </td>',
 '      </tr>',
@@ -16257,7 +16317,7 @@ wwv_flow_imp_page.create_page_plug(
 '  <div class="xxcr-grid">',
 '    <div class="xxcr-card">',
 '      <h4>Stream 1: AR Invoices &amp; Open AR</h4>',
-'      <p>Scans <span class="xxcr-code">RA_CUSTOMER_TRX_ALL</span> + <span class="xxcr-code">RA_CUST_TRX_LINE_GL_DIST_ALL</span> (<span class="xxcr-code">REV</span> distributions) for invoices within the configured window (default 24 months) <strong>o'
+'      <p>Scans <span class="xxcr-code">RA_CUSTOMER_TRX_ALL</span> + <span class="xxcr-code">RA_CUST_TRX_LINE_GL_DIST_ALL</span> (<span class="xxcr-code">REV</span> distributions) for invoices within the configured window (default 36 months) <strong>o'
 ||'r</strong> with open unpaid balances in <span class="xxcr-code">AR_PAYMENT_SCHEDULES_ALL</span> (<span class="xxcr-code">STATUS = ''OP''</span>). Captures both <span class="xxcr-code">BILL_TO_SITE_USE_ID</span> and <span class="xxcr-code">SHIP_TO_SITE_'
 ||'USE_ID</span>, plus any linked Bill-To site use.</p>',
 '    </div>',
@@ -16325,7 +16385,7 @@ unistr('        <td>Live <span class="xxcr-code">COUNTA</span> / <span class="xx
 '      </tr>',
 '      <tr>',
 '        <td><strong><span class="xxcr-code">1_Customers</span></strong></td>',
-'        <td>Customer Accounts, Party/Account Names (<span class="xxcr-code">MACHINES</span> / <span class="xxcr-code">AFTERMARKET</span>), Tax ID, Collector, Payment Term, Credit Currency, Overall &amp; Order Credit Limits, Open AR, 24m Trx Count, an'
+'        <td>Customer Accounts, Party/Account Names (<span class="xxcr-code">MACHINES</span> / <span class="xxcr-code">AFTERMARKET</span>), Tax ID, Collector, Payment Term, Credit Currency, Overall &amp; Order Credit Limits, Open AR, 36m Trx Count, an'
 ||'d Dup Role.</td>',
 '        <td>Master parent sheet. Setting <span class="xxcr-code">Include (Y/N) = N</span> in Column B cascades to all 6 child sheets below.</td>',
 '      </tr>',
@@ -16602,12 +16662,12 @@ unistr('    App 600 supports running <strong>multiple Customer OU conversion pro
 '  </p>',
 '  <ol>',
 '    <li><strong>Pre-Check Admission:</strong> Verifies the user is provisioned and <span class="xxcr-code">ENABLED_YN = ''Y''</span> in <span class="xxcr-code">XXCR_APP_USERS</span> before contacting EBS.</li>',
-'    <li><strong>Live HTTPS Verification:</strong> Sends an HTTPS <span class="xxcr-code">GET</span> with HTTP Basic Auth over TLS to <span class="xxcr-code">&lt;EBS_ORIGIN&gt;/OA_HTML/RF.jsp?function_id=mLogin</span> (configured in <span class="xxcr-'
-||'code">XXCR_SEC_CONFIG</span>, default <span class="xxcr-code">https://erpdev4tex.terex.com</span>).</li>',
-'    <li><strong>Token &amp; Identity Validation:</strong> Confirms HTTP <span class="xxcr-code">200</span>, parses XML/JSON <span class="xxcr-code">userName</span> + <span class="xxcr-code">accessToken</span>, verifies exact username match and valid '
-||'session token (<span class="xxcr-code">&lt;&gt; ''-1''</span>).</li>',
-unistr('    <li><strong>Immediate EBS Logout &amp; Wipe:</strong> Immediately calls <span class="xxcr-code">/OA_HTML/RF.jsp?function_id=mLogout</span> and wipes all <span class="xxcr-code">APEX_WEB_SERVICE</span> headers/cookies \2014 <strong>zero passwords, has')
-||'hes, or EBS session tokens are ever stored in APEX</strong>.</li>',
+'    <li><strong>Live HTTPS Verification:</strong> Sends an HTTPS <span class="xxcr-code">POST</span> over TLS with header <span class="xxcr-code">X-Service: AuthenticateUser</span> to <span class="xxcr-code">&lt;EBS_LOGIN_URL&gt;</span> (configured i'
+||'n <span class="xxcr-code">XXCR_SEC_CONFIG</span>, default <span class="xxcr-code">https://erpdev4tex.terex.com/OA_HTML/AppsLocalLogin.jsp</span>, with <span class="xxcr-code">mLogin</span> fallback for bare hosts).</li>',
+'    <li><strong>Status &amp; Identity Validation:</strong> Confirms HTTP <span class="xxcr-code">200</span>, verifies <span class="xxcr-code">status=''success''</span>, numeric <span class="xxcr-code">userid</span>, matching <span class="xxcr-code">use'
+||'rname</span>, and a valid session token/cookie.</li>',
+unistr('    <li><strong>Immediate EBS Logout &amp; Wipe:</strong> Immediately issues <span class="xxcr-code">POST</span> with <span class="xxcr-code">X-Service: logout</span> and wipes all <span class="xxcr-code">APEX_WEB_SERVICE</span> headers/cookies \2014 <st')
+||'rong>zero passwords, hashes, or EBS session tokens are ever stored in APEX</strong>.</li>',
 '    <li><strong>Autonomous Audit Log:</strong> Every login attempt (<span class="xxcr-code">LOGIN_OK</span>, <span class="xxcr-code">LOGIN_FAILED</span>, <span class="xxcr-code">LOGIN_DENIED</span>) is recorded in <span class="xxcr-code">XXCR_ACCESS_'
 ||'AUDIT</span>.</li>',
 '  </ol>',

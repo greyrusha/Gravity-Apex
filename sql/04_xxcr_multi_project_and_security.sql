@@ -4,6 +4,11 @@
 -- and 4-Role Segregation of Duties (SoD) for App 600 (XXCR_*)
 -- Target Schema: GL_ACCOUNTS on APEXQ_AWS (Oracle AI Database 26ai)
 -- NOTE: Standalone XXCR_* objects ONLY. Does NOT touch App 500 / XXDC_* / CNV_*.
+-- SYNCED 2026-12-10 18:50: the package spec/body below are the live APEXQ_AWS source
+-- (includes the B4 role cap deployed by sql/14_xxcr_sec_role_cap.sql).
+-- Since the 2026-12-03 TMS auth unification (aws-auth-unification/), login and
+-- app admission delegate to XX_TMS_SECURITY_PKG (App 400). Sections 1 and 5
+-- (XXCR_SEC_CONFIG EBS origin) are legacy: save_ebs_origin now raises -20535.
 -- =============================================================================
 
 -- 1. EBS Authentication Configuration (App 600)
@@ -20,7 +25,13 @@ begin
         updated_by      varchar2(100) default coalesce(sys_context('APEX$SESSION','APP_USER'), user) not null,
         updated_at      timestamp with time zone default systimestamp not null,
         constraint xxcr_sec_config_ck1 check (enabled_yn in ('Y', 'N')),
-        constraint xxcr_sec_config_ck2 check (regexp_like(ebs_origin, '^https://[A-Za-z0-9.-]+(:[0-9]+)?$', 'c'))
+        constraint xxcr_sec_config_ck2 check (
+          regexp_like(
+            ebs_origin,
+            '^https://[A-Za-z0-9.-]+(:[0-9]+)?(/OA_HTML/AppsLocalLogin[.]jsp|/OA_HTML/RF[.]jsp[?]function_id=mLogin)?$',
+            'i'
+          )
+        )
       )
     ]';
   end if;
@@ -112,7 +123,7 @@ end;
 -- 5. Seed Default EBS Origin & Provisioned Users (Idempotent)
 begin
   merge into xxcr_sec_config t
-  using (select 600 as application_id, 'https://erpdev4tex.terex.com' as ebs_origin, 'Y' as enabled_yn from dual) s
+  using (select 600 as application_id, 'https://erpdev4tex.terex.com/OA_HTML/AppsLocalLogin.jsp' as ebs_origin, 'Y' as enabled_yn from dual) s
      on (t.application_id = s.application_id)
    when not matched then
      insert (application_id, ebs_origin, enabled_yn)
@@ -150,13 +161,15 @@ end;
 -- 6. Standalone Security, EBS Authentication & SoD Authorization Package
 create or replace package xxcr_security_pkg authid definer as
 
-  -- APEX Custom Authentication Callback (validates against EBS /OA_HTML/RF.jsp?function_id=mLogin)
+  -- APEX Authentication Compatibility Wrapper (delegates to central xx_tms_security_pkg.authenticate_ebs)
   function authenticate(
     p_username in varchar2,
     p_password in varchar2
   ) return boolean;
 
   -- SQL-callable Effective Role Resolver for a Project & User
+  -- Gate 1: Requires central CUST_ROLLOUT access in App 400 (xx_tms_security_pkg.can_access(..., 600)).
+  -- Gate 2: Defaults to VIEWER unless overridden or disabled in XXCR_APP_USERS / XXCR_PROJECT_ACCESS.
   -- Returns ROLLOUT_ADMIN | FINANCE_APPROVER | DATA_STEWARD | VIEWER | NULL
   function effective_role(
     p_project_id in number   default null,
@@ -168,11 +181,17 @@ create or replace package xxcr_security_pkg authid definer as
 
   -- APEX Authorization Scheme Helpers
   function can_access_app return boolean;
+
   function is_admin return boolean;
+
   function can_admin_project(p_project_id in number default null) return boolean;
+
   function can_view_project(p_project_id in number default null) return boolean;
+
   function can_edit_data(p_project_id in number default null) return boolean;
+
   function can_approve_finance(p_project_id in number default null) return boolean;
+
   function can_edit_or_approve(p_project_id in number default null) return boolean;
 
   -- Active Project Session Resolver (returns requested project_id if authorized, NULL if unauthorized, or fallback first authorized project when p_fallback_yn='Y')
@@ -216,16 +235,8 @@ end xxcr_security_pkg;
 /
 
 create or replace package body xxcr_security_pkg as
-
   c_application_id constant pls_integer := 600;
 
-  procedure clear_http_state is
-  begin
-    apex_web_service.clear_request_headers;
-    apex_web_service.clear_request_cookies;
-    apex_web_service.g_headers.delete;
-    apex_web_service.g_response_cookies.delete;
-  end clear_http_state;
 
   function valid_username(p_username in varchar2) return boolean is
   begin
@@ -233,6 +244,27 @@ create or replace package body xxcr_security_pkg as
        and length(p_username) <= 100
        and regexp_like(p_username, '^[A-Z0-9][A-Z0-9._@-]*$', 'c');
   end valid_username;
+
+  -- B4 (2026-12-10): SoD rank, used to keep a per-project override at or below the user's global role
+  function role_rank(p_role_code in varchar2) return pls_integer deterministic is
+  begin
+    return case p_role_code
+             when 'ROLLOUT_ADMIN'    then 4
+             when 'FINANCE_APPROVER' then 3
+             when 'DATA_STEWARD'     then 2
+             when 'VIEWER'           then 1
+             else 0
+           end;
+  end role_rank;
+
+  function cap_role(p_proj_role in varchar2, p_global_role in varchar2) return varchar2 is
+  begin
+    if p_proj_role is null or role_rank(p_proj_role) <= role_rank(p_global_role) then
+      return p_proj_role;
+    end if;
+    return p_global_role;
+  end cap_role;
+
 
   function current_app_user return varchar2 is
   begin
@@ -243,58 +275,24 @@ create or replace package body xxcr_security_pkg as
     )));
   end current_app_user;
 
-  function app_enabled return boolean is
-    l_cnt pls_integer;
-  begin
-    if apex_application.g_flow_id is not null and apex_application.g_flow_id <> c_application_id then
-      return false;
-    end if;
-    select count(*)
-      into l_cnt
-      from xxcr_sec_config
-     where application_id = c_application_id
-       and enabled_yn = 'Y';
-    return l_cnt = 1;
-  end app_enabled;
 
-  function provisioned(
-    p_user  in varchar2,
-    p_admin in boolean default false
-  ) return boolean is
+  function provisioned_admin(p_user in varchar2) return boolean is
     l_cnt pls_integer;
   begin
-    if not app_enabled or not valid_username(p_user) then
+    if not valid_username(p_user) then
       return false;
     end if;
+
     select count(*)
       into l_cnt
       from xxcr_app_users
      where user_name = p_user
        and enabled_yn = 'Y'
-       and (not p_admin or role_code = 'ROLLOUT_ADMIN');
-    return l_cnt = 1;
-  end provisioned;
+       and role_code = 'ROLLOUT_ADMIN';
 
-  procedure record_login(
-    p_user    in varchar2,
-    p_code    in varchar2,
-    p_details in varchar2 default null
-  ) is
-    pragma autonomous_transaction;
-    l_actor   varchar2(100) := 'UNKNOWN';
-    l_subject varchar2(100);
-  begin
-    if valid_username(p_user) then
-      l_actor   := p_user;
-      l_subject := p_user;
-    end if;
-    insert into xxcr_access_audit (actor, event_code, subject_user, details)
-    values (l_actor, p_code, l_subject, substr(p_details, 1, 1000));
-    commit;
-  exception
-    when others then
-      rollback;
-  end record_login;
+    return l_cnt = 1;
+  end provisioned_admin;
+
 
   procedure log_security_event(
     p_event_code   in varchar2,
@@ -308,237 +306,50 @@ create or replace package body xxcr_security_pkg as
     values (l_actor, p_event_code, upper(trim(p_subject_user)), p_project_id, substr(p_details, 1, 1000));
   end log_security_event;
 
-  procedure decode_login(
-    p_response   in  clob,
-    p_user       out varchar2,
-    p_token_name out varchar2,
-    p_token      out varchar2
-  ) is
-    l_root json_object_t;
-    l_data json_object_t;
-  begin
-    if p_response is null then
-      raise_application_error(-20510, 'Invalid EBS login response');
-    end if;
-    if regexp_like(ltrim(dbms_lob.substr(p_response, 20, 1)), '^<') then
-      select x.user_name, x.token_name, x.token_value
-        into p_user, p_token_name, p_token
-        from xmltable(
-               '/response/data'
-               passing xmltype(p_response)
-               columns
-                 user_name   varchar2(4000) path 'userName',
-                 token_name  varchar2(4000) path 'accessTokenName',
-                 token_value varchar2(4000) path 'accessToken'
-             ) x;
-    else
-      l_root       := json_object_t.parse(p_response);
-      l_data       := l_root.get_object('data');
-      p_user       := l_data.get_string('userName');
-      p_token_name := l_data.get_string('accessTokenName');
-      p_token      := l_data.get_string('accessToken');
-    end if;
-  end decode_login;
-
-  function cookie_part_ok(
-    p_value   in varchar2,
-    p_is_name in boolean default false
-  ) return boolean is
-  begin
-    return p_value is not null
-       and length(p_value) <= 4000
-       and instr(p_value, chr(10)) = 0
-       and instr(p_value, chr(13)) = 0
-       and instr(p_value, ';') = 0
-       and instr(p_value, ',') = 0
-       and not regexp_like(p_value, '[[:space:]]')
-       and (not p_is_name or instr(p_value, '=') = 0);
-  end cookie_part_ok;
-
-  function validate_with_ebs(
-    p_username in varchar2,
-    p_password in varchar2
-  ) return boolean is
-    l_origin        xxcr_sec_config.ebs_origin%type;
-    l_response      clob;
-    l_status        pls_integer;
-    l_user          varchar2(4000);
-    l_token_name    varchar2(4000);
-    l_token         varchar2(4000);
-    l_cookie_header varchar2(32767);
-    l_cookie_index  pls_integer;
-    l_has_token     boolean := false;
-
-    procedure append_cookie(p_name in varchar2, p_value in varchar2) is
-    begin
-      if not cookie_part_ok(p_name, true) or not cookie_part_ok(p_value) then
-        raise_application_error(-20511, 'Invalid EBS cookie');
-      end if;
-      if l_cookie_header is not null then
-        l_cookie_header := l_cookie_header || '; ';
-      end if;
-      l_cookie_header := l_cookie_header || p_name || '=' || p_value;
-    end append_cookie;
-
-    procedure end_remote_session is
-      l_logout_response clob;
-    begin
-      clear_http_state;
-      if l_cookie_header is not null then
-        apex_web_service.g_request_headers(1).name  := 'Cookie';
-        apex_web_service.g_request_headers(1).value := l_cookie_header;
-        l_logout_response := apex_web_service.make_rest_request(
-          p_url              => l_origin || '/OA_HTML/RF.jsp?function_id=mLogout',
-          p_http_method      => 'GET',
-          p_transfer_timeout => 15
-        );
-      end if;
-      l_logout_response := null;
-      clear_http_state;
-    exception
-      when others then
-        clear_http_state;
-    end end_remote_session;
-
-  begin
-    select ebs_origin
-      into l_origin
-      from xxcr_sec_config
-     where application_id = c_application_id
-       and enabled_yn = 'Y';
-
-    if not regexp_like(l_origin, '^https://[A-Za-z0-9.-]+(:[0-9]+)?$', 'c') then
-      return false;
-    end if;
-
-    clear_http_state;
-    apex_web_service.g_request_headers(1).name  := 'Accept';
-    apex_web_service.g_request_headers(1).value := 'application/json, application/xml';
-
-    l_response := apex_web_service.make_rest_request(
-      p_url              => l_origin || '/OA_HTML/RF.jsp?function_id=mLogin',
-      p_http_method      => 'GET',
-      p_username         => p_username,
-      p_password         => p_password,
-      p_scheme           => 'Basic',
-      p_transfer_timeout => 20
-    );
-    l_status := apex_web_service.g_status_code;
-
-    l_cookie_index := apex_web_service.g_response_cookies.first;
-    while l_cookie_index is not null loop
-      if apex_web_service.g_response_cookies(l_cookie_index).name is not null
-         and apex_web_service.g_response_cookies(l_cookie_index).value is not null then
-        append_cookie(
-          apex_web_service.g_response_cookies(l_cookie_index).name,
-          apex_web_service.g_response_cookies(l_cookie_index).value
-        );
-        if upper(apex_web_service.g_response_cookies(l_cookie_index).name) <> 'JSESSIONID' then
-          l_has_token := true;
-        end if;
-      end if;
-      l_cookie_index := apex_web_service.g_response_cookies.next(l_cookie_index);
-    end loop;
-
-    if l_status is null or l_status <> 200 then
-      end_remote_session;
-      return false;
-    end if;
-
-    decode_login(l_response, l_user, l_token_name, l_token);
-
-    if l_token is not null and l_token <> '-1' then
-      if l_token_name is null then
-        raise_application_error(-20512, 'Invalid EBS token response');
-      end if;
-      append_cookie(l_token_name, l_token);
-      l_has_token := true;
-    end if;
-
-    if l_user is null
-       or upper(l_user) <> upper(trim(p_username))
-       or l_token = '-1'
-       or not l_has_token then
-      end_remote_session;
-      return false;
-    end if;
-
-    -- Immediately close remote EBS mobile/REST session; zero tokens or passwords persist
-    end_remote_session;
-    l_response      := null;
-    l_token_name    := null;
-    l_token         := null;
-    l_cookie_header := null;
-    return true;
-  exception
-    when others then
-      end_remote_session;
-      l_response      := null;
-      l_token_name    := null;
-      l_token         := null;
-      l_cookie_header := null;
-      clear_http_state;
-      return false;
-  end validate_with_ebs;
 
   function authenticate(
     p_username in varchar2,
     p_password in varchar2
   ) return boolean is
-    l_user varchar2(32767) := upper(trim(p_username));
   begin
-    if apex_application.g_flow_id is null or apex_application.g_flow_id <> c_application_id then
-      return false;
-    end if;
-
-    if p_password is null or not provisioned(l_user) then
-      record_login(l_user, 'LOGIN_DENIED', 'User not provisioned or disabled in XXCR_APP_USERS');
-      return false;
-    end if;
-
-    if not validate_with_ebs(trim(p_username), p_password) then
-      record_login(l_user, 'LOGIN_FAILED', 'EBS /OA_HTML/RF.jsp?function_id=mLogin rejected credentials');
-      return false;
-    end if;
-
-    -- Re-verify provisioning in case access was revoked while EBS responded
-    if not provisioned(l_user) then
-      record_login(l_user, 'LOGIN_DENIED', 'User disabled during EBS verification');
-      return false;
-    end if;
-
-    record_login(l_user, 'LOGIN_OK', 'Authenticated via EBS HTTPS mLogin');
-    return true;
-  exception
-    when others then
-      clear_http_state;
-      record_login(l_user, 'LOGIN_ERROR', sqlerrm);
-      return false;
+    return xx_tms_security_pkg.authenticate_ebs(p_username, p_password);
   end authenticate;
+
 
   function effective_role(
     p_project_id in number   default null,
     p_user       in varchar2 default null
   ) return varchar2 is
-    l_user          varchar2(100) := upper(trim(nvl(p_user, current_app_user)));
-    l_global_role   xxcr_app_users.role_code%type;
-    l_all_projects  xxcr_app_users.all_projects_yn%type;
-    l_proj_role     xxcr_project_access.project_role_code%type;
-    l_proj_enabled  xxcr_project_access.enabled_yn%type;
+    l_user         varchar2(100) := upper(trim(nvl(p_user, current_app_user)));
+    l_global_role  xxcr_app_users.role_code%type;
+    l_all_projects xxcr_app_users.all_projects_yn%type;
+    l_user_enabled xxcr_app_users.enabled_yn%type;
+    l_proj_role    xxcr_project_access.project_role_code%type;
+    l_proj_enabled xxcr_project_access.enabled_yn%type;
   begin
-    if not app_enabled or not valid_username(l_user) then
+    if not valid_username(l_user) then
       return null;
     end if;
 
+    -- Gate 1: Master application admission governed centrally in App 400 (CUST_ROLLOUT)
+    if not xx_tms_security_pkg.can_access(l_user, c_application_id) then
+      return null;
+    end if;
+
+    -- Gate 2: App 600 SoD role lookup; any CUST_ROLLOUT-authorized TMS user defaults to VIEWER
     begin
-      select role_code, all_projects_yn
-        into l_global_role, l_all_projects
+      select role_code, all_projects_yn, enabled_yn
+        into l_global_role, l_all_projects, l_user_enabled
         from xxcr_app_users
-       where user_name = l_user
-         and enabled_yn = 'Y';
+       where user_name = l_user;
+
+      if l_user_enabled <> 'Y' then
+        return null;
+      end if;
     exception
       when no_data_found then
-        return null;
+        l_global_role  := 'VIEWER';
+        l_all_projects := 'Y';
     end;
 
     -- Global Rollout Administrator always holds ROLLOUT_ADMIN across all projects
@@ -560,7 +371,7 @@ create or replace package body xxcr_security_pkg as
          order by decode(project_role_code, 'FINANCE_APPROVER', 1, 'DATA_STEWARD', 2, 'VIEWER', 3, 9),
                   project_id
          fetch first 1 row only;
-        return l_proj_role;
+        return cap_role(l_proj_role, l_global_role);
       exception
         when no_data_found then
           return null;
@@ -578,7 +389,7 @@ create or replace package body xxcr_security_pkg as
       if l_proj_enabled = 'N' then
         return null;
       end if;
-      return l_proj_role;
+      return cap_role(l_proj_role, l_global_role);
     exception
       when no_data_found then
         if l_all_projects = 'Y' then
@@ -588,6 +399,7 @@ create or replace package body xxcr_security_pkg as
         end if;
     end;
   end effective_role;
+
 
   function role_label(p_role_code in varchar2) return varchar2 deterministic is
   begin
@@ -600,19 +412,26 @@ create or replace package body xxcr_security_pkg as
     end;
   end role_label;
 
+
   function can_access_app return boolean is
+    l_user varchar2(100) := current_app_user;
   begin
     return apex_application.g_flow_id = c_application_id
        and apex_authentication.is_authenticated
-       and provisioned(current_app_user);
+       and xx_tms_security_pkg.can_access(l_user, c_application_id)
+       and effective_role(null, l_user) is not null;
   end can_access_app;
 
+
   function is_admin return boolean is
+    l_user varchar2(100) := current_app_user;
   begin
     return apex_application.g_flow_id = c_application_id
        and apex_authentication.is_authenticated
-       and provisioned(current_app_user, true);
+       and xx_tms_security_pkg.can_access(l_user, c_application_id)
+       and provisioned_admin(l_user);
   end is_admin;
+
 
   function resolve_active_project(
     p_requested_id in number   default null,
@@ -640,6 +459,7 @@ create or replace package body xxcr_security_pkg as
     return l_id;
   end resolve_active_project;
 
+
   function can_admin_project(p_project_id in number default null) return boolean is
     l_proj_id number := resolve_active_project(p_project_id);
   begin
@@ -647,6 +467,7 @@ create or replace package body xxcr_security_pkg as
        and l_proj_id is not null
        and effective_role(l_proj_id, current_app_user) = 'ROLLOUT_ADMIN';
   end can_admin_project;
+
 
   function can_view_project(p_project_id in number default null) return boolean is
     l_proj_id number := resolve_active_project(p_project_id);
@@ -656,6 +477,7 @@ create or replace package body xxcr_security_pkg as
        and effective_role(l_proj_id, current_app_user) is not null;
   end can_view_project;
 
+
   function can_edit_data(p_project_id in number default null) return boolean is
     l_proj_id number := resolve_active_project(p_project_id);
   begin
@@ -663,6 +485,7 @@ create or replace package body xxcr_security_pkg as
        and l_proj_id is not null
        and effective_role(l_proj_id, current_app_user) in ('ROLLOUT_ADMIN', 'DATA_STEWARD');
   end can_edit_data;
+
 
   function can_approve_finance(p_project_id in number default null) return boolean is
     l_proj_id number := resolve_active_project(p_project_id);
@@ -672,6 +495,7 @@ create or replace package body xxcr_security_pkg as
        and effective_role(l_proj_id, current_app_user) in ('ROLLOUT_ADMIN', 'FINANCE_APPROVER');
   end can_approve_finance;
 
+
   function can_edit_or_approve(p_project_id in number default null) return boolean is
     l_proj_id number := resolve_active_project(p_project_id);
   begin
@@ -679,6 +503,7 @@ create or replace package body xxcr_security_pkg as
        and l_proj_id is not null
        and effective_role(l_proj_id, current_app_user) in ('ROLLOUT_ADMIN', 'DATA_STEWARD', 'FINANCE_APPROVER');
   end can_edit_or_approve;
+
 
   procedure save_user(
     p_username        in varchar2,
@@ -696,6 +521,8 @@ create or replace package body xxcr_security_pkg as
     l_full_name    varchar2(240)   := trim(p_full_name);
     l_email        varchar2(240)   := trim(p_email_address);
     l_other_admins pls_integer;
+    l_new_rank     pls_integer;
+    l_capped       pls_integer := 0;
   begin
     if not is_admin then
       raise_application_error(-20520, 'Rollout Administrator access is required to manage users.');
@@ -711,7 +538,21 @@ create or replace package body xxcr_security_pkg as
       l_all_proj := 'Y';
     end if;
 
-    -- Optional non-blocking enrichment of Full Name & Email from EBS FND_USER@ADG when blank
+    -- Enrich Full Name & Email from central XX_TMS_USERS first, then EBS FND_USER@ADG when blank
+    if l_full_name is null or l_email is null then
+      begin
+        select nvl(l_full_name, substr(tu.full_name, 1, 240)),
+               nvl(l_email, substr(coalesce(tu.email_address, tu.local_user_email), 1, 240))
+          into l_full_name, l_email
+          from xx_tms_users tu
+         where tu.ebs_user_name = l_user
+         fetch first 1 row only;
+      exception
+        when no_data_found then
+          null;
+      end;
+    end if;
+
     if l_full_name is null or l_email is null then
       begin
         select /*+ driving_site(fu) */
@@ -772,12 +613,32 @@ create or replace package body xxcr_security_pkg as
          l_all_proj, l_enabled, trim(p_notes), l_actor, l_actor
        );
 
+    -- B4: a per-project override may never exceed the global role, so cap stored overrides on demotion
+    if p_role_code <> 'ROLLOUT_ADMIN' then
+      l_new_rank := role_rank(p_role_code);
+      update xxcr_project_access pa
+         set pa.notes             = substr(trim(pa.notes || ' [Capped ' || pa.project_role_code || ' -> ' || p_role_code || ' on global role change]'), 1, 500),
+             pa.project_role_code = p_role_code,
+             pa.updated_at        = systimestamp,
+             pa.updated_by        = l_actor
+       where pa.user_name = l_user
+         and case pa.project_role_code
+               when 'FINANCE_APPROVER' then 3
+               when 'DATA_STEWARD'     then 2
+               when 'VIEWER'           then 1
+               else 9
+             end > l_new_rank;
+      l_capped := sql%rowcount;
+    end if;
+
     log_security_event(
       p_event_code   => 'USER_ROLE_SAVED',
       p_subject_user => l_user,
       p_details      => 'Role=' || p_role_code || '; all_projects=' || l_all_proj || '; enabled=' || l_enabled
+                        || case when l_capped > 0 then '; project overrides capped=' || l_capped end
     );
   end save_user;
+
 
   procedure save_project_access(
     p_project_id        in number,
@@ -813,7 +674,14 @@ create or replace package body xxcr_security_pkg as
        where user_name = l_user;
     exception
       when no_data_found then
-        raise_application_error(-20525, 'Add EBS user "' || l_user || '" on Tab 1 (EBS Users & Global Roles) before granting per-project overrides.');
+        if xx_tms_security_pkg.can_access(l_user, c_application_id) then
+          l_global_role := 'VIEWER';
+        else
+          raise_application_error(
+            -20525,
+            'Grant "' || l_user || '" CUST_ROLLOUT access in TMS Administration Console (App 400) or add them on Tab 1 before assigning per-project overrides.'
+          );
+        end if;
     end;
 
     l_proj_rank := case p_project_role_code
@@ -863,36 +731,19 @@ create or replace package body xxcr_security_pkg as
     );
   end save_project_access;
 
+
   procedure save_ebs_origin(
     p_ebs_origin in varchar2,
     p_enabled_yn in varchar2 default 'Y'
   ) is
-    l_origin  varchar2(255) := rtrim(trim(p_ebs_origin), '/');
-    l_enabled varchar2(1)   := case when upper(trim(p_enabled_yn)) = 'N' then 'N' else 'Y' end;
-    l_actor   varchar2(100) := current_app_user;
   begin
     if not is_admin then
-      raise_application_error(-20520, 'Rollout Administrator access is required to update EBS Auth Origin.');
+      raise_application_error(-20520, 'Rollout Administrator access is required.');
     end if;
 
-    if l_enabled = 'N' then
-      raise_application_error(-20531, 'Anti-Lockout Guard: EBS Authentication cannot be disabled from the UI; use SQLcl maintenance if intentionally taking App 600 offline.');
-    end if;
-
-    if l_origin is null or not regexp_like(l_origin, '^https://[A-Za-z0-9.-]+(:[0-9]+)?$', 'c') then
-      raise_application_error(-20526, 'EBS Origin must be a clean HTTPS host origin (for example: https://erpdev4tex.terex.com).');
-    end if;
-
-    update xxcr_sec_config
-       set ebs_origin = l_origin,
-           enabled_yn = l_enabled,
-           updated_by = l_actor,
-           updated_at = systimestamp
-     where application_id = c_application_id;
-
-    log_security_event(
-      p_event_code => 'EBS_ORIGIN_SAVED',
-      p_details    => 'Origin=' || l_origin || '; enabled=' || l_enabled
+    raise_application_error(
+      -20535,
+      'EBS authentication endpoint is managed centrally in TMS Administration Console (App 400).'
     );
   end save_ebs_origin;
 

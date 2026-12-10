@@ -2,7 +2,7 @@ authentication ebs-credentials (
     name: EBS Credentials
     type: custom
     settings {
-        authFunctionName: xxcr_security_pkg.authenticate
+        authFunctionName: xx_tms_security_pkg.authenticate_ebs
     }
     postLogout {
         redirectTo: url
@@ -10,12 +10,9 @@ authentication ebs-credentials (
     }
     sessionSharing {
         type: custom
-        cookieName: XXCR_APP600
+        cookieName: TMS_APP600
+        cookiePath: /ords/
+        secure: true
     }
-)
-
-authentication oracle-apex-accounts (
-    name: Oracle APEX Accounts
-    type: oracleApexAccounts
 )
 

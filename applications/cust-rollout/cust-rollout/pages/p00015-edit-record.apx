@@ -76,6 +76,7 @@ page 15 (
         }
         appearance {
             template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
         }
     )
 
@@ -108,18 +109,20 @@ page 15 (
                 begin
                   if :P15_ENTITY = 'CUSTOMER' then
                     for r in (
-                      select src_account_number, src_party_name, scope_class,
-                             nvl(src_open_ar_amt, 0) as open_ar, nvl(src_trx_cnt_recent, 0) as trx_cnt,
-                             nvl(dup_role, 'UNIQUE') as dup_role, val_status
-                        from xxcr_stg_customers
-                       where stg_cust_id = to_number(:P15_ROW_ID default null on conversion error)
-                         and project_id = :P0_PROJECT_ID
+                      select c.src_account_number, c.src_party_name, c.scope_class,
+                             nvl(c.src_open_ar_amt, 0) as open_ar, nvl(c.src_trx_cnt_recent, 0) as trx_cnt,
+                             nvl(p.filter_active_months, 36) as act_mths,
+                             nvl(c.dup_role, 'UNIQUE') as dup_role, c.val_status
+                        from xxcr_stg_customers c
+                        join xxcr_projects p on p.project_id = c.project_id
+                       where c.stg_cust_id = to_number(:P15_ROW_ID default null on conversion error)
+                         and c.project_id = :P0_PROJECT_ID
                     ) loop
                       l_html := '<div style="background:#f8fbff;border:1px solid #d0e0fc;border-left:4px solid #174ea6;border-radius:6px;padding:10px 14px;margin-bottom:12px;font-size:13px;">'
                              || '<strong>Customer Account #' || apex_escape.html(r.src_account_number) || '</strong> &mdash; ' || apex_escape.html(r.src_party_name)
                              || '<br><span style="color:#4b5563;">Scope: <strong>' || apex_escape.html(r.scope_class)
                              || '</strong> | Open AR: <strong>' || to_char(r.open_ar, 'FM999G999G990D00')
-                             || '</strong> | 24m Trx: <strong>' || r.trx_cnt
+                             || '</strong> | ' || r.act_mths || 'm Trx: <strong>' || r.trx_cnt
                              || '</strong> | Dup Role: <strong>' || apex_escape.html(r.dup_role)
                              || '</strong> | Validation: <strong>' || apex_escape.html(r.val_status) || '</strong></span></div>';
                     end loop;
@@ -481,15 +484,6 @@ page 15 (
         type: hidden
         layout {
             sequence: 20
-            region: @hidden-ctx
-            slot: regionBody
-        }
-    )
-
-    pageItem P15_UPDATED_AT (
-        type: hidden
-        layout {
-            sequence: 30
             region: @hidden-ctx
             slot: regionBody
         }
@@ -927,6 +921,15 @@ page 15 (
         appearance {
             template: @/required-floating
             templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P15_UPDATED_AT (
+        type: hidden
+        layout {
+            sequence: 30
+            region: @hidden-ctx
+            slot: regionBody
         }
     )
 
@@ -1774,7 +1777,7 @@ page 15 (
                        and project_id     = l_proj_id
                        and (:P15_UPDATED_AT is null or to_char(updated_at, 'YYYY-MM-DD"T"HH24:MI:SS.FF6TZH:TZM') = :P15_UPDATED_AT);
                   end if;
-
+                
                   if :P15_ENTITY in ('CUSTOMER', 'SITE', 'SITE_USE', 'CONTACT') and sql%rowcount = 0 then
                     raise_application_error(-20532, 'Concurrent Edit Detected: This record was modified by another user or process since you opened it. Close the drawer, refresh the grid, and try again.');
                   end if;

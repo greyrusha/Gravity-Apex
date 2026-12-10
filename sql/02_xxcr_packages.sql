@@ -121,7 +121,7 @@ create or replace package xxcr_rollout_pkg as
     p_tgt_org_id      in  number   default null,
     p_tgt_bsv         in  varchar2 default null,
     p_awp_seg7_re     in  varchar2 default '^1[0-9]{3}$',
-    p_active_months   in  number   default 24,
+    p_active_months   in  number   default 36,
     p_description     in  varchar2 default null,
     p_new_project_id  out number
   );
@@ -744,13 +744,39 @@ create or replace package body xxcr_rollout_pkg as
   end valid_gl_9seg;
 
   function parse_num_clean(p_str in varchar2, p_out out number) return boolean is
-    l_clean varchar2(200) := replace(replace(trim(p_str), ',', ''), '$', '');
+    -- R9: NLS-independent parsing of Excel numeric cells.
+    --   "1,234.56" / "1234.56" / "$1,000"  -> US/AU style (comma = thousands)
+    --   "1.234,56" / "1 234,56" / "12,5"   -> EU style  (comma = decimal)
+    --   "1,000" / "12,345,678" (groups of 3) -> thousands separators
+    l_s      varchar2(200) := replace(replace(replace(replace(trim(p_str), '$', ''), chr(160), ''), ' ', ''), '''', '');
+    l_dec    varchar2(1)   := substr(to_char(1.5, 'FM0D0'), 2, 1); -- session decimal character
+    l_last_c pls_integer;
+    l_last_d pls_integer;
   begin
-    if l_clean is null then
+    if l_s is null then
       p_out := null;
       return true;
     end if;
-    p_out := to_number(l_clean);
+    l_last_c := instr(l_s, ',', -1);
+    l_last_d := instr(l_s, '.', -1);
+    if l_last_c > 0 and l_last_d > 0 then
+      if l_last_c > l_last_d then
+        l_s := replace(replace(l_s, '.', ''), ',', '.');   -- 1.234,56
+      else
+        l_s := replace(l_s, ',', '');                      -- 1,234.56
+      end if;
+    elsif l_last_c > 0 then
+      if regexp_like(l_s, '^[-+]?[0-9]{1,3}(,[0-9]{3})+$') then
+        l_s := replace(l_s, ',', '');                      -- 1,000 / 12,345,678
+      else
+        l_s := replace(l_s, ',', '.');                     -- 12,5
+      end if;
+    end if;
+    if not regexp_like(l_s, '^[-+]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][-+]?[0-9]+)?$') then
+      p_out := null;
+      return false;
+    end if;
+    p_out := to_number(replace(l_s, '.', l_dec));
     return true;
   exception
     when others then
@@ -1131,7 +1157,7 @@ create or replace package body xxcr_rollout_pkg as
       14474,
       null,
       null,
-      24,
+      36,
       'N',
       null,
       'DRAFT'
@@ -1148,7 +1174,7 @@ create or replace package body xxcr_rollout_pkg as
     p_tgt_org_id      in  number   default null,
     p_tgt_bsv         in  varchar2 default null,
     p_awp_seg7_re     in  varchar2 default '^1[0-9]{3}$',
-    p_active_months   in  number   default 24,
+    p_active_months   in  number   default 36,
     p_description     in  varchar2 default null,
     p_new_project_id  out number
   ) is
@@ -1158,7 +1184,7 @@ create or replace package body xxcr_rollout_pkg as
     l_name     varchar2(200);
     l_bsv      varchar2(30)   := trim(p_tgt_bsv);
     l_re       varchar2(60)   := nvl(trim(p_awp_seg7_re), '^1[0-9]{3}$');
-    l_mths     number         := nvl(p_active_months, 24);
+    l_mths     number         := nvl(p_active_months, 36);
     l_cnt      pls_integer;
     l_id       number;
   begin
@@ -1230,7 +1256,7 @@ create or replace package body xxcr_rollout_pkg as
   -- 3. Core Extract from @ADG (100% DRIVING_SITE Remote Execution)
   --    Extracts ALL Customers, Sites, Site Uses, GL Accounts & Contacts related
   --    to AWP (Segment 7 matching filter_awp_seg7_re, default ^1[0-9]{3}$)
-  --    across AR (24M or Open AR), Open Sales Orders, and Active Service/Warranty
+  --    across AR (36M or Open AR), Open Sales Orders, and Active Service/Warranty
   --    Contracts in the Source Ledger / Operating Unit.
   ------------------------------------------------------------------------------
   procedure get_project_work_counts(
@@ -1485,7 +1511,7 @@ create or replace package body xxcr_rollout_pkg as
     select * into l_proj from xxcr_projects where project_id = p_project_id;
 
     l_max_cust      := l_proj.max_customers; -- NULL means ALL qualifying customers
-    l_active_months := nvl(l_proj.filter_active_months, 24);
+    l_active_months := nvl(l_proj.filter_active_months, 36);
     l_cutoff_date   := add_months(trunc(sysdate), -l_active_months);
     l_awp_re        := nvl(trim(l_proj.filter_awp_seg7_re), '^1[0-9]{3}$');
     l_name_filter   := upper(trim(l_proj.filter_cust_name_like));
@@ -1498,6 +1524,7 @@ create or replace package body xxcr_rollout_pkg as
        and status in ('APPLIED', 'APPLIED_WITH_ERRORS');
     delete from xxcr_val_errors    where project_id = p_project_id;
     delete from xxcr_duplicates    where project_id = p_project_id;
+    delete from xxcr_stg_edit_log  where project_id = p_project_id;
     delete from xxcr_stg_contacts  where project_id = p_project_id;
     delete from xxcr_stg_site_uses where project_id = p_project_id;
     delete from xxcr_stg_sites     where project_id = p_project_id;
@@ -1525,7 +1552,7 @@ create or replace package body xxcr_rollout_pkg as
                sum(aer_cnt) as aerials_cnt,
                sum(oth_cnt) as other_cnt
           from (
-            -- 1. AR Revenue Distributions (24M or Open AR) with Segment 7 matching AWP
+            -- 1. AR Revenue Distributions (36M or Open AR) with Segment 7 matching AWP
             select decode(g.n, 1, t.bill_to_site_use_id, t.ship_to_site_use_id) as su_id,
                    sign(t.aer_lines) as aer_cnt,
                    sign(t.oth_lines) as oth_cnt
@@ -2473,7 +2500,7 @@ create or replace package body xxcr_rollout_pkg as
     -- OU Account Relationships, Bill-To Profile Controls, IBY/AR Payment Instruments, Mobile/Fax, Sibling Site Uses)
     enrich_project_api_data(p_project_id);
 
-    -- Populate per-Site-Use & rolled-up per-Site Open AR, 24m Trx & Open SO counts from @ADG
+    -- Populate per-Site-Use & rolled-up per-Site Open AR, 36m Trx & Open SO counts from @ADG
     refresh_site_activity(p_project_id);
 
     -- Apply cross-OU mapping rules, delta tracking, duplicate scan, and validation
@@ -3306,7 +3333,7 @@ create or replace package body xxcr_rollout_pkg as
   begin
     xxcr_ctx_pkg.begin_system_update;
     select * into l_proj from xxcr_projects where project_id = p_project_id;
-    l_active_months := nvl(l_proj.filter_active_months, 24);
+    l_active_months := nvl(l_proj.filter_active_months, 36);
     l_cutoff_date   := add_months(trunc(sysdate), -l_active_months);
 
     update xxcr_stg_site_uses
@@ -3344,7 +3371,7 @@ create or replace package body xxcr_rollout_pkg as
                and ps.amount_due_remaining <> 0
              group by ps.customer_site_use_id
             union all
-            -- 2. Recent AR Invoices (24m) across BILL_TO and SHIP_TO Site Uses
+            -- 2. Recent AR Invoices (36m) across BILL_TO and SHIP_TO Site Uses
             select decode(g.n, 1, trx.bill_to_site_use_id, trx.ship_to_site_use_id) as su_id,
                    0 as open_ar_amt,
                    count(distinct trx.customer_trx_id) as trx_cnt,
@@ -3386,7 +3413,7 @@ create or replace package body xxcr_rollout_pkg as
        where project_id = p_project_id
          and src_site_use_id = l_su_act(i).site_use_id;
 
-    -- Roll up Site-Use Open AR, 24m Trx Count, Open SO Count, and Latest Activity Date onto Parent Sites
+    -- Roll up Site-Use Open AR, 36m Trx Count, Open SO Count, and Latest Activity Date onto Parent Sites
     merge into xxcr_stg_sites s
     using (
       select stg_site_id,
@@ -3999,7 +4026,7 @@ create or replace package body xxcr_rollout_pkg as
      where project_id = p_project_id
        and resolution_action = 'OPEN';
 
-    -- 5.1 Customer-Level Intra-Batch Duplicates (Ranked by Open AR > 24m Trx > Credit Limit)
+    -- 5.1 Customer-Level Intra-Batch Duplicates (Ranked by Open AR > 36m Trx > Credit Limit)
     insert into xxcr_duplicates (
       project_id, entity_level, stg_row_id, account_number, site_ref_code,
       match_scope, match_rule, similarity_score,
@@ -4069,7 +4096,7 @@ create or replace package body xxcr_rollout_pkg as
       )
      where rn = 1;
 
-    -- 5.2 Address / Site-Level Duplicates (Ranked by Open AR > 24m Trx + Open SO > Primary Site Use > Last Activity)
+    -- 5.2 Address / Site-Level Duplicates (Ranked by Open AR > 36m Trx + Open SO > Primary Site Use > Last Activity)
     insert into xxcr_duplicates (
       project_id, entity_level, stg_row_id, account_number, site_ref_code,
       match_scope, match_rule, similarity_score,
@@ -5515,10 +5542,24 @@ create or replace package body xxcr_rollout_pkg as
     p_entity_level in varchar2,
     p_stg_row_id   in number
   ) return varchar2 is
+    -- R9: returns the CURRENT user when they edited this row at any time (xxcr_stg_edit_log),
+    -- otherwise the last editor recorded on the row. Callers compare the result with the current user.
+    l_user   varchar2(100) := upper(trim(coalesce(sys_context('APEX$SESSION','APP_USER'), user)));
     l_editor varchar2(100);
+    l_cnt    pls_integer := 0;
   begin
     if p_stg_row_id is null then
       return null;
+    end if;
+    select count(*)
+      into l_cnt
+      from xxcr_stg_edit_log l
+     where l.entity_level = p_entity_level
+       and l.stg_row_id   = p_stg_row_id
+       and l.edited_by    = l_user
+       and rownum = 1;
+    if l_cnt > 0 then
+      return l_user;
     end if;
 
     if p_entity_level = 'CUSTOMER' then
@@ -5548,6 +5589,9 @@ create or replace package body xxcr_rollout_pkg as
       into l_last_ext
       from xxcr_projects
      where project_id = p_project_id;
+    -- R9: any edit by this user since extraction (edit history), not only rows where they are the last editor
+    select count(*) into l_cnt from xxcr_stg_edit_log      where project_id = p_project_id and edited_by = l_user and edited_at > l_last_ext and rownum = 1;
+    if l_cnt > 0 then return true; end if;
 
     select count(*) into l_cnt from xxcr_stg_customers     where project_id = p_project_id and upper(user_updated_by) = l_user and user_updated_at > l_last_ext and rownum = 1;
     if l_cnt > 0 then return true; end if;
@@ -6136,7 +6180,7 @@ create or replace package body xxcr_rollout_pkg as
     add_str('O1', 'Overall Credit Limit', 1);
     add_str('P1', 'Order Credit Limit', 1);
     add_str('Q1', 'Open AR (AUD)', 1);
-    add_str('R1', '24m Trx Cnt', 1);
+    add_str('R1', nvl(l_proj.filter_active_months, 36) || 'm Trx Cnt', 1);
     add_str('S1', 'Dup Role', 1);
     add_str('T1', 'Duplicates', 1);
     add_str('U1', 'Val Status', 1);
@@ -6235,7 +6279,7 @@ create or replace package body xxcr_rollout_pkg as
     add_str('I1', 'Dup Role', 1);
     add_str('J1', 'Duplicates', 1);
     add_str('K1', 'Open AR (AUD)', 1);
-    add_str('L1', '24m Trx Cnt', 1);
+    add_str('L1', nvl(l_proj.filter_active_months, 36) || 'm Trx Cnt', 1);
     add_str('M1', 'Open SO Cnt', 1);
     add_str('N1', 'Last Activity Date', 1);
     add_str('O1', 'Address Mode', 1);
@@ -6364,7 +6408,7 @@ create or replace package body xxcr_rollout_pkg as
     add_str('O1', 'Dup Role', 1);
     add_str('P1', 'Duplicates', 1);
     add_str('Q1', 'Open AR (AUD)', 1);
-    add_str('R1', '24m Trx Cnt', 1);
+    add_str('R1', nvl(l_proj.filter_active_months, 36) || 'm Trx Cnt', 1);
     add_str('S1', 'Open SO Cnt', 1);
     add_str('T1', 'Last Activity Date', 1);
     add_str('U1', 'Bill-To Location', 1);

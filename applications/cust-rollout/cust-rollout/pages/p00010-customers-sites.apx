@@ -1302,7 +1302,7 @@ page 10 (
         column SRC_TRX_CNT_RECENT (
             type: displayOnly
             heading {
-                heading: 24m Trx Cnt
+                heading: 36m Trx Cnt
                 alignment: end
             }
             layout {
@@ -3142,7 +3142,7 @@ page 10 (
         column SRC_TRX_CNT_RECENT (
             type: displayOnly
             heading {
-                heading: 24m Trx Cnt
+                heading: 36m Trx Cnt
                 alignment: end
             }
             layout {
@@ -4060,7 +4060,7 @@ page 10 (
         column SRC_TRX_CNT_RECENT (
             type: displayOnly
             heading {
-                heading: 24m Trx Cnt
+                heading: 36m Trx Cnt
                 alignment: end
             }
             layout {

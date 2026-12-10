@@ -33,7 +33,10 @@ page 50 (
             location: localDatabase
             tableName: XXCR_VAL_ERRORS
             whereClause: project_id = :P0_PROJECT_ID
-            pageItemsToSubmit: P0_PROJECT_ID,P50_ADMIN_OVERRIDE_YN
+            pageItemsToSubmit: [
+                P0_PROJECT_ID
+                P50_ADMIN_OVERRIDE_YN
+            ]
         }
         layout {
             sequence: 20
@@ -381,6 +384,11 @@ page 50 (
         label {
             label: Admin Break-Glass Override (Bypass Maker-Checker for Self-Edited Rows — Audited)
         }
+        settings {
+            useDefaults: false
+            checkedValue: Y
+            uncheckedValue: N
+        }
         layout {
             sequence: 10
             region: @buttons
@@ -390,11 +398,6 @@ page 50 (
         appearance {
             template: @/optional-floating
             templateOptions: #DEFAULT#
-        }
-        settings {
-            useDefaults: false
-            checkedValue: Y
-            uncheckedValue: N
         }
         default {
             type: static
