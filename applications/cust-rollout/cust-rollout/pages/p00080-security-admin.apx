@@ -1,7 +1,7 @@
 page 80 (
-    name: Security, Roles & SoD
+    name: Users & Permissions
     alias: SECURITY-ADMIN
-    title: 5. Security, EBS Users & Segregation of Duties (SoD)
+    title: 6. Users & Permissions
     appearance {
         pageTemplate: @/standard
         templateOptions: #DEFAULT#
@@ -14,24 +14,37 @@ page 80 (
     }
 
     region audit-ig (
-        name: EBS Authentication & SoD Security Audit Log (XXCR_ACCESS_AUDIT)
-        title: EBS Login, Role Provisioning, Project Creation & Finance Sign-Off Audit Trail
+        name: Activity Log
+        title: Activity Log (Logins, Role Changes, Uploads & Approvals)
         type: interactiveGrid
         source {
             location: localDatabase
             type: sqlQuery
             sqlQuery:
                 ```sql
-                select a.audit_id,
-                       to_char(a.event_ts, 'YYYY-MM-DD HH24:MI:SS') as event_time,
-                       a.actor,
-                       a.event_code,
-                       a.subject_user,
-                       p.project_code,
-                       a.details
-                  from xxcr_access_audit a
-                  left join xxcr_projects p on p.project_id = a.project_id
-                 order by a.audit_id desc
+                select audit_id, event_time, actor, event_code, subject_user, project_code, details
+                  from (
+                    select a.audit_id,
+                           to_char(a.event_ts, 'YYYY-MM-DD HH24:MI:SS') as event_time,
+                           a.actor,
+                           a.event_code,
+                           a.subject_user,
+                           p.project_code,
+                           a.details
+                      from xxcr_access_audit a
+                      left join xxcr_projects p on p.project_id = a.project_id
+                    union all
+                    select -t.audit_id as audit_id,
+                           to_char(t.action_on, 'YYYY-MM-DD HH24:MI:SS') as event_time,
+                           upper(t.actor_email) as actor,
+                           'TMS_' || t.action_name || '_' || t.action_status as event_code,
+                           upper(t.target_email) as subject_user,
+                           'APP_400_TMS' as project_code,
+                           substr(t.action_detail, 1, 1000) as details
+                      from xx_tms_admin_audit t
+                     where t.application_code = 'CUST_ROLLOUT'
+                  )
+                 order by event_time desc, audit_id desc
                 ```
         }
         layout {
@@ -231,7 +244,7 @@ page 80 (
         title: Central TMS Authentication Governance (Managed in App 400)
         type: staticContent
         source {
-            htmlCode: <p style="margin:0 0 .75rem;color:var(--ut-component-text-muted-color);font-size:.9rem;">App 600 authentication and application admission (<span style="font-family:Consolas,monospace;">CUST_ROLLOUT</span>) are governed centrally in <strong>TMS Administration Console (App 400)</strong> via <span style="font-family:Consolas,monospace;">XX_TMS_SECURITY_PKG.AUTHENTICATE_EBS</span> against Production EBS (<span style="font-family:Consolas,monospace;">https://erptex.terex.com/OA_HTML/AppsLocalLogin.jsp</span>) with a 3-strike / 15-minute EBS lockout shield. Users granted <span style="font-family:Consolas,monospace;">CUST_ROLLOUT</span> in App 400 enter App 600 as <strong>Read-Only Viewer</strong> by default unless elevated or overridden here.</p>
+            htmlCode: <p style="margin:0 0 .75rem;color:var(--ut-component-text-muted-color);font-size:.9rem;">Login access to this app is controlled in <strong>TMS Admin (App 400)</strong> using each user's normal Windows / EBS login (with 3-strike lockout protection). Anyone given access there starts as <strong>View-Only</strong> until an administrator assigns a role here.</p>
         }
         layout {
             sequence: 10
@@ -245,20 +258,20 @@ page 80 (
     )
 
     region proj-acc-form-reg (
-        name: Assign Per-Project Role Override (Source OU Isolation)
-        title: Assign Per-Project Role Override (Multi-OU Segregation of Duties)
+        name: Assign a Project-Specific Role
+        title: Assign a Project-Specific Role (Limit or Customize Access per Project)
         type: staticContent
         source {
             htmlCode:
                 ```html
-                <p style="margin:0 0 .75rem;color:var(--ut-component-text-muted-color);font-size:.9rem;">Grant a user access to a specific Source OU conversion project (when <span style="font-family:Consolas,monospace;">All Projects = N</span>), or override their global role on a specific project &mdash; for example, a user can be <strong>DATA_STEWARD</strong> on Australia OU 14474 and <strong>VIEWER</strong> (or <strong>Revoked</strong>) on another region's conversion project. <strong>Scope Note:</strong> Per-project role overrides on Tab 2 govern all capabilities inside that Conversion Project (Extract from @ADG, Target OU/BSV, Bulk Remap, Data Editing, and Warning Sign-Off), whereas <strong>Global SoD Role = ROLLOUT_ADMIN</strong> on Tab 1 additionally grants app-wide User/Security Administration (Page 80) and New Project Creation.</p>
+                <p style="margin:0 0 .75rem;color:var(--ut-component-text-muted-color);font-size:.9rem;">Use this to give a user access to a specific project (when their main setting is <em>Selected Projects Only</em>), or to lower their role on one project &mdash; for example, letting someone edit data on Australia while being <strong>View-Only</strong> (or blocked) on another region. A project role cannot be higher than a user's main role on Tab 1.</p>
                 <script>
                 document.addEventListener('DOMContentLoaded', function() {
                   var p = document.getElementById('P80_ACC_PROJECT_ID');
                   var u = document.getElementById('P80_ACC_USERNAME');
                   function reloadAcc() {
                     if (p && u && p.value && u.value) {
-                      apex.submit({ request: 'LOAD_PROJ_ACC', showWait: true });
+                      apex.submit({ request: 'LOAD_PROJ_ACC', showWait: true, ignoreChange: true });
                     }
                   }
                   if (p && !p.dataset.xxcrBound) { p.dataset.xxcrBound = 'Y'; p.addEventListener('change', reloadAcc); }
@@ -569,11 +582,11 @@ page 80 (
     )
 
     region sec-hero (
-        name: EBS Authentication & Segregation of Duties Administration
-        title: 5. EBS Credentials, Multi-Project Access & Segregation of Duties (SoD)
+        name: Users, Roles & Activity Log
+        title: 6. Users, Roles & Activity Log
         type: staticContent
         source {
-            htmlCode: Manage App 600 Maker-Checker Segregation of Duties roles (ROLLOUT_ADMIN, FINANCE_APPROVER, DATA_STEWARD, VIEWER) and per-project Source OU access overrides. Central EBS login &amp; CUST_ROLLOUT admission are governed in App 400; login/SoD audit history is shown below.
+            htmlCode: Choose who can view data, edit customers in Excel, approve warnings, or manage projects. Login access itself is granted in TMS Admin (App 400).
         }
         layout {
             sequence: 10
@@ -637,42 +650,35 @@ page 80 (
                       <td><span class="sod-yes">ALLOWED</span></td>
                     </tr>
                     <tr>
-                      <td><strong>Download Connected 8-Tab Excel Workbook (.xlsx)</strong> (Pages 1, 10, 90)</td>
+                      <td><strong>Download Workbook 1 (Duplicate Review) &amp; Workbook 2 (Master Data .xlsx)</strong> (Pages 1, 10, 40, 90)</td>
                       <td><span class="sod-yes">ALLOWED</span></td>
                       <td><span class="sod-yes">ALLOWED</span></td>
                       <td><span class="sod-yes">ALLOWED</span></td>
                       <td><span class="sod-yes">ALLOWED</span></td>
                     </tr>
                     <tr>
-                      <td><strong>Create New Conversion Project (Another Source OU)</strong> (Page 1)</td>
+                      <td><strong>Create or Delete Conversion Projects (Source OU Isolation)</strong> (Page 1)</td>
                       <td><span class="sod-yes">ALLOWED</span></td>
                       <td><span class="sod-no">BLOCKED</span></td>
                       <td><span class="sod-no">BLOCKED</span></td>
                       <td><span class="sod-no">BLOCKED</span></td>
                     </tr>
                     <tr>
-                      <td><strong>Execute Fresh @ADG Extract (Rebuilds Project Staging)</strong> (Page 1)</td>
+                      <td><strong>Execute Fresh @ADG Extract, Clear Extract Data &amp; Optional Bedrock AI Scan</strong> (Pages 1, 40)</td>
                       <td><span class="sod-yes">ALLOWED</span></td>
                       <td><span class="sod-no">BLOCKED</span></td>
                       <td><span class="sod-no">BLOCKED</span></td>
                       <td><span class="sod-no">BLOCKED</span></td>
                     </tr>
                     <tr>
-                      <td><strong>Edit Customers, Credit Limits, Addresses, Site Uses &amp; Contacts Inline</strong> (Page 10)</td>
+                      <td><strong>Inspect Read-Only Staging Grids &amp; Upload Workbook 2 (Master Data .xlsx)</strong> (Page 10)</td>
                       <td><span class="sod-yes">ALLOWED</span></td>
                       <td><span class="sod-yes">ALLOWED (Maker)</span></td>
                       <td><span class="sod-no">BLOCKED (SoD)</span></td>
                       <td><span class="sod-no">BLOCKED</span></td>
                     </tr>
                     <tr>
-                      <td><strong>Upload Modified Connected 8-Tab Excel Workbook (.xlsx)</strong> (Page 10 Tab 8)</td>
-                      <td><span class="sod-yes">ALLOWED</span></td>
-                      <td><span class="sod-yes">ALLOWED (Maker)</span></td>
-                      <td><span class="sod-no">BLOCKED (SoD)</span></td>
-                      <td><span class="sod-no">BLOCKED</span></td>
-                    </tr>
-                    <tr>
-                      <td><strong>Run Duplicate Scan, Auto-Exclude Dormant Dups &amp; Resolve Duplicates</strong> (Page 40)</td>
+                      <td><strong>Run SQL Duplicate Scan &amp; Upload/Merge Workbook 1 (Duplicate Review .xlsx)</strong> (Page 40)</td>
                       <td><span class="sod-yes">ALLOWED</span></td>
                       <td><span class="sod-yes">ALLOWED (Maker)</span></td>
                       <td><span class="sod-no">BLOCKED (SoD)</span></td>
@@ -715,8 +721,8 @@ page 80 (
     )
 
     region tab-audit (
-        name: 4. Security & Login Audit Trail
-        title: 4. Security & Login Audit Trail
+        name: 4. Activity Log
+        title: 4. Activity Log
         type: staticContent
         layout {
             sequence: 40
@@ -734,8 +740,8 @@ page 80 (
     )
 
     region tab-proj-access (
-        name: 2. Per-Project Access Overrides
-        title: 2. Per-Project Access Overrides
+        name: 2. Project-Specific Roles
+        title: 2. Project-Specific Roles
         type: staticContent
         layout {
             sequence: 20
@@ -753,8 +759,8 @@ page 80 (
     )
 
     region tab-sod-matrix (
-        name: 3. SoD Matrix & Auth Governance
-        title: 3. SoD Matrix & Auth Governance
+        name: 3. What Each Role Can Do
+        title: 3. What Each Role Can Do
         type: staticContent
         layout {
             sequence: 30
@@ -772,8 +778,8 @@ page 80 (
     )
 
     region tab-users (
-        name: 1. EBS Users & Global Roles
-        title: 1. EBS Users & Global Roles
+        name: 1. Users & Main Roles
+        title: 1. Users & Main Roles
         type: staticContent
         layout {
             sequence: 10
@@ -791,11 +797,11 @@ page 80 (
     )
 
     region user-form-reg (
-        name: Provision or Update Oracle EBS User
-        title: Provision or Update Oracle EBS User & Global SoD Role
+        name: Add or Update a User Role
+        title: Add or Update a User's Main Role
         type: staticContent
         source {
-            htmlCode: <p style="margin:0 0 .75rem;color:var(--ut-component-text-muted-color);font-size:.9rem;">Users sign in on Page 9999 with their live <strong>Oracle EBS username &amp; password</strong> (verified over HTTPS against EBS <span style="font-family:Consolas,monospace;">/OA_HTML/AppsLocalLogin.jsp</span>). Leave Full Name / Email blank to auto-populate from <span style="font-family:Consolas,monospace;">FND_USER@ADG</span> when available.</p>
+            htmlCode: <p style="margin:0 0 .75rem;color:var(--ut-component-text-muted-color);font-size:.9rem;">Users sign in with their normal <strong>Windows / TMS username and password</strong>. First grant them access in TMS Admin (App 400), then assign their role here. Leave Full Name and Email blank to fill them in automatically.</p>
         }
         layout {
             sequence: 10
@@ -809,8 +815,8 @@ page 80 (
     )
 
     region users-ig (
-        name: Provisioned Oracle EBS Users (XXCR_APP_USERS)
-        title: Provisioned Oracle EBS Users & Global SoD Roles
+        name: Current Users & Roles
+        title: Current Users & Their Main Roles
         type: interactiveGrid
         source {
             location: localDatabase
@@ -839,7 +845,7 @@ page 80 (
                                         and ua.user_name in (lower(tu.ebs_user_name), nvl(tu.local_user_email, lower(tu.ebs_user_name)))
                                    )
                                  )
-                            ) then ' [No App 400 Access]' end as role_display,
+                            ) then ' [Unusable — No App 400 Access]' end as role_display,
                        u.all_projects_yn,
                        coalesce(
                          (select listagg(p.project_code || ': ' || xxcr_security_pkg.role_label(pa.project_role_code)
@@ -1241,7 +1247,7 @@ page 80 (
     pageItem P80_ACC_PROJECT_ID (
         type: selectList
         label {
-            label: Conversion Project (Source OU)
+            label: Project
         }
         lov {
             type: sqlQuery
@@ -1262,7 +1268,7 @@ page 80 (
             columnSpan: 4
         }
         appearance {
-            template: @/optional-floating
+            template: @/required-floating
             templateOptions: #DEFAULT#
         }
     )
@@ -1298,7 +1304,7 @@ page 80 (
     pageItem P80_ACC_USERNAME (
         type: selectList
         label {
-            label: Provisioned EBS User
+            label: User
         }
         lov {
             type: sqlQuery
@@ -1306,6 +1312,24 @@ page 80 (
                 ```sql
                 select u.user_name
                        || ' (Global: ' || u.role_code
+                       || case when not exists (
+                            select 1
+                              from xx_tms_users tu
+                             where tu.ebs_user_name = u.user_name
+                               and tu.enabled_yn = 'Y'
+                               and (
+                                 tu.is_console_admin_yn = 'Y'
+                                 or exists (
+                                   select 1
+                                     from xx_tms_application ta
+                                     join xx_tms_user_access ua
+                                       on ua.application_code = ta.application_code
+                                    where ta.apex_application_id = 600
+                                      and ta.enabled_yn = 'Y'
+                                      and ua.user_name in (lower(tu.ebs_user_name), nvl(tu.local_user_email, lower(tu.ebs_user_name)))
+                                 )
+                               )
+                          ) then ' [Unusable — No App 400 Access]' end
                        || coalesce(
                             (select ' | Overrides: ' || listagg(p.project_code || '=' || pa.project_role_code || case when pa.enabled_yn = 'N' then '[OFF]' end, ', ')
                                       within group (order by p.project_id)
@@ -1318,6 +1342,7 @@ page 80 (
                        || ')' as d,
                        u.user_name as r
                   from xxcr_app_users u
+                 where u.enabled_yn = 'Y'
                 union all
                 select tu.ebs_user_name || ' (Global: VIEWER [Default from TMS] | All Projects)' as d,
                        tu.ebs_user_name as r
@@ -1353,7 +1378,7 @@ page 80 (
             columnSpan: 3
         }
         appearance {
-            template: @/optional-floating
+            template: @/required-floating
             templateOptions: #DEFAULT#
         }
     )
@@ -1361,11 +1386,11 @@ page 80 (
     pageItem P80_ALL_PROJECTS_YN (
         type: selectList
         label {
-            label: Project Scope
+            label: Which Projects?
         }
         lov {
             type: staticValues
-            staticValues: STATIC:All Conversion Projects (Y);Y,Assigned Projects Only — Tab 2 (N);N
+            staticValues: STATIC:All Projects;Y,Selected Projects Only (Set on Tab 2);N
             displayExtraValues: false
             displayNullValue: false
         }
@@ -1407,11 +1432,11 @@ page 80 (
     pageItem P80_ENABLED_YN (
         type: selectList
         label {
-            label: Login Status
+            label: Account Active?
         }
         lov {
             type: staticValues
-            staticValues: STATIC:Enabled (Y);Y,Disabled (N);N
+            staticValues: STATIC:Active;Y,Disabled;N
             displayExtraValues: false
             displayNullValue: false
         }
@@ -1435,7 +1460,7 @@ page 80 (
     pageItem P80_FULL_NAME (
         type: textField
         label {
-            label: Full Name (Optional — Auto-Lookup from @ADG)
+            label: Full Name (Optional — Fills Automatically)
         }
         layout {
             sequence: 50
@@ -1452,7 +1477,7 @@ page 80 (
     pageItem P80_NOTES (
         type: textField
         label {
-            label: Business Team / Approval Notes (Optional)
+            label: Notes (Optional)
         }
         layout {
             sequence: 70
@@ -1470,11 +1495,11 @@ page 80 (
     pageItem P80_ROLE_CODE (
         type: selectList
         label {
-            label: Global Segregation of Duties (SoD) Role
+            label: Main Role
         }
         lov {
             type: staticValues
-            staticValues: STATIC:Data Steward — Maker (Edit Data, Excel & Duplicates);DATA_STEWARD,Finance Approver — Checker (Target OU/BSV & Sign Off Warnings);FINANCE_APPROVER,Read-Only Viewer (Inspect & Download Excel);VIEWER,Rollout Administrator — IT / Conversion Lead;ROLLOUT_ADMIN
+            staticValues: STATIC:Data Editor (Upload Excel & Bulk Defaults);DATA_STEWARD,Finance Approver (Set Target OU/BSV & Approve Warnings);FINANCE_APPROVER,View-Only (Browse & Download Excel);VIEWER,Administrator (Full Access & Manage Projects);ROLLOUT_ADMIN
             displayExtraValues: false
             displayNullValue: false
         }
@@ -1498,7 +1523,7 @@ page 80 (
     pageItem P80_USERNAME (
         type: textField
         label {
-            label: EBS Username (e.g. FIRST.LAST)
+            label: Username (e.g. JOHN.SMITH)
         }
         layout {
             sequence: 10
@@ -1507,7 +1532,7 @@ page 80 (
             columnSpan: 3
         }
         appearance {
-            template: @/optional-floating
+            template: @/required-floating
             templateOptions: #DEFAULT#
             valuePlaceholder: FIRST.LAST
         }
@@ -1515,7 +1540,7 @@ page 80 (
 
     button btn-save-proj-acc (
         buttonName: SAVE_PROJ_ACC
-        label: Save Project Access Override
+        label: Save Project Role
         layout {
             sequence: 10
             region: @proj-acc-form-reg
@@ -1537,7 +1562,7 @@ page 80 (
 
     button btn-save-user (
         buttonName: SAVE_USER
-        label: Save EBS User & Role
+        label: Save User Role
         layout {
             sequence: 10
             region: @user-form-reg
@@ -1554,6 +1579,78 @@ page 80 (
         }
         behavior {
             warnOnUnsavedChanges: doNotCheck
+        }
+    )
+
+    validation val-p80-acc-project-req (
+        name: Override Project Required
+        execution {
+            sequence: 30
+        }
+        validation {
+            type: itemIsNotNull
+            item: P80_ACC_PROJECT_ID
+        }
+        error {
+            errorMessage: Select the conversion project for this per-project role.
+            associatedItem: @P80_ACC_PROJECT_ID
+        }
+        serverSideCondition {
+            whenButtonPressed: @btn-save-proj-acc
+        }
+    )
+
+    validation val-p80-acc-user-req (
+        name: Override User Required
+        execution {
+            sequence: 40
+        }
+        validation {
+            type: itemIsNotNull
+            item: P80_ACC_USERNAME
+        }
+        error {
+            errorMessage: Select the EBS user for this per-project role.
+            associatedItem: @P80_ACC_USERNAME
+        }
+        serverSideCondition {
+            whenButtonPressed: @btn-save-proj-acc
+        }
+    )
+
+    validation val-p80-username-fmt (
+        name: EBS Username Format
+        execution {
+            sequence: 20
+        }
+        validation {
+            plsqlExpression: "length(trim(:P80_USERNAME)) <= 100 and regexp_like(upper(trim(:P80_USERNAME)), '^[A-Z0-9][A-Z0-9._-]*$')"
+        }
+        error {
+            errorMessage: EBS username can only contain letters, digits, dots, underscores and hyphens, with no spaces (e.g. FIRST.LAST).
+            associatedItem: @P80_USERNAME
+        }
+        serverSideCondition {
+            type: expression
+            plsqlExpression: :REQUEST = 'SAVE_USER' and :P80_USERNAME is not null
+        }
+    )
+
+    validation val-p80-username-req (
+        name: EBS Username Required
+        execution {
+            sequence: 10
+        }
+        validation {
+            type: itemIsNotNull
+            item: P80_USERNAME
+        }
+        error {
+            errorMessage: Enter the EBS username to provision or update (e.g. FIRST.LAST).
+            associatedItem: @P80_USERNAME
+        }
+        serverSideCondition {
+            whenButtonPressed: @btn-save-user
         }
     )
 
@@ -1630,7 +1727,7 @@ page 80 (
                               from xxcr_app_users
                              where user_name = upper(trim(:P80_ACC_USERNAME))
                           ) loop
-                            :P80_ACC_ROLE_CODE  := u.role_code;
+                            :P80_ACC_ROLE_CODE  := case when u.role_code in ('DATA_STEWARD', 'FINANCE_APPROVER', 'VIEWER') then u.role_code else 'VIEWER' end;
                             :P80_ACC_ENABLED_YN := 'Y';
                             :P80_ACC_NOTES      := null;
                             l_role_found        := true;

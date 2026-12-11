@@ -41,7 +41,7 @@ Process observation (not a code bug): `XXCR_APP_USERS` has 3 enabled ROLLOUT_ADM
 | Item | Live value |
 |---|---|
 | App AI service | `AWS Bedrock GPT-6.1 Sol` (`aws-bedrock-gpt-6-1-sol`, workspace default, OpenAI Responses API). Last HTTP 200 on 8 Dec; 403s on 6 Dec |
-| Other services | Opus 5.5 and Haiku 4.5 returned 200 today; Sonnet 4.6 one 200. Sonnet 5.5 and Haiku 5.5 returned 403 at 16:32 (one try each), which probably means Bedrock model access isn't enabled for them |
+| Other services | Opus 5.5 and Haiku 4.5 returned 200 today; Sonnet 4.6 one 200. Sonnet 5.5 and Haiku 5.5 returned 403: the user confirmed they are **not enabled** in Bedrock |
 | Consent message | empty |
 | AI agents | none in the workspace |
 | API available | `APEX_AI.GENERATE` (`p_system_prompt`, `p_service_static_id`, `p_response_json_schema`, `p_tools`, `p_model`, `p_reasoning_effort`), `APEX_AI.CHAT`, agent overloads, `GET_VECTOR_EMBEDDINGS`, consent APIs (from `DESC APEX_AI` on AWS) |
@@ -60,5 +60,36 @@ Live backlog for project 1: 4,778 open duplicate rows and 4,845 findings.
 - **Data leaving the DB:** cleared by the user on 2026-12-10 (no issue sending staging data to Bedrock `us-east-1`). Payment instruments stay in the extract (the user needs them); only AI prompts leave them out by default (masked fields can be added if a feature needs them).
 - Set the app's AI consent message (it's empty).
 - Put all AI calls in a new `XXCR_AI_PKG` (AGENTS.md: logic in packages). AI writes suggestions only, never staging rows.
-- Pick the service per call with `p_service_static_id`: `aws-anthropic-haiku-4-5` for batches, Opus 5.5 for explanations. Fix the 403s if you want Sonnet/Haiku 5.5.
-- To verify: calling `APEX_AI` from a `DBMS_SCHEDULER` batch probably needs `apex_session.create_session(600, …)` first.
+- Pick the service per call with `p_service_static_id`. Decision 2026-12-10: Opus 5.5 for the duplicate review (a one-off run, so cost is not a concern). Sonnet 5.5 and Haiku 5.5 are not enabled.
+- Calling `APEX_AI` outside APEX needs `apex_session.create_session(600, …)` first. `XXCR_AI_PKG.review_duplicates` does this when given `p_run_as`.
+
+## 4. Duplicate second opinion: BUILT and piloted 2026-12-10 (user go-ahead for steps 1–3)
+
+- **Deployed:** [sql/15_xxcr_ai_dup_review.sql](../../sql/15_xxcr_ai_dup_review.sql) creates table `XXCR_AI_DUP_SUGGESTIONS` and package `XXCR_AI_PKG`, both VALID. Page 40 has a new read-only "AI Second Opinion" grid, a `P40_AI_MIN_CONF` field (default 90), and an Apply button and process (`@can-edit-data`). The existing duplicates grid is unchanged. The repo page 40 is the re-export.
+- **How it decides:** Opus returns SAME / DIFFERENT / UNSURE plus keep, confidence and reason. Fixed PL/SQL guards turn that into an action:
+  - DIFFERENT → KEEP_BOTH_OVERRIDE.
+  - UNSURE, or keep=CANDIDATE → REVIEW.
+  - SAME customer with open AR or recent transactions → REVIEW.
+  - SAME address with activity → REUSE_EXISTING.
+  - SAME site use with open AR or open orders → REVIEW.
+  - Otherwise → EXCLUDE_DUPLICATE.
+
+  MACHINES vs AFTERMARKET accounts are kept apart with no model call. REVIEW is never applied in bulk. Suggestions are keyed on the pair rather than on `dup_id`, because `find_duplicates` re-creates OPEN rows.
+- **Pilot (5 pairs, project 1, about 4–5 s per call at low reasoning effort):**
+  - AWD vs CLARK Equipment Sales → DIFFERENT, 88%.
+  - TEREX USA, LLC vs TEREX CORPORATION → DIFFERENT, 85%. The name rule had called it a 100% match.
+  - Lot 8 vs Lot 454 Beadon Creek Rd (site and site use) → DIFFERENT, 90%.
+  - 18 Wheeler St Belmont → SAME, 93% → REUSE_EXISTING (active site).
+
+  All 5 match a manual read.
+- **JSON schema mode is unreliable:** 2 of 5 calls with `p_response_json_schema` failed in APEX with ORA-20959 (the reply does not match the schema), and both succeeded prompt-only. The package now defaults to `p_use_schema => 'N'`. With 'Y' it retries prompt-only on ORA-20959; that fallback path hasn't been exercised yet.
+- **Run AI Review button (deployed 2026-12-10 20:2x):** page 40 now has "Run AI Review (Background)" (`@can-admin-project`). `XXCR_AI_PKG.start_review_jobs` clears suggestions orphaned by a re-extract, then starts 6 `DBMS_SCHEDULER` jobs (`XXCR_AI_REV_<project>_<k>`, each `mod(stg_row_id, 6) = k`), each with its own APEX session as the clicking user. It refuses to start while jobs for the project are still running. `P40_AI_STATUS` shows progress on every page load. Excel download is on for the AI grid (only that grid). Expected: about 10 minutes for 800 pairs, unless Bedrock throttles 6 parallel Opus calls.
+- **Not done:** the remaining 795 pairs. They run when a Rollout Admin clicks Run AI Review.
+- **Not tested:** the Apply button (it writes duplicate resolutions), the AI grid in a browser, and the background jobs themselves (no run has been started).
+
+## 5. B7: page 80 raw ORA-20521 (reported by the user 2026-12-10, fixed and deployed 20:2x)
+
+- **Symptom:** "ORA-20521: Enter a valid EBS username and SoD role" when saving on page 80 tab 1. The activity log shows 4 such errors at 19:44–20:06, each a Save with an empty username (after a successful save the form clears the username but keeps the role).
+- **Cause:** `P80_USERNAME` was optional and the page had no validations, so blanks reached `xxcr_security_pkg.save_user`. The per-project form had the same gap (blank project or user gives a raw ORA-20524).
+- **Fix:** 4 validations: username required, username format (letters, digits, `._-@`, no spaces, at most 100 characters), override project required, override user required. All are scoped to their own button. The 3 fields use the required template, and the stale "AppsLocalLogin" help text now describes the TMS login. Verified in `apex_application_page_val`; not clicked through in a browser.
+- **To run the rest:** `begin xxcr_ai_pkg.review_duplicates(p_project_id => 1, p_run_as => '<APP USER>'); end;`. It skips pairs that already have a suggestion and stops after 5 errors in a row.

@@ -2,8 +2,8 @@ page 0 (
     name: Global Page
 
     region global-project-bar (
-        name: Active Conversion Project & Role Context
-        title: Active Conversion Project & Segregation of Duties Role
+        name: Current Project & Your Role
+        title: Current Project & Your Role
         type: staticContent
         source {
             htmlCode:
@@ -14,7 +14,7 @@ page 0 (
                   if (sel && !sel.dataset.xxcrBound) {
                     sel.dataset.xxcrBound = 'Y';
                     sel.addEventListener('change', function() {
-                      apex.submit({ request: 'SWITCH_PROJECT', showWait: true });
+                      apex.submit({ request: 'SWITCH_PROJECT', showWait: true, ignoreChange: true });
                     });
                   }
                 });
@@ -35,14 +35,14 @@ page 0 (
         }
         serverSideCondition {
             type: expression
-            plsqlExpression: :APP_PAGE_ID in (1, 10, 40, 50)
+            plsqlExpression: :APP_PAGE_ID in (1, 5, 10, 40, 50, 90)
         }
     )
 
     pageItem P0_PROJECT_ID (
         type: selectList
         label {
-            label: Active Conversion Project (Source OU -> Target OU | Your SoD Role)
+            label: Current Project (Pick one from the list to switch)
         }
         lov {
             type: sqlQuery
@@ -70,6 +70,9 @@ page 0 (
         appearance {
             template: @/optional-floating
             templateOptions: #DEFAULT#
+        }
+        advanced {
+            warnOnUnsavedChanges: ignore
         }
     )
 

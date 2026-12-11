@@ -4,7 +4,7 @@ lov lov-ebs-profile-classes (
         type: sqlQuery
         sqlQuery:
             ```sql
-            select display_value, return_value
+            select distinct display_value, return_value
               from xxcr_ebs_ref_lovs
              where domain_code = 'PROFILE_CLASS'
                and active_yn = 'Y'

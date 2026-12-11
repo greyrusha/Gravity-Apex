@@ -28,24 +28,33 @@ create or replace package body xxcr_security_pkg as
        and regexp_like(p_username, '^[A-Z0-9][A-Z0-9._@-]*$', 'c');
   end valid_username;
 
-  -- B4 (2026-12-10): SoD rank, used to keep a per-project override at or below the user's global role
-  function role_rank(p_role_code in varchar2) return pls_integer deterministic is
+  -- Wave 1 (H1): True 4-role SoD lattice meet (ROLLOUT_ADMIN top, VIEWER bottom; FINANCE_APPROVER and DATA_STEWARD are incomparable peers)
+  function sod_meet(p_role_a in varchar2, p_role_b in varchar2) return varchar2 deterministic is
+    l_a varchar2(30) := upper(trim(p_role_a));
+    l_b varchar2(30) := upper(trim(p_role_b));
   begin
-    return case p_role_code
-             when 'ROLLOUT_ADMIN'    then 4
-             when 'FINANCE_APPROVER' then 3
-             when 'DATA_STEWARD'     then 2
-             when 'VIEWER'           then 1
-             else 0
-           end;
-  end role_rank;
+    if l_a is null or l_b is null
+       or l_a not in ('ROLLOUT_ADMIN', 'FINANCE_APPROVER', 'DATA_STEWARD', 'VIEWER')
+       or l_b not in ('ROLLOUT_ADMIN', 'FINANCE_APPROVER', 'DATA_STEWARD', 'VIEWER') then
+      return null;
+    end if;
+    if l_a = l_b then
+      return l_a;
+    elsif l_a = 'ROLLOUT_ADMIN' then
+      return l_b;
+    elsif l_b = 'ROLLOUT_ADMIN' then
+      return l_a;
+    else
+      return 'VIEWER';
+    end if;
+  end sod_meet;
 
   function cap_role(p_proj_role in varchar2, p_global_role in varchar2) return varchar2 is
   begin
-    if p_proj_role is null or role_rank(p_proj_role) <= role_rank(p_global_role) then
-      return p_proj_role;
+    if p_proj_role is null then
+      return null;
     end if;
-    return p_global_role;
+    return sod_meet(p_proj_role, p_global_role);
   end cap_role;
 
 
@@ -103,14 +112,21 @@ create or replace package body xxcr_security_pkg as
     p_project_id in number   default null,
     p_user       in varchar2 default null
   ) return varchar2 is
-    l_user         varchar2(100) := upper(trim(nvl(p_user, current_app_user)));
+    -- Wave 1 (M12): When p_user is omitted outside an APEX session, never fall back to schema owner (GL_ACCOUNTS)
+    l_apex_user    varchar2(100) := upper(trim(coalesce(
+                                      sys_context('APEX$SESSION', 'APP_USER'),
+                                      case when apex_application.g_flow_id = c_application_id
+                                           then nullif(upper(trim(apex_application.g_user)), 'NOBODY')
+                                      end
+                                    )));
+    l_user         varchar2(100) := upper(trim(coalesce(p_user, l_apex_user)));
     l_global_role  xxcr_app_users.role_code%type;
     l_all_projects xxcr_app_users.all_projects_yn%type;
     l_user_enabled xxcr_app_users.enabled_yn%type;
     l_proj_role    xxcr_project_access.project_role_code%type;
     l_proj_enabled xxcr_project_access.enabled_yn%type;
   begin
-    if not valid_username(l_user) then
+    if l_user is null or not valid_username(l_user) then
       return null;
     end if;
 
@@ -303,8 +319,8 @@ create or replace package body xxcr_security_pkg as
     l_enabled      varchar2(1)     := case when upper(trim(p_enabled_yn)) = 'N' then 'N' else 'Y' end;
     l_full_name    varchar2(240)   := trim(p_full_name);
     l_email        varchar2(240)   := trim(p_email_address);
-    l_other_admins pls_integer;
-    l_new_rank     pls_integer;
+    l_other_admins pls_integer := 0;
+    l_new_proj_role xxcr_project_access.project_role_code%type;
     l_capped       pls_integer := 0;
   begin
     if not is_admin then
@@ -363,14 +379,21 @@ create or replace package body xxcr_security_pkg as
     end if;
 
     if p_role_code <> 'ROLLOUT_ADMIN' or l_enabled <> 'Y' then
-      select count(*)
-        into l_other_admins
-        from xxcr_app_users
-       where user_name <> l_user
-         and role_code = 'ROLLOUT_ADMIN'
-         and enabled_yn = 'Y';
+      -- Wave 1 (D3/M2): Only count other ROLLOUT_ADMINs who can actually authenticate to App 600 via TMS (App 400)
+      l_other_admins := 0;
+      for r_adm in (
+        select user_name
+          from xxcr_app_users
+         where user_name <> l_user
+           and role_code = 'ROLLOUT_ADMIN'
+           and enabled_yn = 'Y'
+      ) loop
+        if xx_tms_security_pkg.can_access(r_adm.user_name, c_application_id) then
+          l_other_admins := l_other_admins + 1;
+        end if;
+      end loop;
       if l_other_admins = 0 then
-        raise_application_error(-20523, 'Anti-Lockout Guard: At least one active ROLLOUT_ADMIN user must remain enabled.');
+        raise_application_error(-20523, 'Anti-Lockout Guard: At least one active ROLLOUT_ADMIN user with App 600 TMS access must remain enabled.');
       end if;
     end if;
 
@@ -396,22 +419,24 @@ create or replace package body xxcr_security_pkg as
          l_all_proj, l_enabled, trim(p_notes), l_actor, l_actor
        );
 
-    -- B4: a per-project override may never exceed the global role, so cap stored overrides on demotion
+    -- Wave 1 (H1): Cap stored per-project overrides via SoD lattice meet (incompatible Maker/Checker roles drop to VIEWER)
     if p_role_code <> 'ROLLOUT_ADMIN' then
-      l_new_rank := role_rank(p_role_code);
-      update xxcr_project_access pa
-         set pa.notes             = substr(trim(pa.notes || ' [Capped ' || pa.project_role_code || ' -> ' || p_role_code || ' on global role change]'), 1, 500),
-             pa.project_role_code = p_role_code,
-             pa.updated_at        = systimestamp,
-             pa.updated_by        = l_actor
-       where pa.user_name = l_user
-         and case pa.project_role_code
-               when 'FINANCE_APPROVER' then 3
-               when 'DATA_STEWARD'     then 2
-               when 'VIEWER'           then 1
-               else 9
-             end > l_new_rank;
-      l_capped := sql%rowcount;
+      for r_pa in (
+        select access_id, project_role_code, notes
+          from xxcr_project_access
+         where user_name = l_user
+      ) loop
+        l_new_proj_role := sod_meet(r_pa.project_role_code, p_role_code);
+        if l_new_proj_role is not null and l_new_proj_role <> r_pa.project_role_code then
+          update xxcr_project_access
+             set notes             = substr(trim(r_pa.notes || ' [Capped ' || r_pa.project_role_code || ' -> ' || l_new_proj_role || ' on global role change]'), 1, 500),
+                 project_role_code = l_new_proj_role,
+                 updated_at        = systimestamp,
+                 updated_by        = l_actor
+           where access_id = r_pa.access_id;
+          l_capped := l_capped + 1;
+        end if;
+      end loop;
     end if;
 
     log_security_event(
@@ -434,8 +459,6 @@ create or replace package body xxcr_security_pkg as
     l_actor       varchar2(100) := current_app_user;
     l_enabled     varchar2(1)   := case when upper(trim(p_enabled_yn)) = 'N' then 'N' else 'Y' end;
     l_global_role xxcr_app_users.role_code%type;
-    l_proj_rank   pls_integer;
-    l_glob_rank   pls_integer;
   begin
     if not is_admin then
       raise_application_error(-20520, 'Rollout Administrator access is required to assign project roles.');
@@ -467,25 +490,12 @@ create or replace package body xxcr_security_pkg as
         end if;
     end;
 
-    l_proj_rank := case p_project_role_code
-                     when 'FINANCE_APPROVER' then 3
-                     when 'DATA_STEWARD'     then 2
-                     when 'VIEWER'           then 1
-                     else 9
-                   end;
-    l_glob_rank := case l_global_role
-                     when 'ROLLOUT_ADMIN'    then 4
-                     when 'FINANCE_APPROVER' then 3
-                     when 'DATA_STEWARD'     then 2
-                     when 'VIEWER'           then 1
-                     else 0
-                   end;
-
-    if l_proj_rank > l_glob_rank then
+    -- Wave 1 (H1): Enforce 4-role SoD lattice (FINANCE_APPROVER and DATA_STEWARD are incomparable peers)
+    if sod_meet(p_project_role_code, l_global_role) <> p_project_role_code then
       raise_application_error(
-        -20534,
-        'Segregation of Duties Guard: Project role "' || p_project_role_code
-        || '" cannot exceed user "' || l_user || '" global role ("' || l_global_role || '").'
+        -20546,
+        'Segregation of Duties Lattice Guard: Project role "' || p_project_role_code
+        || '" is incompatible with or exceeds user "' || l_user || '" global role ("' || l_global_role || '").'
       );
     end if;
 

@@ -1,14 +1,3 @@
-authorization administration-rights (
-    name: Administration Rights
-    type: plSqlFunctionBody
-    settings {
-        plsqlFunctionBody: return xxcr_security_pkg.is_admin;
-    }
-    error {
-        errorMessage: Rollout Administrator privileges are required to perform this action.
-    }
-)
-
 authorization application-access (
     name: Application Access (Provisioned EBS User)
     type: plSqlFunctionBody
@@ -26,6 +15,9 @@ authorization can-admin-project (
     settings {
         plsqlFunctionBody: return xxcr_security_pkg.can_admin_project(to_number(v('P0_PROJECT_ID') default null on conversion error));
     }
+    advanced {
+        evaluationType: always
+    }
     error {
         errorMessage: Segregation of Duties: Rollout Administrator (ROLLOUT_ADMIN) role on the active project is required to run @ADG extracts.
     }
@@ -36,6 +28,9 @@ authorization can-approve-finance (
     type: plSqlFunctionBody
     settings {
         plsqlFunctionBody: return xxcr_security_pkg.can_approve_finance(to_number(v('P0_PROJECT_ID') default null on conversion error));
+    }
+    advanced {
+        evaluationType: always
     }
     error {
         errorMessage: Segregation of Duties: Finance Approver (FINANCE_APPROVER) or Rollout Admin role on the active project is required to set Target OU/BSV scope, apply bulk GL remapping, or sign off validation warnings.
@@ -48,6 +43,9 @@ authorization can-edit-data (
     settings {
         plsqlFunctionBody: return xxcr_security_pkg.can_edit_data(to_number(v('P0_PROJECT_ID') default null on conversion error));
     }
+    advanced {
+        evaluationType: always
+    }
     error {
         errorMessage: Segregation of Duties: Data Steward (DATA_STEWARD) or Rollout Admin role on the active project is required to edit customer master data, upload Excel workbooks, or resolve duplicates.
     }
@@ -59,8 +57,25 @@ authorization can-edit-or-approve (
     settings {
         plsqlFunctionBody: return xxcr_security_pkg.can_edit_or_approve(to_number(v('P0_PROJECT_ID') default null on conversion error));
     }
+    advanced {
+        evaluationType: always
+    }
     error {
         errorMessage: Read-Only Viewers cannot trigger validation runs on the active project.
+    }
+)
+
+authorization can-view-project (
+    name: Active Project Read Access (Any Provisioned Project Role)
+    type: plSqlFunctionBody
+    settings {
+        plsqlFunctionBody: return xxcr_security_pkg.can_view_project(to_number(v('P0_PROJECT_ID') default null on conversion error));
+    }
+    advanced {
+        evaluationType: always
+    }
+    error {
+        errorMessage: You are not authorized to view data for the selected conversion project.
     }
 )
 

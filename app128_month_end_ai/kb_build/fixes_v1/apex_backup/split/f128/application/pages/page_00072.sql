@@ -1,0 +1,668 @@
+prompt --application/pages/page_00072
+begin
+--   Manifest
+--     PAGE: 00072
+--   Manifest End
+wwv_flow_imp.component_begin (
+ p_version_yyyy_mm_dd=>'2026.04.07'
+,p_release=>'26.2.0'
+,p_default_workspace_id=>100789
+,p_default_application_id=>128
+,p_default_id_offset=>9401733729708713
+,p_default_owner=>'GL_ACCOUNTS'
+);
+wwv_flow_imp_page.create_page(
+ p_id=>72
+,p_name=>'Fixed Assets Accounting Bridge'
+,p_alias=>'FIXED-ASSETS-BRIDGE'
+,p_page_mode=>'MODAL'
+,p_step_title=>'Fixed Assets Accounting Bridge'
+,p_warn_on_unsaved_changes=>'N'
+,p_autocomplete_on_off=>'OFF'
+,p_javascript_code_onload=>'(function(){const $=apex.jQuery;function decorate(){document.querySelectorAll(''.fa72-activity'').forEach(el=>el.classList.toggle(''fa72-negative'',el.textContent.trim()===''NEGATIVE DEPRECIATION''));}function explainSlaLink(){const help="MAPPED: GL line r'
+||'eferences resolve consistently to SLA depreciation for the selected FA book, ledger and period, with one accounting class. REVIEW MAPPING: references are missing, unresolved or span conflicting books, ledgers, periods or accounting classes. A GL line'
+||' may summarize multiple assets; posting status is checked separately.";document.querySelectorAll(''#fa72-gl-lines th'').forEach(th=>{const link=th.querySelector(''a'');if((link?link.textContent:th.textContent).trim()===''SLA Link Status''){th.title=help;if'
+||'(link){link.title=help;link.setAttribute(''aria-label'',''SLA Link Status. ''+help);}}});}$(''#fa72-assets'').on(''apexafterrefresh'',decorate);$(''#fa72-gl-lines'').on(''apexafterrefresh'',explainSlaLink);decorate();explainSlaLink();})();'
+,p_inline_css=>'.fa72-context h2{margin-top:0}.fa72-subtle{font-size:12px;opacity:.8}.fa72-stage{width:100%;border-collapse:collapse;margin:12px 0}.fa72-stage th,.fa72-stage td{padding:9px 12px;border-bottom:1px solid var(--ut-component-border-color,#ddd)}.fa72-stag'
+||'e td:not(:first-child),.fa72-stage th:not(:first-child){text-align:right}.fa72-status{padding:6px 10px;border-radius:4px;display:inline-block;font-weight:600}.fa72-good{background:#e6f4eb;color:#185c37}.fa72-warn{background:#fff1d6;color:#704500}.fa7'
+||'2-negative{background:#fff1d6;color:#704500;font-weight:600;padding:3px 6px;border-radius:3px}.fa72-diff{font-weight:600}#fa72-assets .a-IRR-tableContainer,#fa72-gl-lines .a-IRR-tableContainer{max-height:420px;overflow:auto}#fa72-assets .a-IRR-header'
+||',#fa72-gl-lines .a-IRR-header{font-weight:700;text-align:center}'
+,p_step_template=>2103835248774687739
+,p_page_template_options=>'#DEFAULT#'
+,p_required_role=>wwv_flow_imp.id(18558063129193156)
+,p_dialog_height=>'850'
+,p_dialog_width=>'1450'
+,p_dialog_chained=>'N'
+,p_dialog_resizable=>'Y'
+,p_protection_level=>'C'
+,p_page_component_map=>'18'
+);
+wwv_flow_imp_page.create_page_plug(
+ p_id=>wwv_flow_imp.id(15400188370111723)
+,p_plug_name=>'Actual GL Journal Lines'
+,p_static_id=>'actual-gl-journal-lines'
+,p_region_name=>'fa72-gl-lines'
+,p_region_template_options=>'#DEFAULT#'
+,p_plug_template=>2103954283454391425
+,p_plug_display_sequence=>30
+,p_plug_item_display_point=>'ABOVE'
+,p_query_type=>'SQL'
+,p_plug_source=>'select * from table(xxme_fa_close_pkg.get_gl_lines(to_number(:P72_LEDGER_ID),:P72_BOOK_TYPE_CODE,:P72_PERIOD_NAME))'
+,p_plug_source_type=>'NATIVE_IR'
+,p_ajax_items_to_submit=>'P72_LEDGER_ID,P72_BOOK_TYPE_CODE,P72_PERIOD_NAME'
+,p_prn_content_disposition=>'ATTACHMENT'
+,p_prn_units=>'INCHES'
+,p_prn_paper_size=>'LETTER'
+,p_prn_width=>11
+,p_prn_height=>8.5
+,p_prn_orientation=>'HORIZONTAL'
+,p_prn_page_header_font_color=>'#000000'
+,p_prn_page_header_font_family=>'Helvetica'
+,p_prn_page_header_font_weight=>'normal'
+,p_prn_page_header_font_size=>'12'
+,p_prn_page_footer_font_color=>'#000000'
+,p_prn_page_footer_font_family=>'Helvetica'
+,p_prn_page_footer_font_weight=>'normal'
+,p_prn_page_footer_font_size=>'12'
+,p_prn_header_bg_color=>'#EEEEEE'
+,p_prn_header_font_color=>'#000000'
+,p_prn_header_font_family=>'Helvetica'
+,p_prn_header_font_weight=>'bold'
+,p_prn_header_font_size=>'10'
+,p_prn_body_bg_color=>'#FFFFFF'
+,p_prn_body_font_color=>'#000000'
+,p_prn_body_font_family=>'Helvetica'
+,p_prn_body_font_weight=>'normal'
+,p_prn_body_font_size=>'10'
+,p_prn_border_width=>.5
+,p_prn_page_header_alignment=>'CENTER'
+,p_prn_page_footer_alignment=>'CENTER'
+,p_prn_border_color=>'#666666'
+,p_ai_enabled=>true
+);
+wwv_flow_imp_page.create_worksheet(
+ p_id=>wwv_flow_imp.id(15403299931111723)
+,p_no_data_found_message=>'No rows for this book and period.'
+,p_pagination_type=>'ROWS_X_TO_Y'
+,p_pagination_display_pos=>'BOTTOM_RIGHT'
+,p_report_list_mode=>'TABS'
+,p_fixed_header=>'REGION'
+,p_fixed_header_max_height=>420
+,p_lazy_loading=>true
+,p_show_detail_link=>'N'
+,p_download_formats=>'CSV:XLSX'
+,p_enable_mail_download=>'N'
+,p_internal_uid=>15403299931111723
+,p_ai_search_mode=>'A'
+,p_ai_report_hint=>'Actual GL journal lines linked to the selected Fixed Assets book and period (JOURNAL_NAME, BATCH_NAME, STATUS, ACCOUNT_CODE, ACCOUNTING_CLASS_CODE, MAPPING_STATUS, ACCOUNTED_DR, ACCOUNTED_CR).'
+);
+wwv_flow_imp_page.create_worksheet_column(
+ p_id=>wwv_flow_imp.id(15404366869111723)
+,p_db_column_name=>'ACCOUNTED_CR'
+,p_display_order=>110
+,p_column_identifier=>'K'
+,p_column_label=>'GL Credit'
+,p_column_type=>'NUMBER'
+,p_column_alignment=>'RIGHT'
+,p_format_mask=>'FM999G999G999G999G990D00'
+,p_use_as_row_header=>'N'
+,p_available_clientside=>'N'
+);
+wwv_flow_imp_page.create_worksheet_column(
+ p_id=>wwv_flow_imp.id(15404222754111723)
+,p_db_column_name=>'ACCOUNTED_DR'
+,p_display_order=>100
+,p_column_identifier=>'J'
+,p_column_label=>'GL Debit'
+,p_column_type=>'NUMBER'
+,p_column_alignment=>'RIGHT'
+,p_format_mask=>'FM999G999G999G999G990D00'
+,p_use_as_row_header=>'N'
+,p_available_clientside=>'N'
+);
+wwv_flow_imp_page.create_worksheet_column(
+ p_id=>wwv_flow_imp.id(15404457861111723)
+,p_db_column_name=>'ACCOUNTING_CLASS_CODE'
+,p_display_order=>120
+,p_column_identifier=>'L'
+,p_column_label=>'Accounting Class'
+,p_column_type=>'STRING'
+,p_use_as_row_header=>'N'
+,p_available_clientside=>'N'
+);
+wwv_flow_imp_page.create_worksheet_column(
+ p_id=>wwv_flow_imp.id(15404617244111723)
+,p_db_column_name=>'ACCOUNT_CODE'
+,p_display_order=>140
+,p_column_identifier=>'N'
+,p_column_label=>'Account'
+,p_column_type=>'STRING'
+,p_use_as_row_header=>'N'
+,p_available_clientside=>'N'
+);
+wwv_flow_imp_page.create_worksheet_column(
+ p_id=>wwv_flow_imp.id(15403840117111723)
+,p_db_column_name=>'BATCH_NAME'
+,p_display_order=>60
+,p_column_identifier=>'F'
+,p_column_label=>'Batch'
+,p_column_type=>'STRING'
+,p_use_as_row_header=>'N'
+,p_available_clientside=>'N'
+);
+wwv_flow_imp_page.create_worksheet_column(
+ p_id=>wwv_flow_imp.id(15403452486111723)
+,p_db_column_name=>'BOOK_TYPE_CODE'
+,p_display_order=>20
+,p_column_identifier=>'B'
+,p_column_label=>'FA Book'
+,p_column_type=>'STRING'
+,p_use_as_row_header=>'N'
+,p_available_clientside=>'N'
+);
+wwv_flow_imp_page.create_worksheet_column(
+ p_id=>wwv_flow_imp.id(15404126525111723)
+,p_db_column_name=>'CODE_COMBINATION_ID'
+,p_display_order=>90
+,p_column_identifier=>'I'
+,p_column_label=>'Account Combination ID'
+,p_column_type=>'NUMBER'
+,p_column_alignment=>'RIGHT'
+,p_use_as_row_header=>'N'
+,p_available_clientside=>'N'
+);
+wwv_flow_imp_page.create_worksheet_column(
+ p_id=>wwv_flow_imp.id(15403686863111723)
+,p_db_column_name=>'JE_HEADER_ID'
+,p_display_order=>40
+,p_column_identifier=>'D'
+,p_column_label=>'Journal ID'
+,p_column_type=>'NUMBER'
+,p_column_alignment=>'RIGHT'
+,p_use_as_row_header=>'N'
+,p_available_clientside=>'N'
+);
+wwv_flow_imp_page.create_worksheet_column(
+ p_id=>wwv_flow_imp.id(15404042804111723)
+,p_db_column_name=>'JE_LINE_NUM'
+,p_display_order=>80
+,p_column_identifier=>'H'
+,p_column_label=>'Line'
+,p_column_type=>'NUMBER'
+,p_column_alignment=>'RIGHT'
+,p_use_as_row_header=>'N'
+,p_available_clientside=>'N'
+);
+wwv_flow_imp_page.create_worksheet_column(
+ p_id=>wwv_flow_imp.id(15403763507111723)
+,p_db_column_name=>'JOURNAL_NAME'
+,p_display_order=>50
+,p_column_identifier=>'E'
+,p_column_label=>'Journal'
+,p_column_type=>'STRING'
+,p_use_as_row_header=>'N'
+,p_available_clientside=>'N'
+);
+wwv_flow_imp_page.create_worksheet_column(
+ p_id=>wwv_flow_imp.id(15403334405111723)
+,p_db_column_name=>'LEDGER_ID'
+,p_display_order=>10
+,p_column_identifier=>'A'
+,p_column_label=>'Ledger ID'
+,p_column_type=>'NUMBER'
+,p_column_alignment=>'RIGHT'
+,p_use_as_row_header=>'N'
+,p_available_clientside=>'N'
+);
+wwv_flow_imp_page.create_worksheet_column(
+ p_id=>wwv_flow_imp.id(15404577741111723)
+,p_db_column_name=>'MAPPING_STATUS'
+,p_display_order=>130
+,p_column_identifier=>'M'
+,p_column_label=>'SLA Link Status'
+,p_column_html_expression=>'<span class="fa72-sla-link" tabindex="0" title="MAPPED: GL line references resolve consistently to SLA depreciation for the selected FA book, ledger and period, with one accounting class. REVIEW MAPPING: references are missing, unresolved or span con'
+||'flicting books, ledgers, periods or accounting classes. A GL line may summarize multiple assets; posting status is checked separately." aria-label="#MAPPING_STATUS#. MAPPED: GL line references resolve consistently to SLA depreciation for the selected'
+||' FA book, ledger and period, with one accounting class. REVIEW MAPPING: references are missing, unresolved or span conflicting books, ledgers, periods or accounting classes. A GL line may summarize multiple assets; posting status is checked separatel'
+||'y.">#MAPPING_STATUS#</span>'
+,p_column_type=>'STRING'
+,p_use_as_row_header=>'N'
+,p_available_clientside=>'N'
+);
+wwv_flow_imp_page.create_worksheet_column(
+ p_id=>wwv_flow_imp.id(15403545537111723)
+,p_db_column_name=>'PERIOD_NAME'
+,p_display_order=>30
+,p_column_identifier=>'C'
+,p_column_label=>'Period'
+,p_column_type=>'STRING'
+,p_use_as_row_header=>'N'
+,p_available_clientside=>'N'
+);
+wwv_flow_imp_page.create_worksheet_column(
+ p_id=>wwv_flow_imp.id(15403975088111723)
+,p_db_column_name=>'STATUS'
+,p_display_order=>70
+,p_column_identifier=>'G'
+,p_column_label=>'Posting Status'
+,p_column_type=>'STRING'
+,p_use_as_row_header=>'N'
+,p_available_clientside=>'N'
+);
+wwv_flow_imp_page.create_worksheet_rpt(
+ p_id=>wwv_flow_imp.id(15404797619111723)
+,p_application_user=>'APXWS_DEFAULT'
+,p_report_seq=>10
+,p_report_alias=>'fa72-gl-lines-primary'
+,p_status=>'PUBLIC'
+,p_is_default=>'Y'
+,p_display_rows=>25
+,p_report_columns=>'JOURNAL_NAME:STATUS:JE_LINE_NUM:ACCOUNT_CODE:ACCOUNTING_CLASS_CODE:ACCOUNTED_DR:ACCOUNTED_CR:MAPPING_STATUS'
+,p_sort_column_1=>'JE_HEADER_ID'
+,p_sort_direction_1=>'ASC'
+,p_sort_column_2=>'JE_LINE_NUM'
+,p_sort_direction_2=>'ASC'
+);
+wwv_flow_imp_page.create_page_plug(
+ p_id=>wwv_flow_imp.id(15400057446111723)
+,p_plug_name=>'Asset Details'
+,p_static_id=>'asset-details'
+,p_region_name=>'fa72-assets'
+,p_region_template_options=>'#DEFAULT#'
+,p_plug_template=>2103954283454391425
+,p_plug_display_sequence=>20
+,p_plug_item_display_point=>'ABOVE'
+,p_query_type=>'SQL'
+,p_plug_source=>'select * from table(xxme_fa_close_pkg.get_asset_details(to_number(:P72_LEDGER_ID),:P72_BOOK_TYPE_CODE,:P72_PERIOD_NAME))'
+,p_plug_source_type=>'NATIVE_IR'
+,p_ajax_items_to_submit=>'P72_LEDGER_ID,P72_BOOK_TYPE_CODE,P72_PERIOD_NAME'
+,p_prn_content_disposition=>'ATTACHMENT'
+,p_prn_units=>'INCHES'
+,p_prn_paper_size=>'LETTER'
+,p_prn_width=>11
+,p_prn_height=>8.5
+,p_prn_orientation=>'HORIZONTAL'
+,p_prn_page_header_font_color=>'#000000'
+,p_prn_page_header_font_family=>'Helvetica'
+,p_prn_page_header_font_weight=>'normal'
+,p_prn_page_header_font_size=>'12'
+,p_prn_page_footer_font_color=>'#000000'
+,p_prn_page_footer_font_family=>'Helvetica'
+,p_prn_page_footer_font_weight=>'normal'
+,p_prn_page_footer_font_size=>'12'
+,p_prn_header_bg_color=>'#EEEEEE'
+,p_prn_header_font_color=>'#000000'
+,p_prn_header_font_family=>'Helvetica'
+,p_prn_header_font_weight=>'bold'
+,p_prn_header_font_size=>'10'
+,p_prn_body_bg_color=>'#FFFFFF'
+,p_prn_body_font_color=>'#000000'
+,p_prn_body_font_family=>'Helvetica'
+,p_prn_body_font_weight=>'normal'
+,p_prn_body_font_size=>'10'
+,p_prn_border_width=>.5
+,p_prn_page_header_alignment=>'CENTER'
+,p_prn_page_footer_alignment=>'CENTER'
+,p_prn_border_color=>'#666666'
+,p_ai_enabled=>true
+);
+wwv_flow_imp_page.create_worksheet(
+ p_id=>wwv_flow_imp.id(15400921190111723)
+,p_no_data_found_message=>'No rows for this book and period.'
+,p_pagination_type=>'ROWS_X_TO_Y'
+,p_pagination_display_pos=>'BOTTOM_RIGHT'
+,p_report_list_mode=>'TABS'
+,p_fixed_header=>'REGION'
+,p_fixed_header_max_height=>420
+,p_lazy_loading=>true
+,p_show_detail_link=>'N'
+,p_download_formats=>'CSV:XLSX'
+,p_enable_mail_download=>'N'
+,p_internal_uid=>15400921190111723
+,p_ai_search_mode=>'A'
+,p_ai_report_hint=>'Asset-level Fixed Assets Accounting Bridge comparing FA_DEPRN_AMOUNT/FA_CATCHUP_AMOUNT against SLA_EXPENSE_NET and POSTED_LINKED_SLA_NET, showing FA_SLA_DIFFERENCE, SLA_POSTED_LINK_DIFFERENCE, UNLINKED_EXPENSE_LINES, and SLA_PERIOD_MISMATCH_LINES.'
+);
+wwv_flow_imp_page.create_worksheet_column(
+ p_id=>wwv_flow_imp.id(15402092671111723)
+,p_db_column_name=>'ACTIVITY_TYPE'
+,p_display_order=>110
+,p_column_identifier=>'K'
+,p_column_label=>'Activity'
+,p_column_html_expression=>'<span class="fa72-activity">#ACTIVITY_TYPE#</span>'
+,p_column_type=>'STRING'
+,p_use_as_row_header=>'N'
+,p_available_clientside=>'N'
+);
+wwv_flow_imp_page.create_worksheet_column(
+ p_id=>wwv_flow_imp.id(15401361576111723)
+,p_db_column_name=>'ASSET_ID'
+,p_display_order=>40
+,p_column_identifier=>'D'
+,p_column_label=>'Asset ID'
+,p_column_type=>'NUMBER'
+,p_column_alignment=>'RIGHT'
+,p_use_as_row_header=>'N'
+,p_available_clientside=>'N'
+);
+wwv_flow_imp_page.create_worksheet_column(
+ p_id=>wwv_flow_imp.id(15401497393111723)
+,p_db_column_name=>'ASSET_NUMBER'
+,p_display_order=>50
+,p_column_identifier=>'E'
+,p_column_label=>'Asset'
+,p_column_type=>'STRING'
+,p_use_as_row_header=>'N'
+,p_available_clientside=>'N'
+);
+wwv_flow_imp_page.create_worksheet_column(
+ p_id=>wwv_flow_imp.id(15401192521111723)
+,p_db_column_name=>'BOOK_TYPE_CODE'
+,p_display_order=>20
+,p_column_identifier=>'B'
+,p_column_label=>'FA Book'
+,p_column_type=>'STRING'
+,p_use_as_row_header=>'N'
+,p_available_clientside=>'N'
+);
+wwv_flow_imp_page.create_worksheet_column(
+ p_id=>wwv_flow_imp.id(15401526378111723)
+,p_db_column_name=>'DEPRN_RUN_DATE'
+,p_display_order=>60
+,p_column_identifier=>'F'
+,p_column_label=>'Depreciation Run'
+,p_column_type=>'DATE'
+,p_format_mask=>'DD-MON-YYYY HH24:MI:SS'
+,p_tz_dependent=>'N'
+,p_use_as_row_header=>'N'
+,p_available_clientside=>'N'
+);
+wwv_flow_imp_page.create_worksheet_column(
+ p_id=>wwv_flow_imp.id(15401789578111723)
+,p_db_column_name=>'FA_CATCHUP_AMOUNT'
+,p_display_order=>80
+,p_column_identifier=>'H'
+,p_column_label=>'FA Catch-up'
+,p_column_type=>'NUMBER'
+,p_column_alignment=>'RIGHT'
+,p_format_mask=>'FM999G999G999G999G990D00'
+,p_use_as_row_header=>'N'
+,p_available_clientside=>'N'
+);
+wwv_flow_imp_page.create_worksheet_column(
+ p_id=>wwv_flow_imp.id(15401626389111723)
+,p_db_column_name=>'FA_DEPRN_AMOUNT'
+,p_display_order=>70
+,p_column_identifier=>'G'
+,p_column_label=>'FA Net Depreciation'
+,p_column_type=>'NUMBER'
+,p_column_alignment=>'RIGHT'
+,p_format_mask=>'FM999G999G999G999G990D00'
+,p_use_as_row_header=>'N'
+,p_available_clientside=>'N'
+);
+wwv_flow_imp_page.create_worksheet_column(
+ p_id=>wwv_flow_imp.id(15402586143111723)
+,p_db_column_name=>'FA_SLA_DIFFERENCE'
+,p_display_order=>160
+,p_column_identifier=>'P'
+,p_column_label=>'FA vs SLA Difference'
+,p_column_type=>'NUMBER'
+,p_column_alignment=>'RIGHT'
+,p_format_mask=>'FM999G999G999G999G990D00'
+,p_use_as_row_header=>'N'
+,p_available_clientside=>'N'
+);
+wwv_flow_imp_page.create_worksheet_column(
+ p_id=>wwv_flow_imp.id(15401012155111723)
+,p_db_column_name=>'LEDGER_ID'
+,p_display_order=>10
+,p_column_identifier=>'A'
+,p_column_label=>'Ledger ID'
+,p_column_type=>'NUMBER'
+,p_column_alignment=>'RIGHT'
+,p_use_as_row_header=>'N'
+,p_available_clientside=>'N'
+);
+wwv_flow_imp_page.create_worksheet_column(
+ p_id=>wwv_flow_imp.id(15401985999111723)
+,p_db_column_name=>'NEGATIVE_DEPRN'
+,p_display_order=>100
+,p_column_identifier=>'J'
+,p_column_label=>'Negative Depreciation'
+,p_column_type=>'NUMBER'
+,p_column_alignment=>'RIGHT'
+,p_format_mask=>'FM999G999G999G999G990D00'
+,p_use_as_row_header=>'N'
+,p_available_clientside=>'N'
+);
+wwv_flow_imp_page.create_worksheet_column(
+ p_id=>wwv_flow_imp.id(15401227195111723)
+,p_db_column_name=>'PERIOD_NAME'
+,p_display_order=>30
+,p_column_identifier=>'C'
+,p_column_label=>'Period'
+,p_column_type=>'STRING'
+,p_use_as_row_header=>'N'
+,p_available_clientside=>'N'
+);
+wwv_flow_imp_page.create_worksheet_column(
+ p_id=>wwv_flow_imp.id(15401899232111723)
+,p_db_column_name=>'POSITIVE_DEPRN'
+,p_display_order=>90
+,p_column_identifier=>'I'
+,p_column_label=>'Positive Depreciation'
+,p_column_type=>'NUMBER'
+,p_column_alignment=>'RIGHT'
+,p_format_mask=>'FM999G999G999G999G990D00'
+,p_use_as_row_header=>'N'
+,p_available_clientside=>'N'
+);
+wwv_flow_imp_page.create_worksheet_column(
+ p_id=>wwv_flow_imp.id(15402829121111723)
+,p_db_column_name=>'POSTED_LINKED_LINES'
+,p_display_order=>190
+,p_column_identifier=>'S'
+,p_column_label=>'Posted-linked Lines'
+,p_column_type=>'NUMBER'
+,p_column_alignment=>'RIGHT'
+,p_use_as_row_header=>'N'
+,p_available_clientside=>'N'
+);
+wwv_flow_imp_page.create_worksheet_column(
+ p_id=>wwv_flow_imp.id(15402426637111723)
+,p_db_column_name=>'POSTED_LINKED_SLA_NET'
+,p_display_order=>150
+,p_column_identifier=>'O'
+,p_column_label=>'Posted-linked SLA Expense'
+,p_column_type=>'NUMBER'
+,p_column_alignment=>'RIGHT'
+,p_format_mask=>'FM999G999G999G999G990D00'
+,p_use_as_row_header=>'N'
+,p_available_clientside=>'N'
+);
+wwv_flow_imp_page.create_worksheet_column(
+ p_id=>wwv_flow_imp.id(15402275368111723)
+,p_db_column_name=>'SLA_EXPENSE_CR'
+,p_display_order=>130
+,p_column_identifier=>'M'
+,p_column_label=>'SLA Expense Credit'
+,p_column_type=>'NUMBER'
+,p_column_alignment=>'RIGHT'
+,p_format_mask=>'FM999G999G999G999G990D00'
+,p_use_as_row_header=>'N'
+,p_available_clientside=>'N'
+);
+wwv_flow_imp_page.create_worksheet_column(
+ p_id=>wwv_flow_imp.id(15402143581111723)
+,p_db_column_name=>'SLA_EXPENSE_DR'
+,p_display_order=>120
+,p_column_identifier=>'L'
+,p_column_label=>'SLA Expense Debit'
+,p_column_type=>'NUMBER'
+,p_column_alignment=>'RIGHT'
+,p_format_mask=>'FM999G999G999G999G990D00'
+,p_use_as_row_header=>'N'
+,p_available_clientside=>'N'
+);
+wwv_flow_imp_page.create_worksheet_column(
+ p_id=>wwv_flow_imp.id(15402770734111723)
+,p_db_column_name=>'SLA_EXPENSE_LINES'
+,p_display_order=>180
+,p_column_identifier=>'R'
+,p_column_label=>'SLA Expense Lines'
+,p_column_type=>'NUMBER'
+,p_column_alignment=>'RIGHT'
+,p_use_as_row_header=>'N'
+,p_available_clientside=>'N'
+);
+wwv_flow_imp_page.create_worksheet_column(
+ p_id=>wwv_flow_imp.id(15402390778111723)
+,p_db_column_name=>'SLA_EXPENSE_NET'
+,p_display_order=>140
+,p_column_identifier=>'N'
+,p_column_label=>'SLA Net Expense'
+,p_column_type=>'NUMBER'
+,p_column_alignment=>'RIGHT'
+,p_format_mask=>'FM999G999G999G999G990D00'
+,p_use_as_row_header=>'N'
+,p_available_clientside=>'N'
+);
+wwv_flow_imp_page.create_worksheet_column(
+ p_id=>wwv_flow_imp.id(15403083933111723)
+,p_db_column_name=>'SLA_PERIOD_MISMATCH_LINES'
+,p_display_order=>210
+,p_column_identifier=>'U'
+,p_column_label=>'Accounting-period Mismatch Lines'
+,p_column_type=>'NUMBER'
+,p_column_alignment=>'RIGHT'
+,p_use_as_row_header=>'N'
+,p_available_clientside=>'N'
+);
+wwv_flow_imp_page.create_worksheet_column(
+ p_id=>wwv_flow_imp.id(15402629478111723)
+,p_db_column_name=>'SLA_POSTED_LINK_DIFFERENCE'
+,p_display_order=>170
+,p_column_identifier=>'Q'
+,p_column_label=>'SLA vs Posted-link Difference'
+,p_column_type=>'NUMBER'
+,p_column_alignment=>'RIGHT'
+,p_format_mask=>'FM999G999G999G999G990D00'
+,p_use_as_row_header=>'N'
+,p_available_clientside=>'N'
+);
+wwv_flow_imp_page.create_worksheet_column(
+ p_id=>wwv_flow_imp.id(15402973197111723)
+,p_db_column_name=>'UNLINKED_EXPENSE_LINES'
+,p_display_order=>200
+,p_column_identifier=>'T'
+,p_column_label=>'Unlinked Expense Lines'
+,p_column_type=>'NUMBER'
+,p_column_alignment=>'RIGHT'
+,p_use_as_row_header=>'N'
+,p_available_clientside=>'N'
+);
+wwv_flow_imp_page.create_worksheet_rpt(
+ p_id=>wwv_flow_imp.id(15403177613111723)
+,p_application_user=>'APXWS_DEFAULT'
+,p_report_seq=>10
+,p_report_alias=>'fa72-assets-primary'
+,p_status=>'PUBLIC'
+,p_is_default=>'Y'
+,p_display_rows=>25
+,p_report_columns=>'ASSET_NUMBER:ACTIVITY_TYPE:FA_DEPRN_AMOUNT:SLA_EXPENSE_DR:SLA_EXPENSE_CR:SLA_EXPENSE_NET:POSTED_LINKED_SLA_NET:FA_SLA_DIFFERENCE:SLA_POSTED_LINK_DIFFERENCE:UNLINKED_EXPENSE_LINES'
+,p_sort_column_1=>'FA_DEPRN_AMOUNT'
+,p_sort_direction_1=>'ASC'
+,p_sort_column_2=>'ASSET_NUMBER'
+,p_sort_direction_2=>'ASC'
+);
+wwv_flow_imp_page.create_page_plug(
+ p_id=>wwv_flow_imp.id(15399985153111723)
+,p_plug_name=>'FA to SLA to GL Bridge'
+,p_static_id=>'fa-to-sla-to-gl-bridge'
+,p_region_name=>'fa72-bridge'
+,p_region_template_options=>'#DEFAULT#'
+,p_plug_template=>4075786578761660127
+,p_plug_display_sequence=>10
+,p_plug_item_display_point=>'ABOVE'
+,p_location=>null
+,p_plug_source=>'xxme_fa_close_pkg.render_bridge(to_number(:P72_LEDGER_ID),:P72_BOOK_TYPE_CODE,:P72_PERIOD_NAME);'
+,p_plug_source_type=>'NATIVE_PLSQL'
+);
+wwv_flow_imp_page.create_page_button(
+ p_id=>wwv_flow_imp.id(15400306008111723)
+,p_button_sequence=>10
+,p_button_plug_id=>wwv_flow_imp.id(15399985153111723)
+,p_button_name=>'CLOSE_BRIDGE'
+,p_static_id=>'close-bridge'
+,p_show_as_disabled=>false
+,p_button_action=>'DEFINED_BY_DA'
+,p_button_template_options=>'#DEFAULT#'
+,p_button_template_id=>4075790603270660137
+,p_button_image_alt=>'Back to Fixed Assets'
+,p_button_position=>'CREATE'
+,p_warn_on_unsaved_changes=>null
+,p_icon_css_classes=>'fa-arrow-left'
+,p_grid_new_row=>'Y'
+);
+wwv_flow_imp_page.create_page_item(
+ p_id=>wwv_flow_imp.id(15400774650111723)
+,p_name=>'P72_BOOK_TYPE_CODE'
+,p_item_sequence=>20
+,p_source_type=>'ALWAYS_NULL'
+,p_display_as=>'NATIVE_HIDDEN'
+,p_attributes=>wwv_flow_t_plugin_attributes(wwv_flow_t_varchar2(
+  'value_protected', 'Y')).to_clob
+);
+wwv_flow_imp_page.create_page_item(
+ p_id=>wwv_flow_imp.id(15400624678111723)
+,p_name=>'P72_LEDGER_ID'
+,p_item_sequence=>10
+,p_source_type=>'ALWAYS_NULL'
+,p_display_as=>'NATIVE_HIDDEN'
+,p_attributes=>wwv_flow_t_plugin_attributes(wwv_flow_t_varchar2(
+  'value_protected', 'Y')).to_clob
+);
+wwv_flow_imp_page.create_page_item(
+ p_id=>wwv_flow_imp.id(15400877747111723)
+,p_name=>'P72_PERIOD_NAME'
+,p_item_sequence=>30
+,p_source_type=>'ALWAYS_NULL'
+,p_display_as=>'NATIVE_HIDDEN'
+,p_attributes=>wwv_flow_t_plugin_attributes(wwv_flow_t_varchar2(
+  'value_protected', 'Y')).to_clob
+);
+wwv_flow_imp_page.create_page_da_event(
+ p_id=>wwv_flow_imp.id(15400409446111723)
+,p_name=>'Close accounting bridge'
+,p_static_id=>'close-accounting-bridge'
+,p_event_sequence=>10
+,p_triggering_element_type=>'BUTTON'
+,p_triggering_button_id=>wwv_flow_imp.id(15400306008111723)
+,p_bind_type=>'bind'
+,p_execution_type=>'IMMEDIATE'
+,p_bind_event_type=>'click'
+);
+wwv_flow_imp_page.create_page_da_action(
+ p_id=>wwv_flow_imp.id(15400578105111723)
+,p_event_id=>wwv_flow_imp.id(15400409446111723)
+,p_event_result=>'TRUE'
+,p_action_sequence=>10
+,p_execute_on_page_init=>'N'
+,p_static_id=>'native-javascript-code'
+,p_action=>'NATIVE_JAVASCRIPT_CODE'
+,p_attributes=>wwv_flow_t_plugin_attributes(wwv_flow_t_varchar2(
+  'js_code', 'apex.navigation.dialog.close(true);')).to_clob
+);
+wwv_flow_imp_page.create_page_process(
+ p_id=>wwv_flow_imp.id(15400238390111723)
+,p_process_sequence=>5
+,p_process_point=>'BEFORE_HEADER'
+,p_process_type=>'NATIVE_PLSQL'
+,p_process_name=>'Validate Fixed Assets context'
+,p_static_id=>'validate-fixed-assets-context'
+,p_process_sql_clob=>'xxme_fa_close_pkg.validate_p72_context;'
+,p_process_clob_language=>'PLSQL'
+,p_internal_uid=>15400238390111723
+);
+wwv_flow_imp.component_end;
+end;
+/

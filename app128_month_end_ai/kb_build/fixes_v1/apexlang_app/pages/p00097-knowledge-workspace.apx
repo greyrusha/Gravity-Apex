@@ -1,0 +1,2251 @@
+page 97 (
+    name: Knowledge Workspace
+    alias: KNOWLEDGE-WORKSPACE
+    title: Knowledge Workspace
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    navigation {
+        warnOnUnsavedChanges: false
+    }
+    javaScript {
+        executeWhenPageLoads:
+            ```javascript
+            (function() {
+              var ta = document.getElementById("P97_CONTENT");
+              var box = document.getElementById("kb97-char-warn");
+              if (!ta || !box) { return; }
+              function updateCounter() {
+                var len = ta.value ? ta.value.length : 0;
+                var tok = Math.ceil(len / 4);
+                box.className = "kb97-char-note";
+                if (len > 4000) {
+                  box.className += " kb97-char-note--err";
+                  box.textContent = "Characters: " + len + " / 4,000 (~" + tok + " tokens) — Exceeds the 4,000-character hard limit.";
+                } else if (len > 1600) {
+                  box.className += " kb97-char-note--warn";
+                  box.textContent = "Characters: " + len + " / 4,000 (~" + tok + " tokens) — Warning: above 1,600 characters (~400 tokens), BGE embeddings may truncate trailing text.";
+                } else {
+                  box.textContent = "Characters: " + len + " / 4,000 (~" + tok + " tokens; recommended <= 1,600 chars).";
+                }
+              }
+              ta.addEventListener("input", updateCounter);
+              updateCounter();
+            })();
+            ```
+    }
+    css {
+        inline:
+            ```css
+            .kb97-char-note {
+                margin-top: 6px;
+                padding: 6px 10px;
+                border-radius: 4px;
+                font-size: 12px;
+                background: #f4f6f8;
+                color: #4a5568;
+            }
+            .kb97-char-note--warn {
+                background: #fff1d6;
+                color: #704500;
+                border-left: 3px solid #d97706;
+                font-weight: 600;
+            }
+            .kb97-char-note--err {
+                background: #fde5e7;
+                color: #9d1521;
+                border-left: 3px solid #dc2626;
+                font-weight: 600;
+            }
+            ```
+    }
+    security {
+        authorizationScheme: @tms-application-access
+    }
+
+    region kb-workspace-filters (
+        name: Filter Knowledge Items
+        title: Filter Knowledge Items
+        type: staticContent
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--scrollBody
+            ]
+        }
+    )
+
+    region kb-bulk-review (
+        name: Bulk Review
+        title: Bulk Review
+        type: staticContent
+        layout {
+            sequence: 15
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--scrollBody
+            ]
+        }
+        security {
+            authorizationScheme: @tms-application-access
+        }
+    )
+
+    region kb-item-editor (
+        name: Edit or Create Knowledge Item
+        title: Edit / Create Knowledge Item
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="t-Alert t-Alert--warning t-Alert--horizontal">
+                  <div class="t-Alert-wrap">
+                    <div class="t-Alert-icon"><span class="t-Icon fa fa-info-circle" aria-hidden="true"></span></div>
+                    <div class="t-Alert-content">
+                      If this item is published, saving removes it from live search until you publish again.
+                    </div>
+                  </div>
+                </div>
+                ```
+        }
+        layout {
+            sequence: 20
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--scrollBody
+            ]
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression: :P97_MODE in ('EDIT','NEW')
+        }
+    )
+
+    region kb-item-review (
+        name: Review Status
+        title: Review Status
+        type: staticContent
+        layout {
+            sequence: 25
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--scrollBody
+            ]
+        }
+        serverSideCondition {
+            type: item=value
+            item: P97_MODE
+            value: EDIT
+        }
+    )
+
+    region kb-item-list (
+        name: Knowledge Items
+        title: Knowledge Items
+        type: interactiveReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select r.item_id,
+                       r.item_key,
+                       r.title,
+                       r.module,
+                       r.knowledge_type,
+                       r.source,
+                       r.item_status,
+                       r.review_status,
+                       r.version_no,
+                       r.embedding_status,
+                       r.is_published,
+                       r.excel_ids,
+                       r.conflict_ids,
+                       r.char_count,
+                       r.created_by,
+                       r.created_at,
+                       'Edit' as edit_link,
+                       apex_page.get_url(
+                         p_page   => 97,
+                         p_items  => 'P97_EDIT_ITEM_ID,P97_MODE',
+                         p_values => r.item_id || ',EDIT'
+                       ) as edit_url
+                from xxme_kb_review_v r
+                where
+                (:P97_FLT_MODULE is null or r.module=:P97_FLT_MODULE) and
+                (:P97_FLT_TYPE is null or r.knowledge_type=:P97_FLT_TYPE) and
+                (:P97_FLT_SOURCE is null or r.source=:P97_FLT_SOURCE) and
+                (:P97_FLT_ITEM_STATUS is null or r.item_status=:P97_FLT_ITEM_STATUS) and
+                (:P97_FLT_REVIEW_STATUS is null or r.review_status=:P97_FLT_REVIEW_STATUS) and
+                (:P97_FLT_EMBED_STATUS is null or r.embedding_status=:P97_FLT_EMBED_STATUS)
+                order by r.module,r.item_key
+                ```
+            pageItemsToSubmit: [
+                P97_FLT_MODULE
+                P97_FLT_TYPE
+                P97_FLT_SOURCE
+                P97_FLT_ITEM_STATUS
+                P97_FLT_REVIEW_STATUS
+                P97_FLT_EMBED_STATUS
+            ]
+        }
+        layout {
+            sequence: 30
+            slot: body
+        }
+        appearance {
+            template: @/interactive-report
+            templateOptions: [
+                #DEFAULT#
+                t-IRR-region--hideHeader js-addHiddenHeadingRoleDesc
+            ]
+        }
+        pagination {
+            type: rowRangesXToY
+        }
+        performance {
+            lazyLoading: false
+        }
+        messages {
+            whenNoDataFound: No knowledge items match the selected filters.
+        }
+
+        column EDIT_LINK (
+            type: link
+            heading {
+                heading: Action
+                alignment: center
+            }
+            layout {
+                sequence: 5
+                columnAlignment: center
+            }
+            link {
+                target: {
+                    type: url
+                    url: #EDIT_URL#
+                }
+                linkText: Edit
+                linkAttributes: class="t-Button t-Button--small t-Button--link"
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: A
+            }
+        )
+
+        column ITEM_KEY (
+            type: plainText
+            heading {
+                heading: Item Key
+            }
+            layout {
+                sequence: 10
+            }
+            accessibility {
+                valueIdentifiesRow: true
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: B
+            }
+        )
+
+        column TITLE (
+            type: plainText
+            heading {
+                heading: Title
+            }
+            layout {
+                sequence: 20
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: C
+            }
+        )
+
+        column MODULE (
+            type: plainText
+            heading {
+                heading: Module
+            }
+            layout {
+                sequence: 30
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: D
+            }
+        )
+
+        column KNOWLEDGE_TYPE (
+            type: plainText
+            heading {
+                heading: Type
+            }
+            layout {
+                sequence: 40
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: E
+            }
+        )
+
+        column SOURCE (
+            type: plainText
+            heading {
+                heading: Source
+            }
+            layout {
+                sequence: 50
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: F
+            }
+        )
+
+        column ITEM_STATUS (
+            type: plainText
+            heading {
+                heading: Item Status
+            }
+            layout {
+                sequence: 60
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: G
+            }
+        )
+
+        column REVIEW_STATUS (
+            type: plainText
+            heading {
+                heading: Review Status
+            }
+            layout {
+                sequence: 70
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: H
+            }
+        )
+
+        column VERSION_NO (
+            type: plainText
+            heading {
+                heading: Ver
+                alignment: end
+            }
+            layout {
+                sequence: 80
+                columnAlignment: end
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: I
+            }
+        )
+
+        column EMBEDDING_STATUS (
+            type: plainText
+            heading {
+                heading: Embedding
+            }
+            layout {
+                sequence: 90
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: J
+            }
+        )
+
+        column IS_PUBLISHED (
+            type: plainText
+            heading {
+                heading: Pub
+                alignment: center
+            }
+            layout {
+                sequence: 100
+                columnAlignment: center
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: K
+            }
+        )
+
+        column EXCEL_IDS (
+            type: plainText
+            heading {
+                heading: Excel IDs
+            }
+            layout {
+                sequence: 110
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: L
+            }
+        )
+
+        column CONFLICT_IDS (
+            type: plainText
+            heading {
+                heading: Conflict IDs
+            }
+            layout {
+                sequence: 120
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: M
+            }
+        )
+
+        column CHAR_COUNT (
+            type: plainText
+            heading {
+                heading: Chars
+                alignment: end
+            }
+            layout {
+                sequence: 130
+                columnAlignment: end
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: N
+            }
+        )
+
+        column CREATED_BY (
+            type: plainText
+            heading {
+                heading: Created By
+            }
+            layout {
+                sequence: 140
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: O
+            }
+        )
+
+        column CREATED_AT (
+            type: plainText
+            heading {
+                heading: Created At
+            }
+            layout {
+                sequence: 150
+            }
+            source {
+                dataType: date
+                timezoneAware: Y
+            }
+            advanced {
+                endUserAlias: P
+            }
+        )
+
+        column ITEM_ID (
+            type: hidden
+            heading {
+                heading: Item ID
+            }
+            layout {
+                sequence: 160
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: Q
+            }
+        )
+
+        column EDIT_URL (
+            type: hidden
+            heading {
+                heading: Edit URL
+            }
+            layout {
+                sequence: 170
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: R
+            }
+        )
+
+        savedReport primary (
+            visibility: primaryDefault
+            view {
+                rowsPerPage: 50
+            }
+
+            displayColumn EDIT_LINK (
+                sequence: 1
+            )
+
+            displayColumn ITEM_KEY (
+                sequence: 2
+            )
+
+            displayColumn TITLE (
+                sequence: 3
+            )
+
+            displayColumn MODULE (
+                sequence: 4
+            )
+
+            displayColumn KNOWLEDGE_TYPE (
+                sequence: 5
+            )
+
+            displayColumn SOURCE (
+                sequence: 6
+            )
+
+            displayColumn ITEM_STATUS (
+                sequence: 7
+            )
+
+            displayColumn REVIEW_STATUS (
+                sequence: 8
+            )
+
+            displayColumn VERSION_NO (
+                sequence: 9
+            )
+
+            displayColumn EMBEDDING_STATUS (
+                sequence: 10
+            )
+
+            displayColumn IS_PUBLISHED (
+                sequence: 11
+            )
+
+            displayColumn EXCEL_IDS (
+                sequence: 12
+            )
+
+            displayColumn CONFLICT_IDS (
+                sequence: 13
+            )
+
+            displayColumn CHAR_COUNT (
+                sequence: 14
+            )
+
+            displayColumn CREATED_BY (
+                sequence: 15
+            )
+
+            displayColumn CREATED_AT (
+                sequence: 16
+            )
+
+        )
+
+    )
+
+    pageItem P97_MODE (
+        type: hidden
+        settings {
+            valueProtected: false
+        }
+        layout {
+            sequence: 1
+            region: @kb-workspace-filters
+            slot: regionBody
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    pageItem P97_EDIT_ITEM_ID (
+        type: hidden
+        settings {
+            valueProtected: false
+        }
+        layout {
+            sequence: 2
+            region: @kb-workspace-filters
+            slot: regionBody
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    pageItem P97_HISTORY_URL (
+        type: hidden
+        settings {
+            valueProtected: true
+        }
+        layout {
+            sequence: 3
+            region: @kb-workspace-filters
+            slot: regionBody
+        }
+    )
+
+    pageItem P97_FLT_MODULE (
+        type: selectList
+        label {
+            label: Module
+            alignment: left
+        }
+        settings {
+            pageActionOnSelection: submitPage
+            executeValidations: false
+        }
+        lov {
+            type: staticValues
+            staticValues: STATIC2:AP;AP,AR;AR,AP_AR;AP_AR,INV;INV,FA;FA,PO;PO,CE;CE,GL;GL,REC;REC,CP;CP,ALL;ALL
+            displayExtraValues: false
+            nullDisplayValue: - All Modules -
+        }
+        layout {
+            sequence: 10
+            region: @kb-workspace-filters
+            slot: regionBody
+            alignment: left
+            columnSpan: 2
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+            height: 1
+        }
+    )
+
+    pageItem P97_FLT_TYPE (
+        type: selectList
+        label {
+            label: Type
+            alignment: left
+        }
+        settings {
+            pageActionOnSelection: submitPage
+            executeValidations: false
+        }
+        lov {
+            type: staticValues
+            staticValues: STATIC2:CLOSE_EVENT;CLOSE_EVENT,CLOSE_STEP;CLOSE_STEP,MODULE_GATE;MODULE_GATE,POLICY;POLICY,SCOPE_POLICY;SCOPE_POLICY,DECISION_POLICY;DECISION_POLICY,CLASSIFICATION;CLASSIFICATION,MEASUREMENT;MEASUREMENT,RESPONSE_POLICY;RESPONSE_POLICY,TERMINOLOGY;TERMINOLOGY,BUSINESS_RULE;BUSINESS_RULE,TOOL_DESCRIPTION;TOOL_DESCRIPTION,COVERAGE_STATUS;COVERAGE_STATUS
+            displayExtraValues: false
+            nullDisplayValue: - All Types -
+        }
+        layout {
+            sequence: 20
+            region: @kb-workspace-filters
+            slot: regionBody
+            alignment: left
+            startNewRow: false
+            columnSpan: 2
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+            height: 1
+        }
+    )
+
+    pageItem P97_FLT_SOURCE (
+        type: selectList
+        label {
+            label: Source
+            alignment: left
+        }
+        settings {
+            pageActionOnSelection: submitPage
+            executeValidations: false
+        }
+        lov {
+            type: sqlQuery
+            sqlQuery: select distinct source d, source r from xxme_kb_review_v order by source
+            displayExtraValues: false
+            nullDisplayValue: - All Sources -
+        }
+        layout {
+            sequence: 30
+            region: @kb-workspace-filters
+            slot: regionBody
+            alignment: left
+            startNewRow: false
+            columnSpan: 2
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+            height: 1
+        }
+    )
+
+    pageItem P97_FLT_ITEM_STATUS (
+        type: selectList
+        label {
+            label: Item Status
+            alignment: left
+        }
+        settings {
+            pageActionOnSelection: submitPage
+            executeValidations: false
+        }
+        lov {
+            type: staticValues
+            staticValues: STATIC2:ACTIVE;ACTIVE,OUT_OF_SCOPE;OUT_OF_SCOPE,NOT_APPLICABLE;NOT_APPLICABLE,PLANNED;PLANNED,RETIRED;RETIRED
+            displayExtraValues: false
+            nullDisplayValue: - All Item Statuses -
+        }
+        layout {
+            sequence: 40
+            region: @kb-workspace-filters
+            slot: regionBody
+            alignment: left
+            startNewRow: false
+            columnSpan: 2
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+            height: 1
+        }
+    )
+
+    pageItem P97_FLT_REVIEW_STATUS (
+        type: selectList
+        label {
+            label: Review Status
+            alignment: left
+        }
+        settings {
+            pageActionOnSelection: submitPage
+            executeValidations: false
+        }
+        lov {
+            type: staticValues
+            staticValues: STATIC2:DRAFT;DRAFT,IN_REVIEW;IN_REVIEW,APPROVED;APPROVED,CHANGES_REQUESTED;CHANGES_REQUESTED,REJECTED;REJECTED
+            displayExtraValues: false
+            nullDisplayValue: - All Review Statuses -
+        }
+        layout {
+            sequence: 50
+            region: @kb-workspace-filters
+            slot: regionBody
+            alignment: left
+            startNewRow: false
+            columnSpan: 2
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+            height: 1
+        }
+    )
+
+    pageItem P97_FLT_EMBED_STATUS (
+        type: selectList
+        label {
+            label: Embedding Status
+            alignment: left
+        }
+        settings {
+            pageActionOnSelection: submitPage
+            executeValidations: false
+        }
+        lov {
+            type: staticValues
+            staticValues: STATIC2:EMBEDDED;EMBEDDED,PENDING;PENDING,RETIRED;RETIRED
+            displayExtraValues: false
+            nullDisplayValue: - All Embedding Statuses -
+        }
+        layout {
+            sequence: 60
+            region: @kb-workspace-filters
+            slot: regionBody
+            alignment: left
+            startNewRow: false
+            columnSpan: 2
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+            height: 1
+        }
+    )
+
+    pageItem P97_ITEM_KEY (
+        type: displayOnly
+        label {
+            label: Item Key
+            alignment: left
+        }
+        settings {
+            format: plainText
+            basedOn: value
+            sendOnPageSubmit: false
+            showLineBreaks: false
+        }
+        layout {
+            sequence: 10
+            region: @kb-item-editor
+            slot: regionBody
+            alignment: left
+            columnSpan: 3
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        serverSideCondition {
+            type: item=value
+            item: P97_MODE
+            value: EDIT
+        }
+    )
+
+    pageItem P97_MODULE_DSP (
+        type: displayOnly
+        label {
+            label: Module
+            alignment: left
+        }
+        settings {
+            format: plainText
+            basedOn: value
+            sendOnPageSubmit: false
+            showLineBreaks: false
+        }
+        layout {
+            sequence: 20
+            region: @kb-item-editor
+            slot: regionBody
+            alignment: left
+            startNewRow: false
+            columnSpan: 2
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        serverSideCondition {
+            type: item=value
+            item: P97_MODE
+            value: EDIT
+        }
+    )
+
+    pageItem P97_TYPE_DSP (
+        type: displayOnly
+        label {
+            label: Knowledge Type
+            alignment: left
+        }
+        settings {
+            format: plainText
+            basedOn: value
+            sendOnPageSubmit: false
+            showLineBreaks: false
+        }
+        layout {
+            sequence: 30
+            region: @kb-item-editor
+            slot: regionBody
+            alignment: left
+            startNewRow: false
+            columnSpan: 3
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        serverSideCondition {
+            type: item=value
+            item: P97_MODE
+            value: EDIT
+        }
+    )
+
+    pageItem P97_SOURCE_DSP (
+        type: displayOnly
+        label {
+            label: Source
+            alignment: left
+        }
+        settings {
+            format: plainText
+            basedOn: value
+            sendOnPageSubmit: false
+            showLineBreaks: false
+        }
+        layout {
+            sequence: 40
+            region: @kb-item-editor
+            slot: regionBody
+            alignment: left
+            startNewRow: false
+            columnSpan: 2
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        serverSideCondition {
+            type: item=value
+            item: P97_MODE
+            value: EDIT
+        }
+    )
+
+    pageItem P97_VERSION_NO (
+        type: displayOnly
+        label {
+            label: Current Version
+            alignment: left
+        }
+        settings {
+            format: plainText
+            basedOn: value
+            sendOnPageSubmit: false
+            showLineBreaks: false
+        }
+        layout {
+            sequence: 50
+            region: @kb-item-editor
+            slot: regionBody
+            alignment: left
+            startNewRow: false
+            columnSpan: 2
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        serverSideCondition {
+            type: item=value
+            item: P97_MODE
+            value: EDIT
+        }
+    )
+
+    pageItem P97_EXCEL_IDS (
+        type: displayOnly
+        label {
+            label: Excel IDs
+            alignment: left
+        }
+        settings {
+            format: plainText
+            basedOn: value
+            sendOnPageSubmit: false
+            showLineBreaks: false
+        }
+        layout {
+            sequence: 60
+            region: @kb-item-editor
+            slot: regionBody
+            alignment: left
+            columnSpan: 4
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        serverSideCondition {
+            type: item=value
+            item: P97_MODE
+            value: EDIT
+        }
+    )
+
+    pageItem P97_CONFLICT_IDS (
+        type: displayOnly
+        label {
+            label: Conflict IDs
+            alignment: left
+        }
+        settings {
+            format: plainText
+            basedOn: value
+            sendOnPageSubmit: false
+            showLineBreaks: false
+        }
+        layout {
+            sequence: 70
+            region: @kb-item-editor
+            slot: regionBody
+            alignment: left
+            startNewRow: false
+            columnSpan: 4
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        serverSideCondition {
+            type: item=value
+            item: P97_MODE
+            value: EDIT
+        }
+    )
+
+    pageItem P97_REVIEW_FLAG (
+        type: displayOnly
+        label {
+            label: Review Flag
+            alignment: left
+        }
+        settings {
+            format: plainText
+            basedOn: value
+            sendOnPageSubmit: false
+            showLineBreaks: false
+        }
+        layout {
+            sequence: 80
+            region: @kb-item-editor
+            slot: regionBody
+            alignment: left
+            startNewRow: false
+            columnSpan: 4
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        serverSideCondition {
+            type: item=value
+            item: P97_MODE
+            value: EDIT
+        }
+    )
+
+    pageItem P97_NEW_ITEM_KEY (
+        type: textField
+        label {
+            label: New Item Key (Must start with USER:)
+            alignment: left
+        }
+        layout {
+            sequence: 90
+            region: @kb-item-editor
+            slot: regionBody
+            alignment: left
+            columnSpan: 4
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+            width: 50
+            valuePlaceholder: USER:MY_RULE_KEY
+        }
+        validation {
+            maxLength: 100
+        }
+        serverSideCondition {
+            type: item=value
+            item: P97_MODE
+            value: NEW
+        }
+    )
+
+    pageItem P97_NEW_MODULE (
+        type: selectList
+        label {
+            label: Module
+            alignment: left
+        }
+        lov {
+            type: staticValues
+            staticValues: STATIC2:AP;AP,AR;AR,AP_AR;AP_AR,INV;INV,FA;FA,PO;PO,CE;CE,GL;GL,REC;REC,CP;CP,ALL;ALL
+            displayExtraValues: false
+            nullDisplayValue: - Select Module -
+        }
+        layout {
+            sequence: 100
+            region: @kb-item-editor
+            slot: regionBody
+            alignment: left
+            startNewRow: false
+            columnSpan: 4
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+            height: 1
+        }
+        serverSideCondition {
+            type: item=value
+            item: P97_MODE
+            value: NEW
+        }
+    )
+
+    pageItem P97_NEW_KNOWLEDGE_TYPE (
+        type: selectList
+        label {
+            label: Knowledge Type
+            alignment: left
+        }
+        lov {
+            type: staticValues
+            staticValues: STATIC2:CLOSE_EVENT;CLOSE_EVENT,CLOSE_STEP;CLOSE_STEP,MODULE_GATE;MODULE_GATE,POLICY;POLICY,SCOPE_POLICY;SCOPE_POLICY,DECISION_POLICY;DECISION_POLICY,CLASSIFICATION;CLASSIFICATION,MEASUREMENT;MEASUREMENT,RESPONSE_POLICY;RESPONSE_POLICY,TERMINOLOGY;TERMINOLOGY,BUSINESS_RULE;BUSINESS_RULE,TOOL_DESCRIPTION;TOOL_DESCRIPTION,COVERAGE_STATUS;COVERAGE_STATUS
+            displayExtraValues: false
+            nullDisplayValue: - Select Type -
+        }
+        layout {
+            sequence: 110
+            region: @kb-item-editor
+            slot: regionBody
+            alignment: left
+            startNewRow: false
+            columnSpan: 4
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+            height: 1
+        }
+        serverSideCondition {
+            type: item=value
+            item: P97_MODE
+            value: NEW
+        }
+    )
+
+    pageItem P97_TITLE (
+        type: textField
+        label {
+            label: Title
+            alignment: left
+        }
+        layout {
+            sequence: 120
+            region: @kb-item-editor
+            slot: regionBody
+            alignment: left
+            columnSpan: 8
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+            width: 80
+        }
+        validation {
+            maxLength: 400
+        }
+    )
+
+    pageItem P97_ITEM_STATUS (
+        type: selectList
+        label {
+            label: Item Status
+            alignment: left
+        }
+        lov {
+            type: staticValues
+            staticValues: STATIC2:Active;ACTIVE,Out of Scope;OUT_OF_SCOPE,Not Applicable;NOT_APPLICABLE,Planned;PLANNED
+            displayExtraValues: true
+            displayNullValue: false
+        }
+        layout {
+            sequence: 130
+            region: @kb-item-editor
+            slot: regionBody
+            alignment: left
+            startNewRow: false
+            columnSpan: 4
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+            height: 1
+        }
+        default {
+            type: static
+            staticValue: ACTIVE
+        }
+    )
+
+    pageItem P97_CONTENT (
+        type: textarea
+        label {
+            label: Knowledge Content
+            alignment: left
+        }
+        settings {
+            charCounter: true
+            autoHeight: true
+            trimSpaces: none
+        }
+        layout {
+            sequence: 140
+            region: @kb-item-editor
+            slot: regionBody
+            alignment: left
+            columnSpan: 12
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+            width: 100
+            height: 12
+        }
+        validation {
+            maxLength: 4000
+        }
+        advanced {
+            postText: <div id="kb97-char-warn" class="kb97-char-note"></div>
+        }
+    )
+
+    pageItem P97_CHANGE_NOTE (
+        type: textField
+        label {
+            label: Change Note (Required on Save / Create / Retire)
+            alignment: left
+        }
+        layout {
+            sequence: 150
+            region: @kb-item-editor
+            slot: regionBody
+            alignment: left
+            columnSpan: 12
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+            width: 100
+            valuePlaceholder: Explain why this knowledge item is being created, updated, or retired
+        }
+        validation {
+            maxLength: 1000
+        }
+    )
+
+    pageItem P97_REVIEW_STATUS (
+        type: selectList
+        label {
+            label: Review Status
+            alignment: left
+        }
+        lov {
+            type: staticValues
+            staticValues: STATIC2:Draft;DRAFT,In Review;IN_REVIEW,Approved;APPROVED,Changes Requested;CHANGES_REQUESTED,Rejected;REJECTED
+            displayExtraValues: false
+            displayNullValue: false
+        }
+        layout {
+            sequence: 10
+            region: @kb-item-review
+            slot: regionBody
+            alignment: left
+            columnSpan: 4
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+            height: 1
+        }
+    )
+
+    pageItem P97_REVIEW_COMMENT (
+        type: textField
+        label {
+            label: Review Comment
+            alignment: left
+        }
+        layout {
+            sequence: 20
+            region: @kb-item-review
+            slot: regionBody
+            alignment: left
+            startNewRow: false
+            columnSpan: 8
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+            width: 80
+        }
+        validation {
+            maxLength: 1000
+        }
+    )
+
+    pageItem P97_BULK_REVIEW_STATUS (
+        type: selectList
+        label {
+            label: Review Status
+            alignment: left
+        }
+        lov {
+            type: staticValues
+            staticValues: STATIC2:Draft;DRAFT,In Review;IN_REVIEW,Approved;APPROVED,Changes Requested;CHANGES_REQUESTED,Rejected;REJECTED
+            displayExtraValues: false
+            nullDisplayValue: - Select Review Status -
+        }
+        layout {
+            sequence: 10
+            region: @kb-bulk-review
+            slot: regionBody
+            alignment: left
+            columnSpan: 4
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+            height: 1
+        }
+    )
+
+    pageItem P97_BULK_REVIEW_COMMENT (
+        type: textField
+        label {
+            label: Comment (Required)
+            alignment: left
+        }
+        layout {
+            sequence: 20
+            region: @kb-bulk-review
+            slot: regionBody
+            alignment: left
+            startNewRow: false
+            columnSpan: 8
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+            width: 80
+            valuePlaceholder: Enter review comment to apply to all filtered items
+        }
+        validation {
+            maxLength: 1000
+        }
+    )
+
+    button btn-new-item (
+        buttonName: NEW_ITEM
+        label: New Item
+        layout {
+            sequence: 10
+            region: @kb-workspace-filters
+            slot: create
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: true
+            templateOptions: #DEFAULT#
+            icon: fa-plus
+        }
+        behavior {
+            action: redirectThisApp
+            target: {
+                page: 97
+                items: {
+                    P97_MODE: NEW
+                }
+            }
+            warnOnUnsavedChanges: doNotCheck
+        }
+        security {
+            authorizationScheme: @tms-application-access
+        }
+    )
+
+    button btn-reset-filters (
+        buttonName: RESET_FILTERS
+        label: Reset Filters
+        layout {
+            sequence: 20
+            region: @kb-workspace-filters
+            slot: create
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            templateOptions: #DEFAULT#
+            icon: fa-undo
+        }
+        behavior {
+            action: redirectThisApp
+            target: {
+                page: 97
+                clearCache: 97
+                action: resetPagination
+            }
+            warnOnUnsavedChanges: doNotCheck
+        }
+    )
+
+    button btn-back-overview (
+        buttonName: BACK_OVERVIEW
+        label: Overview
+        layout {
+            sequence: 30
+            region: @kb-workspace-filters
+            slot: create
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            templateOptions: #DEFAULT#
+            icon: fa-arrow-left
+        }
+        behavior {
+            action: redirectThisApp
+            target: {
+                page: 96
+                clearCache: 96
+            }
+            warnOnUnsavedChanges: doNotCheck
+        }
+    )
+
+    button btn-go-test (
+        buttonName: GO_TEST_PUBLISH
+        label: Test & Publish
+        layout {
+            sequence: 40
+            region: @kb-workspace-filters
+            slot: create
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            templateOptions: #DEFAULT#
+            icon: fa-flask
+        }
+        behavior {
+            action: redirectThisApp
+            target: {
+                page: 98
+                clearCache: 98
+            }
+            warnOnUnsavedChanges: doNotCheck
+        }
+    )
+
+    button btn-go-history (
+        buttonName: GO_HISTORY
+        label: History
+        layout {
+            sequence: 50
+            region: @kb-workspace-filters
+            slot: create
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            templateOptions: #DEFAULT#
+            icon: fa-history
+        }
+        behavior {
+            action: redirectThisApp
+            target: {
+                page: 99
+                clearCache: 99
+            }
+            warnOnUnsavedChanges: doNotCheck
+        }
+    )
+
+    button btn-save-changes (
+        buttonName: SAVE_CHANGES
+        label: Save Changes
+        layout {
+            sequence: 10
+            region: @kb-item-editor
+            slot: create
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: true
+            templateOptions: #DEFAULT#
+            icon: fa-save
+        }
+        behavior {
+            action: submitPage
+            warnOnUnsavedChanges: doNotCheck
+        }
+        security {
+            authorizationScheme: @tms-application-access
+        }
+        serverSideCondition {
+            type: item=value
+            item: P97_MODE
+            value: EDIT
+        }
+    )
+
+    button btn-create-item (
+        buttonName: CREATE_ITEM
+        label: Create Item
+        layout {
+            sequence: 15
+            region: @kb-item-editor
+            slot: create
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: true
+            templateOptions: #DEFAULT#
+            icon: fa-plus
+        }
+        behavior {
+            action: submitPage
+            warnOnUnsavedChanges: doNotCheck
+        }
+        security {
+            authorizationScheme: @tms-application-access
+        }
+        serverSideCondition {
+            type: item=value
+            item: P97_MODE
+            value: NEW
+        }
+    )
+
+    button btn-retire-item (
+        buttonName: RETIRE_ITEM
+        label: Retire
+        layout {
+            sequence: 20
+            region: @kb-item-editor
+            slot: create
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            templateOptions: [
+                #DEFAULT#
+                t-Button--danger
+            ]
+            icon: fa-archive
+        }
+        behavior {
+            action: submitPage
+            warnOnUnsavedChanges: doNotCheck
+            requiresConfirmation: true
+        }
+        confirmation {
+            message: Retire this knowledge item? A new RETIRED version will be created and removed from AI search.
+            style: danger
+        }
+        security {
+            authorizationScheme: @tms-application-access
+        }
+        serverSideCondition {
+            type: item=value
+            item: P97_MODE
+            value: EDIT
+        }
+    )
+
+    button btn-view-item-history (
+        buttonName: VIEW_ITEM_HISTORY
+        label: View History
+        layout {
+            sequence: 30
+            region: @kb-item-editor
+            slot: create
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            templateOptions: #DEFAULT#
+            icon: fa-history
+        }
+        behavior {
+            action: redirectUrl
+            targetUrl: &P97_HISTORY_URL.
+            warnOnUnsavedChanges: doNotCheck
+        }
+        serverSideCondition {
+            type: item=value
+            item: P97_MODE
+            value: EDIT
+        }
+    )
+
+    button btn-cancel-edit (
+        buttonName: CANCEL_EDIT
+        label: Cancel
+        layout {
+            sequence: 40
+            region: @kb-item-editor
+            slot: create
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            templateOptions: #DEFAULT#
+            icon: fa-times
+        }
+        behavior {
+            action: redirectThisApp
+            target: {
+                page: 97
+                items: {
+                    P97_MODE: LIST
+                }
+            }
+            warnOnUnsavedChanges: doNotCheck
+        }
+    )
+
+    button btn-set-review (
+        buttonName: SET_REVIEW
+        label: Set Review
+        layout {
+            sequence: 10
+            region: @kb-item-review
+            slot: create
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: true
+            templateOptions: #DEFAULT#
+            icon: fa-check-circle
+        }
+        behavior {
+            action: submitPage
+            warnOnUnsavedChanges: doNotCheck
+        }
+        security {
+            authorizationScheme: @tms-application-access
+        }
+    )
+
+    button btn-bulk-review (
+        buttonName: APPLY_BULK_REVIEW
+        label: Apply to filtered items
+        layout {
+            sequence: 10
+            region: @kb-bulk-review
+            slot: create
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: true
+            templateOptions: #DEFAULT#
+            icon: fa-check-square-o
+        }
+        behavior {
+            action: submitPage
+            warnOnUnsavedChanges: doNotCheck
+            requiresConfirmation: true
+        }
+        confirmation {
+            message: Apply the selected review status and comment to all non-retired items matching the current filters?
+            style: warning
+        }
+        security {
+            authorizationScheme: @tms-application-access
+        }
+    )
+
+    validation val-title-req (
+        name: Title Required
+        validation {
+            type: itemIsNotNull
+            item: P97_TITLE
+        }
+        error {
+            errorMessage: Title is required.
+            displayLocation: inlineWithFieldAndInNotification
+            associatedItem: @P97_TITLE
+        }
+        execution {
+            sequence: 10
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression: :REQUEST in ('SAVE_CHANGES','CREATE_ITEM')
+        }
+    )
+
+    validation val-content-req (
+        name: Content Required
+        validation {
+            type: itemIsNotNull
+            item: P97_CONTENT
+        }
+        error {
+            errorMessage: Knowledge content is required.
+            displayLocation: inlineWithFieldAndInNotification
+            associatedItem: @P97_CONTENT
+        }
+        execution {
+            sequence: 20
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression: :REQUEST in ('SAVE_CHANGES','CREATE_ITEM')
+        }
+    )
+
+    validation val-content-len (
+        name: Content Max Length 4000
+        validation {
+            type: expression
+            language: plsql
+            plsqlExpression: length(:P97_CONTENT) <= 4000
+        }
+        error {
+            errorMessage: Knowledge content must be 4,000 characters or fewer.
+            displayLocation: inlineWithFieldAndInNotification
+            associatedItem: @P97_CONTENT
+        }
+        execution {
+            sequence: 30
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression: :REQUEST in ('SAVE_CHANGES','CREATE_ITEM') and :P97_CONTENT is not null
+        }
+    )
+
+    validation val-item-status (
+        name: Valid Item Status
+        validation {
+            type: expression
+            language: plsql
+            plsqlExpression: :P97_ITEM_STATUS in ('ACTIVE','OUT_OF_SCOPE','NOT_APPLICABLE','PLANNED')
+        }
+        error {
+            errorMessage: Select a valid item status (ACTIVE, OUT_OF_SCOPE, NOT_APPLICABLE, or PLANNED).
+            displayLocation: inlineWithFieldAndInNotification
+            associatedItem: @P97_ITEM_STATUS
+        }
+        execution {
+            sequence: 40
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression: :REQUEST in ('SAVE_CHANGES','CREATE_ITEM')
+        }
+    )
+
+    validation val-change-note-req (
+        name: Change Note Required
+        validation {
+            type: itemIsNotNull
+            item: P97_CHANGE_NOTE
+        }
+        error {
+            errorMessage: Change note is required for save, create, or retire actions.
+            displayLocation: inlineWithFieldAndInNotification
+            associatedItem: @P97_CHANGE_NOTE
+        }
+        execution {
+            sequence: 50
+        }
+        serverSideCondition {
+            type: expression
+            language: plsql
+            plsqlExpression: :REQUEST in ('SAVE_CHANGES','CREATE_ITEM','RETIRE_ITEM')
+        }
+    )
+
+    validation val-new-key-prefix (
+        name: New Item Key Must Start With USER Colon
+        validation {
+            type: expression
+            language: plsql
+            plsqlExpression: :P97_NEW_ITEM_KEY is not null and substr(trim(:P97_NEW_ITEM_KEY),1,5) = 'USER:' and length(trim(:P97_NEW_ITEM_KEY)) > 5
+        }
+        error {
+            errorMessage: New item key must start with USER: followed by a unique code (for example, USER:GL_ACCRUAL_NOTE).
+            displayLocation: inlineWithFieldAndInNotification
+            associatedItem: @P97_NEW_ITEM_KEY
+        }
+        execution {
+            sequence: 60
+        }
+        serverSideCondition {
+            whenButtonPressed: @btn-create-item
+        }
+    )
+
+    validation val-new-module-req (
+        name: Module Required on Create
+        validation {
+            type: itemIsNotNull
+            item: P97_NEW_MODULE
+        }
+        error {
+            errorMessage: Module is required.
+            displayLocation: inlineWithFieldAndInNotification
+            associatedItem: @P97_NEW_MODULE
+        }
+        execution {
+            sequence: 70
+        }
+        serverSideCondition {
+            whenButtonPressed: @btn-create-item
+        }
+    )
+
+    validation val-new-type-req (
+        name: Knowledge Type Required on Create
+        validation {
+            type: itemIsNotNull
+            item: P97_NEW_KNOWLEDGE_TYPE
+        }
+        error {
+            errorMessage: Knowledge type is required.
+            displayLocation: inlineWithFieldAndInNotification
+            associatedItem: @P97_NEW_KNOWLEDGE_TYPE
+        }
+        execution {
+            sequence: 80
+        }
+        serverSideCondition {
+            whenButtonPressed: @btn-create-item
+        }
+    )
+
+    validation val-review-status-req (
+        name: Review Status Required
+        validation {
+            type: expression
+            language: plsql
+            plsqlExpression: :P97_REVIEW_STATUS in ('DRAFT','IN_REVIEW','APPROVED','CHANGES_REQUESTED','REJECTED')
+        }
+        error {
+            errorMessage: Select a valid review status.
+            displayLocation: inlineWithFieldAndInNotification
+            associatedItem: @P97_REVIEW_STATUS
+        }
+        execution {
+            sequence: 90
+        }
+        serverSideCondition {
+            whenButtonPressed: @btn-set-review
+        }
+    )
+
+    validation val-bulk-review-status (
+        name: Bulk Review Status Required
+        validation {
+            type: expression
+            language: plsql
+            plsqlExpression: :P97_BULK_REVIEW_STATUS in ('DRAFT','IN_REVIEW','APPROVED','CHANGES_REQUESTED','REJECTED')
+        }
+        error {
+            errorMessage: Select a valid review status for bulk review.
+            displayLocation: inlineWithFieldAndInNotification
+            associatedItem: @P97_BULK_REVIEW_STATUS
+        }
+        execution {
+            sequence: 100
+        }
+        serverSideCondition {
+            whenButtonPressed: @btn-bulk-review
+        }
+    )
+
+    validation val-bulk-review-comment (
+        name: Bulk Review Comment Required
+        validation {
+            type: itemIsNotNull
+            item: P97_BULK_REVIEW_COMMENT
+        }
+        error {
+            errorMessage: Review comment is required for bulk review.
+            displayLocation: inlineWithFieldAndInNotification
+            associatedItem: @P97_BULK_REVIEW_COMMENT
+        }
+        execution {
+            sequence: 110
+        }
+        serverSideCondition {
+            whenButtonPressed: @btn-bulk-review
+        }
+    )
+
+    process load-selected-item (
+        name: Load Selected Knowledge Item
+        type: executeCode
+        source {
+            location: localDatabase
+            language: plsql
+            plsqlCode:
+                ```plsql
+                declare
+                  l_item_id  number;
+                  l_key      xxme_kb_item.item_key%type;
+                begin
+                  if apex_error.have_errors_occurred then
+                    return;
+                  end if;
+
+                  if :P97_MODE='LIST' then
+                    :P97_EDIT_ITEM_ID := null;
+                    :P97_CHANGE_NOTE := null;
+                    return;
+                  end if;
+
+                  if :P97_MODE='NEW' then
+                    :P97_EDIT_ITEM_ID := null;
+                    :P97_ITEM_KEY := null;
+                    :P97_NEW_ITEM_KEY := null;
+                    :P97_NEW_MODULE := null;
+                    :P97_NEW_KNOWLEDGE_TYPE := null;
+                    :P97_TITLE := null;
+                    :P97_CONTENT := null;
+                    :P97_ITEM_STATUS := 'ACTIVE';
+                    :P97_CHANGE_NOTE := null;
+                    return;
+                  end if;
+
+                  if :P97_MODE='EDIT' and :P97_EDIT_ITEM_ID is not null then
+                    l_item_id := to_number(:P97_EDIT_ITEM_ID default null on conversion error);
+                    if l_item_id is null then
+                      :P97_MODE := 'LIST';
+                      return;
+                    end if;
+
+                    begin
+                      select r.item_id,r.item_key,r.module,r.knowledge_type,r.source,
+                             r.version_no,r.excel_ids,r.conflict_ids,r.review_flag,
+                             r.title,r.content,r.item_status,r.review_status,r.review_comment
+                        into :P97_EDIT_ITEM_ID,:P97_ITEM_KEY,:P97_MODULE_DSP,:P97_TYPE_DSP,:P97_SOURCE_DSP,
+                             :P97_VERSION_NO,:P97_EXCEL_IDS,:P97_CONFLICT_IDS,:P97_REVIEW_FLAG,
+                             :P97_TITLE,:P97_CONTENT,:P97_ITEM_STATUS,:P97_REVIEW_STATUS,:P97_REVIEW_COMMENT
+                        from xxme_kb_review_v r
+                       where r.item_id=l_item_id;
+                    exception
+                      when no_data_found then
+                        select i.item_key
+                          into l_key
+                          from xxme_kb_item i
+                         where i.item_id=l_item_id;
+
+                        select r.item_id,r.item_key,r.module,r.knowledge_type,r.source,
+                               r.version_no,r.excel_ids,r.conflict_ids,r.review_flag,
+                               r.title,r.content,r.item_status,r.review_status,r.review_comment
+                          into :P97_EDIT_ITEM_ID,:P97_ITEM_KEY,:P97_MODULE_DSP,:P97_TYPE_DSP,:P97_SOURCE_DSP,
+                               :P97_VERSION_NO,:P97_EXCEL_IDS,:P97_CONFLICT_IDS,:P97_REVIEW_FLAG,
+                               :P97_TITLE,:P97_CONTENT,:P97_ITEM_STATUS,:P97_REVIEW_STATUS,:P97_REVIEW_COMMENT
+                          from xxme_kb_review_v r
+                         where r.item_key=l_key;
+                    end;
+
+                    :P97_CHANGE_NOTE := null;
+                    :P97_HISTORY_URL := apex_page.get_url(
+                      p_page   => 99,
+                      p_items  => 'P99_ITEM_KEY',
+                      p_values => :P97_ITEM_KEY
+                    );
+                  end if;
+                exception
+                  when no_data_found then
+                    :P97_MODE := 'LIST';
+                    :P97_EDIT_ITEM_ID := null;
+                end;
+                ```
+        }
+        execution {
+            sequence: 10
+            point: beforeHeader
+        }
+        advanced {
+            executionMappingIdentifier: 9701001
+        }
+    )
+
+    process save-item-changes (
+        name: Save Item Changes
+        type: executeCode
+        source {
+            location: localDatabase
+            language: plsql
+            plsqlCode:
+                ```plsql
+                declare
+                  l_new_id  number;
+                  l_new_ver number;
+                begin
+                  xxme_kb_pkg.update_item(
+                    p_item_key         => :P97_ITEM_KEY,
+                    p_title            => :P97_TITLE,
+                    p_content          => replace(:P97_CONTENT,chr(13)||chr(10),chr(10)),
+                    p_item_status      => :P97_ITEM_STATUS,
+                    p_change_note      => :P97_CHANGE_NOTE,
+                    p_expected_item_id => to_number(:P97_EDIT_ITEM_ID default null on conversion error)
+                  );
+
+                  select r.item_id,r.version_no
+                    into l_new_id,l_new_ver
+                    from xxme_kb_review_v r
+                   where r.item_key=:P97_ITEM_KEY;
+
+                  :P97_EDIT_ITEM_ID := l_new_id;
+                  :P97_VERSION_NO := l_new_ver;
+                  :P97_CHANGE_NOTE := null;
+                  apex_application.g_print_success_message := 'Saved as version ' || l_new_ver || ' and re-embedded.';
+                end;
+                ```
+        }
+        execution {
+            sequence: 10
+            point: processing
+        }
+        error {
+            displayLocation: inlineInNotification
+        }
+        advanced {
+            executionMappingIdentifier: 9701002
+        }
+        security {
+            authorizationScheme: @tms-application-access
+        }
+        serverSideCondition {
+            whenButtonPressed: @btn-save-changes
+        }
+    )
+
+    process create-new-item (
+        name: Create New Knowledge Item
+        type: executeCode
+        source {
+            location: localDatabase
+            language: plsql
+            plsqlCode:
+                ```plsql
+                declare
+                  l_key    varchar2(100) := trim(:P97_NEW_ITEM_KEY);
+                  l_new_id number;
+                begin
+                  xxme_kb_pkg.create_item(
+                    p_item_key       => l_key,
+                    p_title          => :P97_TITLE,
+                    p_module         => :P97_NEW_MODULE,
+                    p_knowledge_type => :P97_NEW_KNOWLEDGE_TYPE,
+                    p_item_status    => nvl(:P97_ITEM_STATUS,'ACTIVE'),
+                    p_content        => replace(:P97_CONTENT,chr(13)||chr(10),chr(10)),
+                    p_change_note    => :P97_CHANGE_NOTE
+                  );
+
+                  select r.item_id
+                    into l_new_id
+                    from xxme_kb_review_v r
+                   where r.item_key=l_key;
+
+                  :P97_MODE := 'EDIT';
+                  :P97_EDIT_ITEM_ID := l_new_id;
+                  :P97_ITEM_KEY := l_key;
+                  :P97_CHANGE_NOTE := null;
+                  apex_application.g_print_success_message := 'Created ' || l_key || ' as version 1 and embedded.';
+                end;
+                ```
+        }
+        execution {
+            sequence: 20
+            point: processing
+        }
+        error {
+            displayLocation: inlineInNotification
+        }
+        advanced {
+            executionMappingIdentifier: 9701003
+        }
+        security {
+            authorizationScheme: @tms-application-access
+        }
+        serverSideCondition {
+            whenButtonPressed: @btn-create-item
+        }
+    )
+
+    process set-item-review (
+        name: Set Review Status
+        type: executeCode
+        source {
+            location: localDatabase
+            language: plsql
+            plsqlCode:
+                ```plsql
+                begin
+                  xxme_kb_pkg.set_review(
+                    p_item_key      => :P97_ITEM_KEY,
+                    p_review_status => :P97_REVIEW_STATUS,
+                    p_comment       => :P97_REVIEW_COMMENT
+                  );
+                  apex_application.g_print_success_message := 'Review status updated to ' || :P97_REVIEW_STATUS || '.';
+                end;
+                ```
+        }
+        execution {
+            sequence: 30
+            point: processing
+        }
+        error {
+            displayLocation: inlineInNotification
+        }
+        advanced {
+            executionMappingIdentifier: 9701004
+        }
+        security {
+            authorizationScheme: @tms-application-access
+        }
+        serverSideCondition {
+            whenButtonPressed: @btn-set-review
+        }
+    )
+
+    process retire-selected-item (
+        name: Retire Knowledge Item
+        type: executeCode
+        source {
+            location: localDatabase
+            language: plsql
+            plsqlCode:
+                ```plsql
+                declare
+                  l_new_id  number;
+                  l_new_ver number;
+                begin
+                  xxme_kb_pkg.retire_item(
+                    p_item_key    => :P97_ITEM_KEY,
+                    p_change_note => :P97_CHANGE_NOTE
+                  );
+
+                  select r.item_id,r.version_no
+                    into l_new_id,l_new_ver
+                    from xxme_kb_review_v r
+                   where r.item_key=:P97_ITEM_KEY;
+
+                  :P97_EDIT_ITEM_ID := l_new_id;
+                  :P97_VERSION_NO := l_new_ver;
+                  :P97_CHANGE_NOTE := null;
+                  apex_application.g_print_success_message := 'Retired ' || :P97_ITEM_KEY || ' as version ' || l_new_ver || ' and removed from search.';
+                end;
+                ```
+        }
+        execution {
+            sequence: 40
+            point: processing
+        }
+        error {
+            displayLocation: inlineInNotification
+        }
+        advanced {
+            executionMappingIdentifier: 9701005
+        }
+        security {
+            authorizationScheme: @tms-application-access
+        }
+        serverSideCondition {
+            whenButtonPressed: @btn-retire-item
+        }
+    )
+
+    process apply-bulk-review (
+        name: Apply Bulk Review to Filtered Items
+        type: executeCode
+        source {
+            location: localDatabase
+            language: plsql
+            plsqlCode:
+                ```plsql
+                declare
+                  l_updated number := 0;
+                begin
+                  xxme_kb_pkg.set_review_bulk(
+                    p_module             => :P97_FLT_MODULE,
+                    p_knowledge_type     => :P97_FLT_TYPE,
+                    p_source             => :P97_FLT_SOURCE,
+                    p_item_status        => :P97_FLT_ITEM_STATUS,
+                    p_from_review_status => :P97_FLT_REVIEW_STATUS,
+                    p_review_status      => :P97_BULK_REVIEW_STATUS,
+                    p_comment            => :P97_BULK_REVIEW_COMMENT,
+                    p_updated            => l_updated
+                  );
+                  :P97_BULK_REVIEW_COMMENT := null;
+                  apex_application.g_print_success_message := 'Review status set on ' || l_updated || ' item(s).';
+                end;
+                ```
+        }
+        execution {
+            sequence: 50
+            point: processing
+        }
+        error {
+            displayLocation: inlineInNotification
+        }
+        advanced {
+            executionMappingIdentifier: 9701006
+        }
+        security {
+            authorizationScheme: @tms-application-access
+        }
+        serverSideCondition {
+            whenButtonPressed: @btn-bulk-review
+        }
+    )
+
+)

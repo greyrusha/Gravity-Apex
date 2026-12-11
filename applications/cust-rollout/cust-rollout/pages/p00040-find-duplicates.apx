@@ -1,38 +1,93 @@
 page 40 (
     name: Find Duplicates
     alias: FIND-DUPLICATES
-    title: 3. Find Duplicates & Consolidation Workbench
+    title: 2. Find Duplicates
     appearance {
         pageTemplate: @/standard
         templateOptions: #DEFAULT#
     }
+    navigation {
+        warnOnUnsavedChanges: false
+    }
 
     region buttons (
-        name: Duplicate Scan & Resolution Controls
-        title: Find Duplicates Across Customers, Addresses/Sites, and Contacts
+        name: Duplicate Scan & Workbook 1 Controls
+        title: Step 1: Scan for Duplicates -> Step 2 (Optional): Ask AI -> Step 3: Download Excel -> Step 4: Upload Your Choices
         type: staticContent
         layout {
             sequence: 10
             slot: body
         }
         appearance {
-            template: @/buttons-container
-            templateOptions: [
-                #DEFAULT#
-                t-ButtonRegion--noPadding
-                t-ButtonRegion--noUI
-            ]
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region dup-upload-region (
+        name: Step 4: Upload Your Reviewed Duplicate Excel (.xlsx)
+        title: Step 4: Upload Your Reviewed Duplicate Excel (.xlsx)
+        type: staticContent
+        layout {
+            sequence: 15
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+        security {
+            authorizationScheme: @can-edit-data
         }
     )
 
     region duplicates-ig (
-        name: Candidate Duplicate Clusters (Customer / Address Site / Contact)
-        title: Candidate Duplicates Detected (Set Resolution Action to EXCLUDE_DUPLICATE, REUSE_EXISTING, or KEEP_BOTH_OVERRIDE)
+        name: Possible Duplicates Found
+        title: Possible Duplicates Found (View Only — Download Excel Above to Make Your Choices)
         type: interactiveGrid
         source {
             location: localDatabase
-            tableName: XXCR_DUPLICATES
-            whereClause: project_id = :P0_PROJECT_ID
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select d.dup_id,
+                       d.entity_level,
+                       d.detection_source,
+                       d.account_number,
+                       d.site_ref_code,
+                       d.match_rule,
+                       d.similarity_score,
+                       d.source_display,
+                       d.dup_open_ar_amt,
+                       d.dup_activity_cnt,
+                       d.matched_display,
+                       d.survivor_open_ar_amt,
+                       d.survivor_activity_cnt,
+                       s.verdict as ai_verdict,
+                       s.confidence as ai_confidence,
+                       trim(s.reason || case when s.guard_note is not null then ' [' || s.guard_note || ']' end) as ai_reason,
+                       case d.recommended_action
+                         when 'REUSE_EXISTING'     then 'REUSE_SURVIVOR_ADDRESS'
+                         when 'KEEP_BOTH_OVERRIDE' then 'KEEP_BOTH'
+                         else d.recommended_action
+                       end as recommended_action,
+                       case d.resolution_action
+                         when 'REUSE_EXISTING'     then 'REUSE_SURVIVOR_ADDRESS'
+                         when 'KEEP_BOTH_OVERRIDE' then 'KEEP_BOTH'
+                         else d.resolution_action
+                       end as resolution_action,
+                       d.merged_yn,
+                       d.resolution_note
+                  from xxcr_duplicates d
+                  left join xxcr_ai_dup_suggestions s
+                    on s.project_id = d.project_id
+                   and s.entity_level = d.entity_level
+                   and s.stg_row_id = d.stg_row_id
+                   and s.matched_stg_id = d.matched_stg_id
+                 where d.project_id = xxcr_security_pkg.resolve_active_project(
+                         to_number(:P0_PROJECT_ID default null on conversion error)
+                       )
+                ```
             pageItemsToSubmit: P0_PROJECT_ID
         }
         layout {
@@ -46,12 +101,8 @@ page 40 (
                 t-Region--noPadding
             ]
         }
-        edit {
-            enabled: true
-            allowedOperations: update
-        }
-        editAuthorization {
-            update: @can-edit-data
+        security {
+            authorizationScheme: @can-view-project
         }
         pagination {
             type: page
@@ -62,7 +113,6 @@ page 40 (
                 searchField
                 actionsMenu
                 resetButton
-                saveButton
             ]
         }
         enableUsersTo {
@@ -83,107 +133,142 @@ page 40 (
             }
 
             displayColumn (
-                column: @APEX$ROW_ACTION
+                column: @DUP_ID
                 layout {
                     sequence: 10
                 }
             )
 
             displayColumn (
-                column: @DUP_ID
+                column: @ENTITY_LEVEL
                 layout {
                     sequence: 20
                 }
             )
 
             displayColumn (
-                column: @ENTITY_LEVEL
+                column: @DETECTION_SOURCE
                 layout {
-                    sequence: 30
+                    sequence: 25
                 }
             )
 
             displayColumn (
                 column: @ACCOUNT_NUMBER
                 layout {
-                    sequence: 40
+                    sequence: 30
                 }
             )
 
             displayColumn (
                 column: @SITE_REF_CODE
                 layout {
-                    sequence: 50
+                    sequence: 40
                 }
             )
 
             displayColumn (
                 column: @MATCH_RULE
                 layout {
-                    sequence: 60
+                    sequence: 50
                 }
             )
 
             displayColumn (
                 column: @SIMILARITY_SCORE
                 layout {
-                    sequence: 70
+                    sequence: 60
                 }
             )
 
             displayColumn (
                 column: @SOURCE_DISPLAY
                 layout {
-                    sequence: 80
+                    sequence: 70
                 }
             )
 
             displayColumn (
                 column: @DUP_OPEN_AR_AMT
                 layout {
-                    sequence: 82
+                    sequence: 72
                 }
             )
 
             displayColumn (
                 column: @DUP_ACTIVITY_CNT
                 layout {
-                    sequence: 84
+                    sequence: 74
                 }
             )
 
             displayColumn (
                 column: @MATCHED_DISPLAY
                 layout {
-                    sequence: 90
+                    sequence: 80
                 }
             )
 
             displayColumn (
                 column: @SURVIVOR_OPEN_AR_AMT
                 layout {
-                    sequence: 92
+                    sequence: 82
                 }
             )
 
             displayColumn (
                 column: @SURVIVOR_ACTIVITY_CNT
                 layout {
+                    sequence: 84
+                }
+            )
+
+            displayColumn (
+                column: @AI_VERDICT
+                layout {
+                    sequence: 90
+                }
+            )
+
+            displayColumn (
+                column: @AI_CONFIDENCE
+                layout {
+                    sequence: 92
+                }
+            )
+
+            displayColumn (
+                column: @AI_REASON
+                layout {
                     sequence: 94
                 }
             )
 
             displayColumn (
-                column: @RESOLUTION_ACTION
+                column: @RECOMMENDED_ACTION
                 layout {
                     sequence: 100
                 }
             )
 
             displayColumn (
-                column: @RESOLUTION_NOTE
+                column: @RESOLUTION_ACTION
                 layout {
                     sequence: 110
+                }
+            )
+
+            displayColumn (
+                column: @MERGED_YN
+                layout {
+                    sequence: 115
+                }
+            )
+
+            displayColumn (
+                column: @RESOLUTION_NOTE
+                layout {
+                    sequence: 120
                 }
             )
 
@@ -195,43 +280,85 @@ page 40 (
                 heading: Account #
             }
             layout {
-                sequence: 40
+                sequence: 30
             }
             source {
                 databaseColumn: ACCOUNT_NUMBER
                 dataType: varchar2
-                queryOnly: true
             }
         )
 
-        column APEX$ROW_ACTION (
-            type: actionsMenu
+        column AI_CONFIDENCE (
+            type: displayOnly
+            heading {
+                heading: AI Conf %
+                alignment: end
+            }
             layout {
-                sequence: 10
+                sequence: 92
+                columnAlignment: end
+            }
+            source {
+                databaseColumn: AI_CONFIDENCE
+                dataType: number
             }
         )
 
-        column APEX$ROW_SELECTOR (
-            type: rowSelector
+        column AI_REASON (
+            type: displayOnly
+            heading {
+                heading: AI Reasoning
+            }
             layout {
-                sequence: 5
+                sequence: 94
+            }
+            source {
+                databaseColumn: AI_REASON
+                dataType: varchar2
+            }
+        )
+
+        column AI_VERDICT (
+            type: displayOnly
+            heading {
+                heading: AI Verdict
+            }
+            layout {
+                sequence: 90
+            }
+            source {
+                databaseColumn: AI_VERDICT
+                dataType: varchar2
+            }
+        )
+
+        column DETECTION_SOURCE (
+            type: displayOnly
+            heading {
+                heading: Source
+            }
+            layout {
+                sequence: 25
+            }
+            source {
+                databaseColumn: DETECTION_SOURCE
+                dataType: varchar2
             }
         )
 
         column DUP_ACTIVITY_CNT (
             type: displayOnly
             heading {
-                heading: Duplicate 36m Trx+SO
+                heading: Cand 36m Trx+SO
                 alignment: end
             }
             layout {
-                sequence: 84
+                sequence: 74
                 columnAlignment: end
             }
             source {
                 databaseColumn: DUP_ACTIVITY_CNT
                 dataType: number
-                queryOnly: true
             }
         )
 
@@ -239,9 +366,11 @@ page 40 (
             type: displayOnly
             heading {
                 heading: Dup ID
+                alignment: end
             }
             layout {
-                sequence: 20
+                sequence: 10
+                columnAlignment: end
             }
             source {
                 databaseColumn: DUP_ID
@@ -253,17 +382,16 @@ page 40 (
         column DUP_OPEN_AR_AMT (
             type: displayOnly
             heading {
-                heading: Duplicate Open AR
+                heading: Cand Open AR
                 alignment: end
             }
             layout {
-                sequence: 82
+                sequence: 72
                 columnAlignment: end
             }
             source {
                 databaseColumn: DUP_OPEN_AR_AMT
                 dataType: number
-                queryOnly: true
             }
         )
 
@@ -273,12 +401,11 @@ page 40 (
                 heading: Entity Level
             }
             layout {
-                sequence: 30
+                sequence: 20
             }
             source {
                 databaseColumn: ENTITY_LEVEL
                 dataType: varchar2
-                queryOnly: true
             }
         )
 
@@ -288,12 +415,11 @@ page 40 (
                 heading: Matched Survivor / Golden Record
             }
             layout {
-                sequence: 90
+                sequence: 80
             }
             source {
                 databaseColumn: MATCHED_DISPLAY
                 dataType: varchar2
-                queryOnly: true
             }
         )
 
@@ -303,27 +429,49 @@ page 40 (
                 heading: Match Rule
             }
             layout {
-                sequence: 60
+                sequence: 50
             }
             source {
                 databaseColumn: MATCH_RULE
                 dataType: varchar2
-                queryOnly: true
+            }
+        )
+
+        column MERGED_YN (
+            type: displayOnly
+            heading {
+                heading: Merged
+            }
+            layout {
+                sequence: 115
+            }
+            source {
+                databaseColumn: MERGED_YN
+                dataType: varchar2
+            }
+        )
+
+        column RECOMMENDED_ACTION (
+            type: displayOnly
+            heading {
+                heading: Recommended Decision
+            }
+            layout {
+                sequence: 100
+            }
+            source {
+                databaseColumn: RECOMMENDED_ACTION
+                dataType: varchar2
             }
         )
 
         column RESOLUTION_ACTION (
-            type: selectList
+            type: displayOnly
             heading {
-                heading: Resolution Action
-            }
-            lov {
-                type: sharedComponent
-                lov: @lov-dup-resolution
-                displayNullValue: false
+                heading: Merged Decision
             }
             layout {
-                sequence: 100
+                sequence: 110
             }
             source {
                 databaseColumn: RESOLUTION_ACTION
@@ -332,12 +480,12 @@ page 40 (
         )
 
         column RESOLUTION_NOTE (
-            type: textField
+            type: displayOnly
             heading {
-                heading: Resolution Note
+                heading: Reviewer Notes
             }
             layout {
-                sequence: 110
+                sequence: 120
             }
             source {
                 databaseColumn: RESOLUTION_NOTE
@@ -348,17 +496,16 @@ page 40 (
         column SIMILARITY_SCORE (
             type: displayOnly
             heading {
-                heading: Score (%)
+                heading: Score %
                 alignment: end
             }
             layout {
-                sequence: 70
+                sequence: 60
                 columnAlignment: end
             }
             source {
                 databaseColumn: SIMILARITY_SCORE
                 dataType: number
-                queryOnly: true
             }
         )
 
@@ -368,12 +515,11 @@ page 40 (
                 heading: Site Ref
             }
             layout {
-                sequence: 50
+                sequence: 40
             }
             source {
                 databaseColumn: SITE_REF_CODE
                 dataType: varchar2
-                queryOnly: true
             }
         )
 
@@ -383,78 +529,178 @@ page 40 (
                 heading: Candidate Duplicate Record
             }
             layout {
-                sequence: 80
+                sequence: 70
             }
             source {
                 databaseColumn: SOURCE_DISPLAY
                 dataType: varchar2
-                queryOnly: true
             }
         )
 
         column SURVIVOR_ACTIVITY_CNT (
             type: displayOnly
             heading {
-                heading: Survivor 36m Trx+SO
+                heading: Surv 36m Trx+SO
                 alignment: end
             }
             layout {
-                sequence: 94
+                sequence: 84
                 columnAlignment: end
             }
             source {
                 databaseColumn: SURVIVOR_ACTIVITY_CNT
                 dataType: number
-                queryOnly: true
             }
         )
 
         column SURVIVOR_OPEN_AR_AMT (
             type: displayOnly
             heading {
-                heading: Survivor Open AR
+                heading: Surv Open AR
                 alignment: end
             }
             layout {
-                sequence: 92
+                sequence: 82
                 columnAlignment: end
             }
             source {
                 databaseColumn: SURVIVOR_OPEN_AR_AMT
                 dataType: number
-                queryOnly: true
             }
         )
 
     )
 
-    button btn-auto-exclude-p40 (
-        buttonName: AUTO_EXCLUDE_DUPS
-        label: Auto-Exclude $0-AR / 0-Open-SO Duplicates
+    pageItem P40_AI_STATUS (
+        type: displayOnly
+        label {
+            label: Duplicate & AI Check Status
+        }
         layout {
-            sequence: 15
+            sequence: 10
             region: @buttons
-            slot: edit
+            slot: regionBody
+            columnSpan: 12
         }
         appearance {
-            buttonTemplate: @/text-with-icon
-            templateOptions: [
-                #DEFAULT#
-                t-Button--iconLeft
-            ]
-            icon: fa-filter
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
         }
-        behavior {
-            warnOnUnsavedChanges: doNotCheck
+        advanced {
+            warnOnUnsavedChanges: ignore
         }
-        security {
-            authorizationScheme: @can-edit-data
+    )
+
+    pageItem P40_DUP_XLS_NOTICE (
+        type: displayOnly
+        label {
+            label: Duplicate Excel Status
+        }
+        settings {
+            showLineBreaks: false
+        }
+        layout {
+            sequence: 20
+            region: @buttons
+            slot: regionBody
+            columnSpan: 12
+        }
+        appearance {
+            template: @/optional-above
+            templateOptions: #DEFAULT#
+        }
+        advanced {
+            warnOnUnsavedChanges: ignore
+        }
+    )
+
+    pageItem P40_DUP_XLS_WARN (
+        type: hidden
+        layout {
+            sequence: 30
+            region: @buttons
+            slot: regionBody
+        }
+        advanced {
+            warnOnUnsavedChanges: ignore
+        }
+    )
+
+    pageItem P40_DUP_DL_URL (
+        type: hidden
+        layout {
+            sequence: 40
+            region: @buttons
+            slot: regionBody
+        }
+        advanced {
+            warnOnUnsavedChanges: ignore
+        }
+    )
+
+    pageItem P40_DUP_XLSX_FILE (
+        type: fileUpload
+        label {
+            label: Reviewed Duplicate Excel File (.xlsx)
+        }
+        display {
+            displayAs: inlineDropzone
+            dropzoneTitle: Drop Your Reviewed Duplicate Excel (.xlsx) Here
+            dropzoneDesc: Applies your choices from the yellow "Final_User_Decision" column. You can undo any choice later by changing it back to OPEN and uploading again.
+        }
+        storage {
+            type: appTempFiles
+        }
+        layout {
+            sequence: 10
+            region: @dup-upload-region
+            slot: regionBody
+            columnSpan: 8
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        advanced {
+            warnOnUnsavedChanges: ignore
+        }
+    )
+
+    pageItem P40_OVERRIDE_STALE_YN (
+        type: switch
+        label {
+            label: Allow Uploading an Older Excel File?
+        }
+        settings {
+            useDefaults: false
+            onValue: Y
+            onLabel: Yes
+            offValue: N
+            offLabel: No
+        }
+        layout {
+            sequence: 20
+            region: @dup-upload-region
+            slot: regionBody
+            startNewRow: false
+            columnSpan: 4
+        }
+        appearance {
+            template: @/optional-above
+            templateOptions: #DEFAULT#
+        }
+        default {
+            type: static
+            staticValue: N
+        }
+        advanced {
+            warnOnUnsavedChanges: ignore
         }
     )
 
     button btn-rescan-dups (
         buttonName: RESCAN_DUPS
-        label: Run Find Duplicates Scan Now
+        label: 1. Scan for Duplicates
         layout {
             sequence: 10
             region: @buttons
@@ -476,11 +722,35 @@ page 40 (
         }
     )
 
-    button save (
-        buttonName: SAVE
-        label: Apply Duplicate Resolutions (Exclude / Reuse / Override)
+    button btn-run-ai-review (
+        buttonName: RUN_AI_REVIEW
+        label: 2. Run Optional AI Check (Background)
         layout {
             sequence: 20
+            region: @buttons
+            slot: edit
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-play-circle
+        }
+        behavior {
+            action: definedByDynamicAction
+        }
+        security {
+            authorizationScheme: @can-admin-project
+        }
+    )
+
+    button btn-download-dup-xlsx (
+        buttonName: DOWNLOAD_DUP_XLSX
+        label: 3. Download Duplicate Excel (.xlsx)
+        layout {
+            sequence: 30
             region: @buttons
             slot: edit
         }
@@ -491,7 +761,57 @@ page 40 (
                 #DEFAULT#
                 t-Button--iconLeft
             ]
-            icon: fa-check-square-o
+            icon: fa-file-excel-o
+        }
+        behavior {
+            action: definedByDynamicAction
+        }
+        security {
+            authorizationScheme: @can-view-project
+        }
+    )
+
+    button btn-clear-dup-notice (
+        buttonName: CLEAR_DUP_NOTICE
+        label: Clear Editing Notice
+        layout {
+            sequence: 35
+            region: @buttons
+            slot: edit
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-times-circle
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+        serverSideCondition {
+            type: expression
+            plsqlExpression: "xxcr_rollout_pkg.can_clear_workbook_checkout(xxcr_security_pkg.resolve_active_project(to_number(:P0_PROJECT_ID default null on conversion error)), 'DUP')"
+        }
+    )
+
+    button btn-upload-dup-xlsx (
+        buttonName: UPLOAD_DUP_XLSX
+        label: 4. Upload & Apply My Choices
+        layout {
+            sequence: 10
+            region: @dup-upload-region
+            slot: edit
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: true
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-upload
         }
         behavior {
             warnOnUnsavedChanges: doNotCheck
@@ -501,64 +821,99 @@ page 40 (
         }
     )
 
-    process apply-dup-resolutions (
-        name: Apply Duplicate Resolutions to Staging Tables
-        type: executeCode
-        source {
-            plsqlCode:
-                ```plsql
-                declare
-                  l_proj_id      number := xxcr_security_pkg.resolve_active_project(
-                    to_number(:P0_PROJECT_ID default null on conversion error)
-                  );
-                  l_resolved_cnt pls_integer := 0;
-                begin
-                  if l_proj_id is not null then
-                    for r_dup in (
-                      select dup_id, resolution_action, resolution_note
-                        from xxcr_duplicates
-                       where project_id = l_proj_id
-                         and resolution_action in ('EXCLUDE_DUPLICATE', 'REUSE_EXISTING', 'KEEP_BOTH_OVERRIDE')
-                         and resolved_at is null
-                    ) loop
-                      xxcr_rollout_pkg.resolve_duplicate(
-                        p_dup_id => r_dup.dup_id,
-                        p_action => r_dup.resolution_action,
-                        p_note   => r_dup.resolution_note,
-                        p_rescan => false
-                      );
-                      l_resolved_cnt := l_resolved_cnt + 1;
-                    end loop;
-                
-                    if :REQUEST = 'AUTO_EXCLUDE_DUPS' then
-                      declare
-                        l_cnt number := 0;
-                      begin
-                        xxcr_rollout_pkg.auto_exclude_dormant_duplicates(l_proj_id, l_cnt);
-                      end;
-                    elsif :REQUEST = 'RESCAN_DUPS' or l_resolved_cnt > 0 then
-                      xxcr_rollout_pkg.find_duplicates(l_proj_id);
-                      xxcr_rollout_pkg.validate_project(l_proj_id);
-                    end if;
-                  end if;
-                end;
-                ```
+    dynamicAction da-confirm-ai-scan (
+        name: Confirm Optional AI Duplicate Scan (AWS Bedrock)
+        execution {
+            sequence: 10
         }
+        when {
+            event: click
+            selectionType: button
+            button: @btn-run-ai-review
+        }
+
+        action confirm-ai-bedrock (
+            name: Confirm AWS Bedrock Data Scope
+            action: confirm
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+            settings {
+                title: Run Optional AI Duplicate Check?
+                message: This optional background check asks AI to review possible duplicates and suggest which ones match. AI never changes your data on its own — you review all suggestions in Excel. Personal contacts and bank/payment info are never sent to AI. Start now?
+                style: warning
+                confirmLabel: Start AI Check
+                cancelLabel: Cancel
+            }
+        )
+
+        action submit-ai-scan (
+            name: Submit RUN_AI_REVIEW
+            action: submitPage
+            execution {
+                sequence: 20
+                fireOnInit: false
+            }
+            settings {
+                requestButtonName: RUN_AI_REVIEW
+                showProcessing: true
+            }
+        )
+
+    )
+
+    dynamicAction da-download-dup-xlsx (
+        name: Warn If Another User Has Duplicate Excel Downloaded
         execution {
             sequence: 20
         }
-        successMessage {
-            successMessage: Duplicate scan and resolution actions applied to active conversion project!
+        when {
+            event: click
+            selectionType: button
+            button: @btn-download-dup-xlsx
         }
-        advanced {
-            executionMappingIdentifier: 60004012
+
+        action act-download-dup-xlsx (
+            name: Confirm Or Download Duplicate Excel
+            action: executeJsCode
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+            settings {
+                jsCode:
+                    ```javascript
+                    var warnMsg = apex.item("P40_DUP_XLS_WARN").getValue();
+                    var dlUrl   = apex.item("P40_DUP_DL_URL").getValue();
+                    if (warnMsg) {
+                      apex.message.confirm(warnMsg, function(ok) {
+                        if (ok && dlUrl) { apex.navigation.redirect(dlUrl); }
+                      });
+                    } else if (dlUrl) {
+                      apex.navigation.redirect(dlUrl);
+                    }
+                    ```
+            }
+        )
+
+    )
+
+    validation val-p40-dup-file (
+        name: Duplicate Review Workbook File Required
+        execution {
+            sequence: 10
+        }
+        validation {
+            type: itemIsNotNull
+            item: P40_DUP_XLSX_FILE
+        }
+        error {
+            errorMessage: Please drop or select your reviewed Duplicate Excel (.xlsx) file before clicking Upload.
+            associatedItem: @P40_DUP_XLSX_FILE
         }
         serverSideCondition {
-            type: requestIsNotContainedInValue
-            value: SWITCH_PROJECT
-        }
-        security {
-            authorizationScheme: @can-edit-data
+            whenButtonPressed: @btn-upload-dup-xlsx
         }
     )
 
@@ -585,15 +940,251 @@ page 40 (
         }
     )
 
-    process save-duplicates-ig (
-        name: Save Duplicate Resolution Grid
-        type: interactiveGridAutoRowProcessing
-        editableRegion: @duplicates-ig
+    process init-ai-status (
+        name: Show Duplicate & AI Review Status
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                declare
+                  l_proj_id number := xxcr_security_pkg.resolve_active_project(
+                    to_number(:P0_PROJECT_ID default null on conversion error)
+                  );
+                begin
+                  if l_proj_id is not null then
+                    :P40_AI_STATUS      := xxcr_ai_pkg.review_status(l_proj_id);
+                    :P40_DUP_XLS_NOTICE := xxcr_rollout_pkg.workbook_checkout_status(l_proj_id, 'DUP');
+                    :P40_DUP_XLS_WARN   := xxcr_rollout_pkg.workbook_other_user_warning(l_proj_id, 'DUP');
+                    :P40_DUP_DL_URL     := apex_page.get_url(p_page => 40, p_request => 'DOWNLOAD_DUP_XLSX');
+                  else
+                    :P40_AI_STATUS      := 'Select an authorized active project in the top bar.';
+                    :P40_DUP_XLS_NOTICE := null;
+                    :P40_DUP_XLS_WARN   := null;
+                    :P40_DUP_DL_URL     := null;
+                  end if;
+                end;
+                ```
+        }
+        execution {
+            sequence: 2
+            point: beforeHeader
+        }
+        advanced {
+            executionMappingIdentifier: 60004021
+        }
+    )
+
+    process download-dup-review-xlsx (
+        name: Stream Duplicate Review Workbook 1 (.xlsx)
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                declare
+                  l_proj_id  number := xxcr_security_pkg.resolve_active_project(
+                    to_number(:P0_PROJECT_ID default null on conversion error)
+                  );
+                  l_proj_cd  varchar2(60);
+                  l_blob     blob;
+                begin
+                  if l_proj_id is null then
+                    raise_application_error(-20545, 'Select an authorized active conversion project before downloading the Duplicate Review Workbook.');
+                  end if;
+
+                  select project_code
+                    into l_proj_cd
+                    from xxcr_projects
+                   where project_id = l_proj_id;
+
+                  l_blob := xxcr_rollout_pkg.generate_dup_review_xlsx(l_proj_id);
+
+                  apex_http.download(
+                    p_blob         => l_blob,
+                    p_content_type => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                    p_filename     => l_proj_cd || '_Duplicate_Review_WB1_' || to_char(sysdate, 'YYYYMMDD_HH24MI') || '.xlsx'
+                  );
+                end;
+                ```
+        }
+        execution {
+            sequence: 5
+            point: beforeHeader
+        }
+        advanced {
+            executionMappingIdentifier: 60004030
+        }
+        serverSideCondition {
+            type: request=Value
+            value: DOWNLOAD_DUP_XLSX
+        }
+        security {
+            authorizationScheme: @can-view-project
+        }
+    )
+
+    process run-sql-dup-scan (
+        name: Run SQL Duplicate Scan & Refresh Validation
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                declare
+                  l_proj_id number := xxcr_security_pkg.resolve_active_project(
+                    to_number(:P0_PROJECT_ID default null on conversion error)
+                  );
+                  l_open_cnt number := 0;
+                begin
+                  if l_proj_id is null then
+                    raise_application_error(-20545, 'Select an authorized active conversion project before running the duplicate scan.');
+                  end if;
+                  xxcr_rollout_pkg.find_duplicates(p_project_id => l_proj_id, p_bump_rev => true);
+                  xxcr_rollout_pkg.validate_project(l_proj_id);
+                  select count(*)
+                    into l_open_cnt
+                    from xxcr_duplicates
+                   where project_id = l_proj_id
+                     and resolution_action = 'OPEN';
+                  apex_application.g_print_success_message :=
+                    'Duplicate scan complete: found ' || l_open_cnt || ' possible duplicate pair(s).';
+                end;
+                ```
+        }
         execution {
             sequence: 10
         }
         advanced {
-            executionMappingIdentifier: 60004011
+            executionMappingIdentifier: 60004012
+        }
+        serverSideCondition {
+            whenButtonPressed: @btn-rescan-dups
+        }
+        security {
+            authorizationScheme: @can-edit-data
+        }
+    )
+
+    process clear-dup-notice (
+        name: Clear Duplicate Excel Editing Notice
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                declare
+                  l_proj_id number := xxcr_security_pkg.resolve_active_project(
+                    to_number(:P0_PROJECT_ID default null on conversion error)
+                  );
+                begin
+                  if l_proj_id is not null then
+                    xxcr_rollout_pkg.clear_workbook_checkout(l_proj_id, 'DUP');
+                  end if;
+                end;
+                ```
+        }
+        execution {
+            sequence: 15
+        }
+        successMessage {
+            successMessage: Duplicate Excel editing notice cleared.
+        }
+        advanced {
+            executionMappingIdentifier: 60004032
+        }
+        serverSideCondition {
+            whenButtonPressed: @btn-clear-dup-notice
+        }
+    )
+
+    process run-ai-review (
+        name: Start Optional AI Duplicate Scan (Background Jobs)
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                begin
+                  xxcr_ai_pkg.start_review_jobs(
+                    p_project_id => to_number(:P0_PROJECT_ID default null on conversion error)
+                  );
+                end;
+                ```
+        }
+        execution {
+            sequence: 20
+        }
+        successMessage {
+            successMessage: Optional AI check started in the background! Refresh this page in a minute to follow progress in the status box above.
+        }
+        advanced {
+            executionMappingIdentifier: 60004020
+        }
+        serverSideCondition {
+            type: request=Value
+            value: RUN_AI_REVIEW
+        }
+        security {
+            authorizationScheme: @can-admin-project
+        }
+    )
+
+    process upload-dup-review-xlsx (
+        name: Parse & Reversibly Merge Duplicate Review Workbook 1 (.xlsx)
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                declare
+                  l_proj_id   number := xxcr_security_pkg.resolve_active_project(
+                    to_number(:P0_PROJECT_ID default null on conversion error)
+                  );
+                  l_imp_id    number := 0;
+                  l_merged    number := 0;
+                  l_reversed  number := 0;
+                  l_errors    number := 0;
+                  l_processed boolean := false;
+                begin
+                  if l_proj_id is null then
+                    raise_application_error(-20545, 'Select an authorized active conversion project before uploading a Duplicate Review Workbook.');
+                  end if;
+
+                  for r_file in (
+                    select filename, mime_type, blob_content
+                      from apex_application_temp_files
+                     where name = :P40_DUP_XLSX_FILE
+                  ) loop
+                    xxcr_rollout_pkg.process_dup_review_upload(
+                      p_project_id        => l_proj_id,
+                      p_file_name         => r_file.filename,
+                      p_mime_type         => r_file.mime_type,
+                      p_file_blob         => r_file.blob_content,
+                      p_override_stale_yn => nvl(:P40_OVERRIDE_STALE_YN, 'N'),
+                      p_dup_import_id     => l_imp_id,
+                      p_merged_cnt        => l_merged,
+                      p_reversed_cnt      => l_reversed,
+                      p_error_cnt         => l_errors
+                    );
+                    l_processed := true;
+                  end loop;
+
+                  :P40_OVERRIDE_STALE_YN := 'N';
+
+                  if l_processed then
+                    apex_application.g_print_success_message :=
+                      'Duplicate choices uploaded! Applied ' || l_merged || ' choice(s), undid '
+                      || l_reversed || ' choice(s), and found '
+                      || l_errors || ' issue(s).';
+                  else
+                    raise_application_error(-20544, 'Uploaded file could not be read from temporary storage. Please re-select the .xlsx file and retry.');
+                  end if;
+                end;
+                ```
+        }
+        execution {
+            sequence: 30
+        }
+        advanced {
+            executionMappingIdentifier: 60004031
+        }
+        serverSideCondition {
+            whenButtonPressed: @btn-upload-dup-xlsx
         }
         security {
             authorizationScheme: @can-edit-data
@@ -601,4 +1192,3 @@ page 40 (
     )
 
 )
-

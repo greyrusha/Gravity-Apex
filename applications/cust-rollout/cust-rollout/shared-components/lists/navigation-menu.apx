@@ -1,53 +1,8 @@
 list navigation-menu (
     name: Navigation Menu
 
-    entry about-app (
-        label: About This App
-        icon {
-            imageIconCssClasses: fa-info-circle
-        }
-        layout {
-            sequence: 90
-        }
-        link {
-            target: {
-                page: 90
-            }
-        }
-    )
-
-    entry customer-workbench (
-        label: 2. Customer Master Workbench
-        icon {
-            imageIconCssClasses: fa-table
-        }
-        layout {
-            sequence: 20
-        }
-        link {
-            target: {
-                page: 10
-            }
-        }
-    )
-
-    entry find-duplicates (
-        label: 3. Find Duplicates
-        icon {
-            imageIconCssClasses: fa-copy
-        }
-        layout {
-            sequence: 30
-        }
-        link {
-            target: {
-                page: 40
-            }
-        }
-    )
-
     entry home (
-        label: 1. Scope, Extract & Remap
+        label: 1. Projects & Load Data
         icon {
             imageIconCssClasses: fa-database
         }
@@ -61,13 +16,73 @@ list navigation-menu (
         }
     )
 
+    entry find-duplicates (
+        label: 2. Find Duplicates
+        icon {
+            imageIconCssClasses: fa-copy
+        }
+        layout {
+            sequence: 20
+        }
+        link {
+            target: {
+                page: 40
+            }
+        }
+    )
+
+    entry bulk-remap (
+        label: 3. Bulk Updates
+        icon {
+            imageIconCssClasses: fa-magic
+        }
+        layout {
+            sequence: 30
+        }
+        link {
+            target: {
+                page: 5
+            }
+        }
+    )
+
+    entry customer-workbench (
+        label: 4. Customer List & Excel
+        icon {
+            imageIconCssClasses: fa-table
+        }
+        layout {
+            sequence: 40
+        }
+        link {
+            target: {
+                page: 10
+            }
+        }
+    )
+
+    entry validation-phase (
+        label: 5. Check Errors & Approve
+        icon {
+            imageIconCssClasses: fa-check-circle-o
+        }
+        layout {
+            sequence: 50
+        }
+        link {
+            target: {
+                page: 50
+            }
+        }
+    )
+
     entry security-admin (
-        label: 5. Security, Roles & SoD
+        label: 6. Users & Permissions
         icon {
             imageIconCssClasses: fa-shield
         }
         layout {
-            sequence: 50
+            sequence: 60
         }
         link {
             target: {
@@ -79,20 +94,19 @@ list navigation-menu (
         }
     )
 
-    entry validation-phase (
-        label: 4. Validation & Triage
+    entry about-app (
+        label: Help & Guide
         icon {
-            imageIconCssClasses: fa-check-circle-o
+            imageIconCssClasses: fa-info-circle
         }
         layout {
-            sequence: 40
+            sequence: 90
         }
         link {
             target: {
-                page: 50
+                page: 90
             }
         }
     )
 
 )
-

@@ -18,14 +18,14 @@ page 9999 (
     }
 
     region ebs-login-card (
-        name: EBS Customer OU Rollout Workbench
-        title: EBS Customer OU Rollout Workbench
+        name: Customer Rollout Tool
+        title: Customer Rollout Tool
         type: staticContent
         source {
             htmlCode:
                 ```html
-                <p class="xxcr-login-note">Sign in with your <strong>TMS (Windows)</strong> username (<strong>FIRST.LAST</strong>) and password.</p>
-                <p class="xxcr-login-note">Application access is governed centrally in the TMS Administration Console; default workbench role is Read-Only Viewer unless elevated under Security &amp; SoD.</p>
+                <p class="xxcr-login-note">Sign in with your <strong>Windows / TMS</strong> username (for example: <strong>JOHN.SMITH</strong>) and password.</p>
+                <p class="xxcr-login-note">Need access? Ask your administrator to add you in TMS Admin. New users start as View-Only until assigned a role.</p>
                 ```
         }
         layout {

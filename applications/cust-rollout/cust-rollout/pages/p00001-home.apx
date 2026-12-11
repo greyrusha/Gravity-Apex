@@ -1,18 +1,21 @@
 page 1 (
-    name: Scope, Extract & Remap
+    name: Projects & Load Data
     alias: HOME
-    title: 1. Scope, Extract & Remap — EBS Customer OU Rollout Workbench
+    title: 1. Projects & Load Data — Customer Rollout Tool
     appearance {
         pageTemplate: @/standard
         templateOptions: #DEFAULT#
     }
+    navigation {
+        warnOnUnsavedChanges: false
+    }
 
     region app-hero (
-        name: EBS Customer OU Rollout Workbench
-        title: EBS Customer OU Rollout Workbench (@ADG -> Target LE / Ledger / OU)
+        name: Customer Rollout Tool
+        title: Customer Rollout Tool
         type: staticContent
         source {
-            htmlCode: Extract Customer Accounts, Addresses/Sites, Site Uses, GL Accounts, and Contacts over @ADG (using DRIVING_SITE), manipulate in APEX or Excel, deduplicate, and validate for the new Operating Unit.
+            htmlCode: Safely copy customers from Oracle EBS into a workspace where you can remove duplicates, clean up details in Excel, and fix errors before going live in a new business unit. Nothing you change here touches live EBS.
         }
         layout {
             sequence: 10
@@ -27,46 +30,12 @@ page 1 (
         }
     )
 
-    region bulk-bsv-remap (
-        name: Step 2A: Bulk GL Balancing Segment (BSV) Remap
-        title: Step 2A: Bulk GL Balancing Segment (BSV) Remap (Finance Approver — System Scope)
-        type: staticContent
-        layout {
-            sequence: 30
-            slot: body
-        }
-        appearance {
-            template: @/standard
-            templateOptions: #DEFAULT#
-        }
-        security {
-            authorizationScheme: @can-approve-finance
-        }
-    )
-
-    region bulk-manipulate (
-        name: Step 2B: Bulk Operational Defaults (Data Steward)
-        title: Step 2B: Bulk Operational Defaults Across Extracted Staging Records (Data Steward — Maker Edits)
-        type: staticContent
-        layout {
-            sequence: 35
-            slot: body
-        }
-        appearance {
-            template: @/standard
-            templateOptions: #DEFAULT#
-        }
-        security {
-            authorizationScheme: @can-edit-data
-        }
-    )
-
     region create-project-reg (
-        name: Create Concurrent Conversion Project (Add Another Source OU)
-        title: + Add Concurrent Conversion Project (Extract Another Source Operating Unit)
+        name: Create a New Project
+        title: + Create a New Project
         type: staticContent
         source {
-            htmlCode: <p style="margin:0 0 .75rem;color:var(--ut-component-text-muted-color);font-size:.9rem;">Run multiple Customer OU conversions simultaneously (e.g., keep <strong>AU_AWP_17001_ROLLOUT</strong> active while adding another Source OU). Each project maintains isolated staging tables, duplicate clusters, validation queues, Connected 8-Tab Excel workbooks, and per-project SoD access.</p>
+            htmlCode: <p style="margin:0 0 .75rem;color:var(--ut-component-text-muted-color);font-size:.9rem;">Need to run another customer migration at the same time? Create a separate project here. Each project keeps its own data, Excel files, and user permissions completely separate.</p>
         }
         layout {
             sequence: 15
@@ -87,8 +56,8 @@ page 1 (
     )
 
     region extract-config (
-        name: Step 1: Extract Scope & Target OU Configuration (@ADG DRIVING_SITE)
-        title: Step 1: Configure Source/Target OU & Extract Customers from @ADG
+        name: Current Project — Load, Clear, or Delete Data
+        title: Current Project — Load, Clear, or Delete Data
         type: staticContent
         layout {
             sequence: 20
@@ -101,8 +70,8 @@ page 1 (
     )
 
     region kpi-summary (
-        name: Concurrent Conversion Projects & Staging KPI Summary
-        title: All Authorized Conversion Projects & Local Staging Summary (Active Project Marked ★)
+        name: Your Projects Summary
+        title: Your Projects (Click "Open" on Any Row to Switch)
         type: interactiveGrid
         source {
             location: localDatabase
@@ -110,7 +79,7 @@ page 1 (
             sqlQuery:
                 ```sql
                 select p.project_id,
-                       case when p.project_id = :P0_PROJECT_ID then '★ ' || p.project_code || ' (ACTIVE)' else p.project_code end as project_code,
+                       case when p.project_id = :P0_PROJECT_ID then '★ ' || p.project_code || ' (' || p.status || ')' else p.project_code || ' (' || p.status || ')' end as project_code,
                        p.src_ou_name || ' (' || p.src_org_id || ')' as source_operating_unit,
                        nvl(p.tgt_legal_entity_name, 'TBD (Not Set)') as target_legal_entity,
                        case when p.tgt_ledger_name is not null then p.tgt_ledger_name || ' (' || p.tgt_currency_code || ')' else 'TBD (Not Set)' end as target_ledger,
@@ -120,8 +89,13 @@ page 1 (
                        (select count(*) from xxcr_stg_sites s where s.project_id = p.project_id and s.include_yn = 'Y') as included_sites,
                        (select count(*) from xxcr_stg_site_uses su where su.project_id = p.project_id and su.include_yn = 'Y') as included_site_uses,
                        (select count(*) from xxcr_stg_contacts ct where ct.project_id = p.project_id and ct.include_yn = 'Y') as included_contacts,
-                       (select count(*) from xxcr_stg_sites s where s.project_id = p.project_id and s.modified_yn = 'Y') +
-                       (select count(*) from xxcr_stg_site_uses su where su.project_id = p.project_id and su.modified_yn = 'Y') as modified_records,
+                       (select count(*) from xxcr_stg_customers c where c.project_id = p.project_id and c.user_updated_at > nvl(p.last_extract_at, timestamp '1900-01-01 00:00:00 +00:00')) +
+                       (select count(*) from xxcr_stg_sites s where s.project_id = p.project_id and s.user_updated_at > nvl(p.last_extract_at, timestamp '1900-01-01 00:00:00 +00:00')) +
+                       (select count(*) from xxcr_stg_site_uses su where su.project_id = p.project_id and su.user_updated_at > nvl(p.last_extract_at, timestamp '1900-01-01 00:00:00 +00:00')) +
+                       (select count(*) from xxcr_stg_contacts ct where ct.project_id = p.project_id and ct.user_updated_at > nvl(p.last_extract_at, timestamp '1900-01-01 00:00:00 +00:00')) +
+                       (select count(*) from xxcr_stg_profile_amts pa where pa.project_id = p.project_id and pa.user_updated_at > nvl(p.last_extract_at, timestamp '1900-01-01 00:00:00 +00:00')) +
+                       (select count(*) from xxcr_stg_acct_relates ar where ar.project_id = p.project_id and ar.user_updated_at > nvl(p.last_extract_at, timestamp '1900-01-01 00:00:00 +00:00')) +
+                       (select count(*) from xxcr_stg_payment_instr pm where pm.project_id = p.project_id and pm.user_updated_at > nvl(p.last_extract_at, timestamp '1900-01-01 00:00:00 +00:00')) as modified_records,
                        (select count(*) from xxcr_duplicates d where d.project_id = p.project_id and d.resolution_action = 'OPEN') as open_duplicates,
                        (select count(*) from xxcr_val_errors e where e.project_id = p.project_id and e.severity = 'ERROR') as val_errors,
                        (select count(*) from xxcr_val_errors e where e.project_id = p.project_id and e.severity = 'WARNING' and e.ack_yn = 'N') as val_warnings
@@ -168,6 +142,13 @@ page 1 (
             singleRowView {
                 displayedColumns: true
             }
+
+            displayColumn (
+                column: @SWITCH_PROJECT_LINK
+                layout {
+                    sequence: 5
+                }
+            )
 
             displayColumn (
                 column: @PROJECT_CODE
@@ -304,7 +285,7 @@ page 1 (
         column INCLUDED_SITES (
             type: numberField
             heading {
-                heading: Sites / Addresses
+                heading: Addresses
                 alignment: end
             }
             layout {
@@ -320,7 +301,7 @@ page 1 (
         column INCLUDED_SITE_USES (
             type: numberField
             heading {
-                heading: Site Uses
+                heading: Bill/Ship Sites
                 alignment: end
             }
             layout {
@@ -336,7 +317,7 @@ page 1 (
         column MODIFIED_RECORDS (
             type: numberField
             heading {
-                heading: Manipulated Rows
+                heading: User Edits
                 alignment: end
             }
             layout {
@@ -352,7 +333,7 @@ page 1 (
         column OPEN_DUPLICATES (
             type: numberField
             heading {
-                heading: Open Duplicates
+                heading: Duplicates
                 alignment: end
             }
             layout {
@@ -368,7 +349,7 @@ page 1 (
         column PROJECT_CODE (
             type: textField
             heading {
-                heading: Project Code
+                heading: Project
             }
             layout {
                 sequence: 20
@@ -376,6 +357,29 @@ page 1 (
             source {
                 databaseColumn: PROJECT_CODE
                 dataType: varchar2
+            }
+        )
+
+        column SWITCH_PROJECT_LINK (
+            type: link
+            heading {
+                heading: Switch
+            }
+            layout {
+                sequence: 5
+            }
+            link {
+                target: {
+                    page: 1
+                    items: {
+                        P0_PROJECT_ID: &PROJECT_ID.
+                    }
+                }
+                linkText: Open
+                linkAttributes: class="t-Button t-Button--small t-Button--simple"
+            }
+            source {
+                type: none
             }
         )
 
@@ -394,7 +398,7 @@ page 1 (
         column SOURCE_OPERATING_UNIT (
             type: textField
             heading {
-                heading: Source OU (@ADG)
+                heading: Source Business Unit
             }
             layout {
                 sequence: 30
@@ -408,7 +412,7 @@ page 1 (
         column TARGET_BSV (
             type: textField
             heading {
-                heading: Target BSV
+                heading: Target Company Code
             }
             layout {
                 sequence: 70
@@ -450,7 +454,7 @@ page 1 (
         column TARGET_OPERATING_UNIT (
             type: textField
             heading {
-                heading: Target OU
+                heading: Target Business Unit
             }
             layout {
                 sequence: 60
@@ -464,7 +468,7 @@ page 1 (
         column VAL_ERRORS (
             type: numberField
             heading {
-                heading: Red Errors
+                heading: Errors
                 alignment: end
             }
             layout {
@@ -480,7 +484,7 @@ page 1 (
         column VAL_WARNINGS (
             type: numberField
             heading {
-                heading: Amber Warnings
+                heading: Warnings
                 alignment: end
             }
             layout {
@@ -498,14 +502,14 @@ page 1 (
     pageItem P1_ACTIVE_MONTHS (
         type: numberField
         label {
-            label: AR Activity Window (Months)
+            label: Include Customers Active in Last (Months)
         }
         layout {
-            sequence: 50
+            sequence: 40
             region: @extract-config
             slot: regionBody
             startNewRow: false
-            columnSpan: 2
+            columnSpan: 3
         }
         appearance {
             template: @/optional-floating
@@ -516,144 +520,14 @@ page 1 (
     pageItem P1_AWP_SEG7_RE (
         type: textField
         label {
-            label: AWP Segment 7 Regex (Product Line)
-        }
-        layout {
-            sequence: 45
-            region: @extract-config
-            slot: regionBody
-            startNewRow: false
-            columnSpan: 2
-        }
-        appearance {
-            template: @/optional-floating
-            templateOptions: #DEFAULT#
-        }
-    )
-
-    pageItem P1_BULK_BSV (
-        type: textField
-        label {
-            label: Remap GL Accounts to Target BSV
-        }
-        layout {
-            sequence: 10
-            region: @bulk-bsv-remap
-            slot: regionBody
-            columnSpan: 4
-        }
-        appearance {
-            template: @/optional-floating
-            templateOptions: #DEFAULT#
-        }
-    )
-
-    pageItem P1_BULK_ORDER_TYPE (
-        type: popupLov
-        label {
-            label: Set Target Order Type (EBS Lookup)
-        }
-        lov {
-            type: sharedComponent
-            lov: @lov-ebs-order-types
-            nullDisplayValue: — Unchanged —
+            label: Product Line Filter (Default = AWP)
         }
         layout {
             sequence: 30
-            region: @bulk-manipulate
+            region: @extract-config
             slot: regionBody
             startNewRow: false
-            columnSpan: 4
-        }
-        appearance {
-            template: @/optional-floating
-            templateOptions: #DEFAULT#
-        }
-    )
-
-    pageItem P1_BULK_PAYMENT_TERM (
-        type: popupLov
-        label {
-            label: Set Target Payment Term (EBS Lookup)
-        }
-        lov {
-            type: sharedComponent
-            lov: @lov-ebs-payment-terms
-            nullDisplayValue: — Unchanged —
-        }
-        layout {
-            sequence: 10
-            region: @bulk-manipulate
-            slot: regionBody
-            columnSpan: 4
-        }
-        appearance {
-            template: @/optional-floating
-            templateOptions: #DEFAULT#
-        }
-    )
-
-    pageItem P1_BULK_PRICE_LIST (
-        type: popupLov
-        label {
-            label: Set Target Price List (EBS Lookup)
-        }
-        lov {
-            type: sharedComponent
-            lov: @lov-ebs-price-lists
-            nullDisplayValue: — Unchanged —
-        }
-        layout {
-            sequence: 40
-            region: @bulk-manipulate
-            slot: regionBody
-            columnSpan: 4
-        }
-        appearance {
-            template: @/optional-floating
-            templateOptions: #DEFAULT#
-        }
-    )
-
-    pageItem P1_BULK_TAX_CODE (
-        type: popupLov
-        label {
-            label: Set Target Tax Rate Code (EBS Lookup)
-        }
-        lov {
-            type: sharedComponent
-            lov: @lov-ebs-tax-codes
-            nullDisplayValue: — Unchanged —
-        }
-        layout {
-            sequence: 50
-            region: @bulk-manipulate
-            slot: regionBody
-            startNewRow: false
-            columnSpan: 4
-        }
-        appearance {
-            template: @/optional-floating
-            templateOptions: #DEFAULT#
-        }
-    )
-
-    pageItem P1_BULK_WAREHOUSE (
-        type: popupLov
-        label {
-            label: Set Target Warehouse Code (EBS Lookup)
-        }
-        lov {
-            type: sharedComponent
-            lov: @lov-ebs-warehouses
-            nullDisplayValue: — Unchanged —
-        }
-        layout {
-            sequence: 20
-            region: @bulk-manipulate
-            slot: regionBody
-            startNewRow: false
-            columnSpan: 4
+            columnSpan: 3
         }
         appearance {
             template: @/optional-floating
@@ -662,14 +536,16 @@ page 1 (
     )
 
     pageItem P1_FORCE_DISCARD_YN (
-        type: checkbox
+        type: switch
         label {
-            label: Discard Existing User Work & Re-Extract
+            label: Allow Erasing Existing Work?
         }
         settings {
             useDefaults: false
-            checkedValue: Y
-            uncheckedValue: N
+            onValue: Y
+            onLabel: Yes - Erase & Continue
+            offValue: N
+            offLabel: No (Keep Safe)
         }
         layout {
             sequence: 90
@@ -679,12 +555,15 @@ page 1 (
             columnSpan: 4
         }
         appearance {
-            template: @/optional-floating
+            template: @/optional-above
             templateOptions: #DEFAULT#
         }
         default {
             type: static
             staticValue: N
+        }
+        advanced {
+            warnOnUnsavedChanges: ignore
         }
         security {
             authorizationScheme: @can-admin-project
@@ -694,14 +573,14 @@ page 1 (
     pageItem P1_MAX_CUSTOMERS (
         type: numberField
         label {
-            label: Max Customers (Blank = ALL AWP)
+            label: Limit Number of Customers (Leave Blank for All)
         }
         layout {
-            sequence: 70
+            sequence: 60
             region: @extract-config
             slot: regionBody
             startNewRow: false
-            columnSpan: 3
+            columnSpan: 6
         }
         appearance {
             template: @/optional-floating
@@ -712,14 +591,13 @@ page 1 (
     pageItem P1_NAME_FILTER (
         type: textField
         label {
-            label: Customer Name / Account Filter (Optional)
+            label: Only Customers Matching Name or Account # (Optional)
         }
         layout {
-            sequence: 60
+            sequence: 50
             region: @extract-config
             slot: regionBody
-            startNewRow: false
-            columnSpan: 3
+            columnSpan: 6
         }
         appearance {
             template: @/optional-floating
@@ -730,7 +608,7 @@ page 1 (
     pageItem P1_NEW_PROJ_CODE (
         type: textField
         label {
-            label: New Project Code (Unique Short Code)
+            label: Project Short Code (No Spaces)
         }
         layout {
             sequence: 10
@@ -748,7 +626,7 @@ page 1 (
     pageItem P1_NEW_PROJ_NAME (
         type: textField
         label {
-            label: New Project Name / Business Description
+            label: Project Name
         }
         layout {
             sequence: 20
@@ -767,7 +645,7 @@ page 1 (
     pageItem P1_NEW_SEG7_RE (
         type: textField
         label {
-            label: "Product Segment 7 Regex (^1[0-9]{3}$ = AWP, .* = ALL)"
+            label: "Product Line Filter (Leave default for AWP, or type .* for All)"
         }
         layout {
             sequence: 30
@@ -790,7 +668,7 @@ page 1 (
     pageItem P1_NEW_SRC_ORG_ID (
         type: selectList
         label {
-            label: Source Operating Unit (@ADG)
+            label: Copy Customers From (Source Business Unit)
         }
         lov {
             type: sqlQuery
@@ -818,7 +696,7 @@ page 1 (
     pageItem P1_NEW_TGT_BSV (
         type: textField
         label {
-            label: Target BSV (Optional)
+            label: New Company Code / BSV (Optional)
         }
         layout {
             sequence: 60
@@ -837,7 +715,7 @@ page 1 (
     pageItem P1_NEW_TGT_ORG_ID (
         type: selectList
         label {
-            label: Target Operating Unit (Optional — TBD Allowed)
+            label: Move Customers To (Optional — Can Set Later)
         }
         lov {
             type: sqlQuery
@@ -848,7 +726,7 @@ page 1 (
                   from xxcr_ebs_ou_cache
                  order by operating_unit_name
                 ```
-            nullDisplayValue: — TBD (Target OU Not Yet Set Up in EBS) —
+            nullDisplayValue: — Not Set Yet (Will Pick Later) —
         }
         layout {
             sequence: 50
@@ -875,7 +753,7 @@ page 1 (
     pageItem P1_SRC_ORG_ID (
         type: selectList
         label {
-            label: Source Operating Unit (@ADG)
+            label: Copy Customers From (Source Business Unit)
         }
         lov {
             type: sqlQuery
@@ -900,57 +778,33 @@ page 1 (
         }
     )
 
-    pageItem P1_TGT_BSV (
-        type: textField
+    pageItem P1_EXTRACT_STATUS (
+        type: displayOnly
         label {
-            label: Target Legal Entity BSV (Optional — Leave Blank or Set Independently)
+            label: Current Data Load Status
+        }
+        settings {
+            showLineBreaks: false
         }
         layout {
-            sequence: 40
+            sequence: 80
             region: @extract-config
             slot: regionBody
-            columnSpan: 2
+            columnSpan: 12
         }
         appearance {
-            template: @/optional-floating
+            template: @/optional-above
             templateOptions: #DEFAULT#
-            valuePlaceholder: TBD (Blank)
         }
-    )
-
-    pageItem P1_TGT_ORG_ID (
-        type: selectList
-        label {
-            label: Target Operating Unit / Ledger / LE (Optional — TBD Allowed)
-        }
-        lov {
-            type: sqlQuery
-            sqlQuery:
-                ```sql
-                select operating_unit_name || ' (OU ' || org_id || ' | LE: ' || legal_entity_name || ' | Ledger: ' || ledger_name || ')' as d,
-                       org_id as r
-                  from xxcr_ebs_ou_cache
-                 order by operating_unit_name
-                ```
-            nullDisplayValue: — TBD (Target OU Not Yet Set Up in EBS) —
-        }
-        layout {
-            sequence: 30
-            region: @extract-config
-            slot: regionBody
-            startNewRow: false
-            columnSpan: 6
-        }
-        appearance {
-            template: @/optional-floating
-            templateOptions: #DEFAULT#
+        advanced {
+            warnOnUnsavedChanges: ignore
         }
     )
 
     pageItem P1_WORK_SUMMARY (
         type: displayOnly
         label {
-            label: Active Project Work Status
+            label: Saved Work Check
         }
         settings {
             showLineBreaks: false
@@ -962,64 +816,14 @@ page 1 (
             columnSpan: 8
         }
         appearance {
-            template: @/optional-floating
+            template: @/optional-above
             templateOptions: #DEFAULT#
-        }
-    )
-
-    button btn-apply-bsv-remap (
-        buttonName: APPLY_BSV_REMAP
-        label: Apply GL BSV Remap & Re-Validate
-        layout {
-            sequence: 10
-            region: @bulk-bsv-remap
-            slot: edit
-        }
-        appearance {
-            buttonTemplate: @/text-with-icon
-            hot: true
-            templateOptions: [
-                #DEFAULT#
-                t-Button--iconLeft
-            ]
-            icon: fa-magic
-        }
-        behavior {
-            warnOnUnsavedChanges: doNotCheck
-        }
-        security {
-            authorizationScheme: @can-approve-finance
-        }
-    )
-
-    button btn-apply-bulk (
-        buttonName: APPLY_BULK
-        label: Apply Bulk Defaults & Re-Validate
-        layout {
-            sequence: 10
-            region: @bulk-manipulate
-            slot: edit
-        }
-        appearance {
-            buttonTemplate: @/text-with-icon
-            hot: true
-            templateOptions: [
-                #DEFAULT#
-                t-Button--iconLeft
-            ]
-            icon: fa-magic
-        }
-        behavior {
-            warnOnUnsavedChanges: doNotCheck
-        }
-        security {
-            authorizationScheme: @can-edit-data
         }
     )
 
     button btn-create-project (
         buttonName: CREATE_PROJECT
-        label: Create Conversion Project & Switch Active Scope
+        label: Create Project
         layout {
             sequence: 10
             region: @create-project-reg
@@ -1042,9 +846,9 @@ page 1 (
         }
     )
 
-    button btn-download-xlsx-home (
-        buttonName: DOWNLOAD_CONNECTED_HOME
-        label: Download Connected 8-Tab Workbook (.xlsx)
+    button btn-refresh-status (
+        buttonName: REFRESH_STATUS
+        label: Check Status
         layout {
             sequence: 5
             region: @extract-config
@@ -1056,25 +860,76 @@ page 1 (
                 #DEFAULT#
                 t-Button--iconLeft
             ]
-            icon: fa-file-excel-o
+            icon: fa-refresh
         }
         behavior {
             action: redirectThisApp
             target: {
-                page: 10
-                request: DOWNLOAD_CONNECTED_XLSX
+                page: 1
             }
             warnOnUnsavedChanges: doNotCheck
+        }
+        security {
+            authorizationScheme: @can-view-project
+        }
+    )
+
+    button btn-refresh-ebs-cache (
+        buttonName: REFRESH_EBS_CACHE
+        label: Update Business Unit List
+        layout {
+            sequence: 10
+            region: @extract-config
+            slot: edit
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-cloud
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+        security {
+            authorizationScheme: @rollout-admin
+        }
+    )
+
+    button btn-catchup-adg (
+        buttonName: CATCHUP_ADG
+        label: Pull New Customers from EBS (Keep Saved Work)
+        layout {
+            sequence: 10
+            region: @extract-config
+            slot: change
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+                t-Button--success
+            ]
+            icon: fa-plus-circle
+        }
+        behavior {
+            action: definedByDynamicAction
+        }
+        security {
+            authorizationScheme: @can-admin-project
         }
     )
 
     button btn-extract-adg (
         buttonName: EXTRACT_ADG
-        label: Extract Customers from @ADG (DRIVING_SITE)
+        label: Load Customers from EBS
         layout {
-            sequence: 10
+            sequence: 20
             region: @extract-config
-            slot: edit
+            slot: create
         }
         appearance {
             buttonTemplate: @/text-with-icon
@@ -1093,27 +948,53 @@ page 1 (
         }
     )
 
-    button btn-save-target-scope (
-        buttonName: SAVE_TARGET_SCOPE
-        label: Save Target OU / BSV Scope (Keep Staged Data)
+    button btn-clear-extract (
+        buttonName: CLEAR_EXTRACT
+        label: Clear Loaded Data (Keep Project)
         layout {
-            sequence: 8
+            sequence: 10
             region: @extract-config
-            slot: edit
+            slot: close
         }
         appearance {
             buttonTemplate: @/text-with-icon
             templateOptions: [
                 #DEFAULT#
                 t-Button--iconLeft
+                t-Button--warning
             ]
-            icon: fa-check
+            icon: fa-eraser
         }
         behavior {
-            warnOnUnsavedChanges: doNotCheck
+            action: definedByDynamicAction
         }
         security {
-            authorizationScheme: @can-approve-finance
+            authorizationScheme: @can-admin-project
+        }
+    )
+
+    button btn-delete-project (
+        buttonName: DELETE_PROJECT
+        label: Delete This Project
+        layout {
+            sequence: 20
+            region: @extract-config
+            slot: close
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+                t-Button--danger
+            ]
+            icon: fa-trash-o
+        }
+        behavior {
+            action: definedByDynamicAction
+        }
+        security {
+            authorizationScheme: @rollout-admin
         }
     )
 
@@ -1131,10 +1012,10 @@ page 1 (
         action act-confirm-extract (
             action: confirm
             settings {
-                title: Confirm Extract / Re-Extract
-                message: &P1_WORK_SUMMARY. Extracting from ADG refreshes staging tables. Existing steward edits, duplicate resolutions, and warning acknowledgments will block re-extraction unless "Discard Existing User Work & Re-Extract" is checked.
+                title: Load Customers from EBS?
+                message: &P1_WORK_SUMMARY. This starts a background job to copy fresh customer data from EBS, scan for duplicates, and check for errors. Need to keep your saved edits and only pull new EBS customers? Click Cancel and use "Pull New Customers from EBS (Keep Saved Work)" instead.
                 style: warning
-                confirmLabel: Re-Extract
+                confirmLabel: Start Loading Data
                 cancelLabel: Cancel
             }
             execution {
@@ -1147,6 +1028,123 @@ page 1 (
             action: submitPage
             settings {
                 requestButtonName: EXTRACT_ADG
+            }
+            execution {
+                sequence: 20
+                fireOnInit: false
+            }
+        )
+
+    )
+
+    dynamicAction da-confirm-catchup (
+        name: Confirm Incremental Catch-Up Load
+        execution {
+            sequence: 15
+        }
+        when {
+            event: click
+            selectionType: button
+            button: @btn-catchup-adg
+        }
+
+        action act-confirm-catchup (
+            action: confirm
+            settings {
+                title: Pull New Customers from EBS?
+                message: This runs in the background to copy only NEW customers, addresses, billing/shipping sites, and contacts added in Oracle EBS since your last load. All of your saved edits, exclusions, duplicate choices, and Finance approvals stay safe. If live EBS changed an existing customer or address, it will show up as a warning on Step 5 instead of overwriting your work.
+                style: information
+                confirmLabel: Start Catch-Up Load
+                cancelLabel: Cancel
+            }
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+
+        action act-submit-catchup (
+            action: submitPage
+            settings {
+                requestButtonName: CATCHUP_ADG
+            }
+            execution {
+                sequence: 20
+                fireOnInit: false
+            }
+        )
+
+    )
+
+    dynamicAction da-confirm-clear-extract (
+        name: Confirm Clear Extracted Data
+        execution {
+            sequence: 20
+        }
+        when {
+            event: click
+            selectionType: button
+            button: @btn-clear-extract
+        }
+
+        action act-confirm-clear (
+            action: confirm
+            settings {
+                title: Clear All Loaded Data?
+                message: &P1_WORK_SUMMARY. This empties all customers, addresses, duplicates, and errors from this project so you can start fresh. Your project name and user access stay intact.
+                style: warning
+                confirmLabel: Clear Data
+                cancelLabel: Cancel
+            }
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+
+        action act-submit-clear (
+            action: submitPage
+            settings {
+                requestButtonName: CLEAR_EXTRACT
+            }
+            execution {
+                sequence: 20
+                fireOnInit: false
+            }
+        )
+
+    )
+
+    dynamicAction da-confirm-delete-project (
+        name: Confirm Permanent Project Deletion
+        execution {
+            sequence: 30
+        }
+        when {
+            event: click
+            selectionType: button
+            button: @btn-delete-project
+        }
+
+        action act-confirm-delete (
+            action: confirm
+            settings {
+                title: Permanently Delete This Project?
+                message: &P1_WORK_SUMMARY. WARNING: This permanently deletes the entire project and all of its customer data and Excel history. This cannot be undone.
+                style: danger
+                confirmLabel: Delete Project
+                cancelLabel: Cancel
+            }
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+
+        action act-submit-delete (
+            action: submitPage
+            settings {
+                requestButtonName: DELETE_PROJECT
             }
             execution {
                 sequence: 20
@@ -1210,6 +1208,60 @@ page 1 (
         }
     )
 
+    validation val-p1-new-tgt-bsv-fmt (
+        name: New Project Target BSV Format Valid
+        execution {
+            sequence: 60
+        }
+        validation {
+            plsqlExpression: "length(trim(:P1_NEW_TGT_BSV)) <= 30 and not regexp_like(trim(:P1_NEW_TGT_BSV), '[.[:space:]]')"
+        }
+        error {
+            errorMessage: New Project Target BSV must be at most 30 characters with no dots or spaces.
+            associatedItem: @P1_NEW_TGT_BSV
+        }
+        serverSideCondition {
+            type: expression
+            plsqlExpression: ":REQUEST = 'CREATE_PROJECT' and trim(:P1_NEW_TGT_BSV) is not null"
+        }
+    )
+
+    validation val-p1-seg7-re-fmt (
+        name: Active Project Segment 7 Regex Valid
+        execution {
+            sequence: 70
+        }
+        validation {
+            plsqlExpression: xxcr_rollout_pkg.is_valid_regex(:P1_AWP_SEG7_RE)
+        }
+        error {
+            errorMessage: Enter a valid Oracle regular expression for AWP Segment 7 (e.g. ^1[0-9]{3}$ or .*).
+            associatedItem: @P1_AWP_SEG7_RE
+        }
+        serverSideCondition {
+            type: expression
+            plsqlExpression: ":REQUEST in ('EXTRACT_ADG', 'CATCHUP_ADG') and trim(:P1_AWP_SEG7_RE) is not null"
+        }
+    )
+
+    validation val-p1-new-seg7-re-fmt (
+        name: New Project Segment 7 Regex Valid
+        execution {
+            sequence: 80
+        }
+        validation {
+            plsqlExpression: xxcr_rollout_pkg.is_valid_regex(:P1_NEW_SEG7_RE)
+        }
+        error {
+            errorMessage: Enter a valid Oracle regular expression for Product Segment 7 (e.g. ^1[0-9]{3}$ or .*).
+            associatedItem: @P1_NEW_SEG7_RE
+        }
+        serverSideCondition {
+            type: expression
+            plsqlExpression: ":REQUEST = 'CREATE_PROJECT' and trim(:P1_NEW_SEG7_RE) is not null"
+        }
+    )
+
     process create-new-project-proc (
         name: Create Concurrent Conversion Project & Switch Context
         type: executeCode
@@ -1241,13 +1293,59 @@ page 1 (
             sequence: 3
         }
         successMessage {
-            successMessage: New concurrent Conversion Project created and selected as your Active Project! Click "Extract Customers from @ADG" whenever you are ready to stage its Source OU data.
+            successMessage: Project created and opened! Click "Load Customers from EBS" below whenever you are ready to copy its customer data.
         }
         advanced {
             executionMappingIdentifier: 60000115
         }
         serverSideCondition {
             whenButtonPressed: @btn-create-project
+        }
+        security {
+            authorizationScheme: @rollout-admin
+        }
+    )
+
+    process run-refresh-ebs-cache (
+        name: Refresh EBS Operating Units & Reference LOV Cache from @ADG
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                declare
+                  l_running pls_integer := 0;
+                  l_ou_cnt  number := 0;
+                  l_lov_cnt number := 0;
+                begin
+                  select count(*)
+                    into l_running
+                    from user_scheduler_jobs
+                   where job_name like 'XXCR\_EXTRACT\_%' escape '\'
+                     and state in ('RUNNING', 'SCHEDULED', 'RETRY SCHEDULED');
+                  if l_running > 0 then
+                    raise_application_error(-20555, 'A background EBS data load is currently running. Wait for it to finish before updating the Business Unit list.');
+                  end if;
+
+                  xxcr_rollout_pkg.refresh_ou_cache;
+                  xxcr_rollout_pkg.refresh_ebs_ref_lovs;
+
+                  select count(*) into l_ou_cnt from xxcr_ebs_ou_cache;
+                  select count(*) into l_lov_cnt from xxcr_ebs_ref_lovs;
+                  apex_application.g_print_success_message :=
+                    'Updated EBS lists: ' || to_char(l_ou_cnt, 'FM999G999')
+                    || ' active Business Units and ' || to_char(l_lov_cnt, 'FM999G999')
+                    || ' dropdown values ready.';
+                end;
+                ```
+        }
+        execution {
+            sequence: 4
+        }
+        advanced {
+            executionMappingIdentifier: 60000119
+        }
+        serverSideCondition {
+            whenButtonPressed: @btn-refresh-ebs-cache
         }
         security {
             authorizationScheme: @rollout-admin
@@ -1261,15 +1359,12 @@ page 1 (
             plsqlCode:
                 ```plsql
                 declare
-                  l_seed_id     number;
                   l_active_id   number;
                   l_mod_cnt     number := 0;
                   l_dup_res_cnt number := 0;
                   l_ack_cnt     number := 0;
+                  l_ai_new      number := 0;
                 begin
-                  if xxcr_security_pkg.is_admin then
-                    xxcr_rollout_pkg.seed_default_project(l_seed_id);
-                  end if;
                   l_active_id := xxcr_security_pkg.resolve_active_project(
                     to_number(:P0_PROJECT_ID default null on conversion error),
                     'Y'
@@ -1277,37 +1372,48 @@ page 1 (
                   :P0_PROJECT_ID       := l_active_id;
                   :P1_PROJECT_ID       := l_active_id;
                   :P1_FORCE_DISCARD_YN := 'N';
-                
-                  for r in (
-                    select src_org_id, tgt_org_id, tgt_bsv, filter_awp_seg7_re,
-                           filter_active_months, filter_cust_name_like, max_customers
-                      from xxcr_projects
-                     where project_id = l_active_id
-                  ) loop
-                    :P1_SRC_ORG_ID    := r.src_org_id;
-                    :P1_TGT_ORG_ID    := r.tgt_org_id;
-                    :P1_TGT_BSV       := r.tgt_bsv;
-                    :P1_AWP_SEG7_RE   := nvl(r.filter_awp_seg7_re, '^1[0-9]{3}$');
-                    :P1_ACTIVE_MONTHS := r.filter_active_months;
-                    :P1_NAME_FILTER   := r.filter_cust_name_like;
-                    :P1_MAX_CUSTOMERS := r.max_customers;
-                  end loop;
-                
-                  xxcr_rollout_pkg.get_project_work_counts(
-                    p_project_id  => l_active_id,
-                    p_mod_cnt     => l_mod_cnt,
-                    p_dup_res_cnt => l_dup_res_cnt,
-                    p_ack_cnt     => l_ack_cnt
-                  );
-                
-                  if (l_mod_cnt + l_dup_res_cnt + l_ack_cnt) > 0 then
-                    :P1_WORK_SUMMARY := 'PROTECTED WORK IN PROGRESS — Steward edits: '
-                      || to_char(l_mod_cnt, 'FM999G999')
-                      || ' | Duplicate decisions: ' || to_char(l_dup_res_cnt, 'FM999G999')
-                      || ' | Warning acks: ' || to_char(l_ack_cnt, 'FM999G999')
-                      || ' (check "Discard Existing User Work" to overwrite).';
+
+                  if l_active_id is not null then
+                    for r in (
+                      select src_org_id, filter_awp_seg7_re,
+                             filter_active_months, filter_cust_name_like, max_customers
+                        from xxcr_projects
+                       where project_id = l_active_id
+                    ) loop
+                      :P1_SRC_ORG_ID    := r.src_org_id;
+                      :P1_AWP_SEG7_RE   := nvl(r.filter_awp_seg7_re, '^1[0-9]{3}$');
+                      :P1_ACTIVE_MONTHS := r.filter_active_months;
+                      :P1_NAME_FILTER   := r.filter_cust_name_like;
+                      :P1_MAX_CUSTOMERS := r.max_customers;
+                    end loop;
+
+                    xxcr_rollout_pkg.get_project_work_counts(
+                      p_project_id  => l_active_id,
+                      p_mod_cnt     => l_mod_cnt,
+                      p_dup_res_cnt => l_dup_res_cnt,
+                      p_ack_cnt     => l_ack_cnt
+                    );
+                    l_ai_new := xxcr_rollout_pkg.get_unreviewed_ai_count(l_active_id);
+
+                    if (l_mod_cnt + l_dup_res_cnt + l_ack_cnt) > 0 then
+                      :P1_WORK_SUMMARY := 'SAVED WORK EXISTS — User edits: '
+                        || to_char(l_mod_cnt, 'FM999G999')
+                        || ' | Duplicate choices: ' || to_char(l_dup_res_cnt, 'FM999G999')
+                        || ' | Approvals: ' || to_char(l_ack_cnt, 'FM999G999')
+                        || case when l_ai_new > 0 then ' (plus ' || to_char(l_ai_new, 'FM999G999') || ' unreviewed AI suggestions)' end
+                        || '. To erase or reload data, switch "Allow Erasing Existing Work?" to Yes first.';
+                    elsif l_ai_new > 0 then
+                      :P1_WORK_SUMMARY := 'No human edits or choices saved yet ('
+                        || to_char(l_ai_new, 'FM999G999')
+                        || ' unreviewed AI suggestions exist) — safe to load or clear data.';
+                    else
+                      :P1_WORK_SUMMARY := 'No saved edits yet — safe to load or clear data.';
+                    end if;
+
+                    :P1_EXTRACT_STATUS := xxcr_rollout_pkg.extract_status(l_active_id);
                   else
-                    :P1_WORK_SUMMARY := 'Clean slate — no user edits, duplicate resolutions, or warning acknowledgments recorded yet.';
+                    :P1_WORK_SUMMARY := 'No active project yet — click "+ Create a New Project" below to get started.';
+                    :P1_EXTRACT_STATUS := null;
                   end if;
                 end;
                 ```
@@ -1328,22 +1434,49 @@ page 1 (
             plsqlCode:
                 ```plsql
                 declare
-                  l_proj_id number := xxcr_security_pkg.resolve_active_project(
+                  l_proj_id     number := xxcr_security_pkg.resolve_active_project(
                     to_number(:P0_PROJECT_ID default null on conversion error)
                   );
+                  l_mod_cnt     number := 0;
+                  l_dup_res_cnt number := 0;
+                  l_ack_cnt     number := 0;
                 begin
+                  if l_proj_id is null then
+                    raise_application_error(-20545, 'Open a project first before loading customers from EBS.');
+                  end if;
+
+                  if xxcr_rollout_pkg.is_extract_running(l_proj_id) = 'Y' then
+                    raise_application_error(-20555, 'A background EBS data load is already running for this project. Click "Check Status" to see when it is done.');
+                  end if;
+
+                  -- Check re-extract work guard BEFORE mutating project settings or queueing background job
+                  xxcr_rollout_pkg.get_project_work_counts(
+                    p_project_id  => l_proj_id,
+                    p_mod_cnt     => l_mod_cnt,
+                    p_dup_res_cnt => l_dup_res_cnt,
+                    p_ack_cnt     => l_ack_cnt
+                  );
+                  if upper(trim(nvl(:P1_FORCE_DISCARD_YN, 'N'))) <> 'Y'
+                     and (l_mod_cnt + l_dup_res_cnt + l_ack_cnt) > 0 then
+                    raise_application_error(
+                      -20530,
+                      'Data Load Blocked: This project has saved work ('
+                      || l_mod_cnt || ' edited row(s), '
+                      || l_dup_res_cnt || ' duplicate choice(s), '
+                      || l_ack_cnt || ' approved warning(s)). '
+                      || 'Switch "Allow Erasing Existing Work?" to Yes first.'
+                    );
+                  end if;
+
                   update xxcr_projects
                      set src_org_id            = :P1_SRC_ORG_ID,
-                         tgt_org_id            = :P1_TGT_ORG_ID,
-                         tgt_bsv               = trim(:P1_TGT_BSV),
                          filter_awp_seg7_re    = nvl(trim(:P1_AWP_SEG7_RE), '^1[0-9]{3}$'),
                          filter_active_months  = nvl(:P1_ACTIVE_MONTHS, 36),
                          filter_cust_name_like = trim(:P1_NAME_FILTER),
                          max_customers         = :P1_MAX_CUSTOMERS
                    where project_id = l_proj_id;
-                
-                  xxcr_rollout_pkg.refresh_ebs_ref_lovs;
-                  xxcr_rollout_pkg.extract_project_data(
+
+                  xxcr_rollout_pkg.start_extract_job(
                     p_project_id       => l_proj_id,
                     p_force_discard_yn => nvl(:P1_FORCE_DISCARD_YN, 'N')
                   );
@@ -1355,7 +1488,7 @@ page 1 (
             sequence: 10
         }
         successMessage {
-            successMessage: Customers, Addresses, Site Uses, GL Accounts, and Contacts extracted from @ADG (using DRIVING_SITE) for active project, deduplicated, and validated!
+            successMessage: Data load started in the background! You can keep working or click "Check Status" in a minute to see when it is ready.
         }
         advanced {
             executionMappingIdentifier: 60000112
@@ -1369,47 +1502,83 @@ page 1 (
         }
     )
 
-    process run-bulk-bsv-remap (
-        name: Apply GL Balancing Segment (BSV) Remap
+    process run-adg-catchup (
+        name: Pull New Customers from EBS (Keep Saved Work)
         type: executeCode
         source {
             plsqlCode:
                 ```plsql
                 declare
-                  l_proj_id number := xxcr_security_pkg.resolve_active_project(
+                  l_proj_id     number := xxcr_security_pkg.resolve_active_project(
                     to_number(:P0_PROJECT_ID default null on conversion error)
                   );
+                  l_src_org_id  number;
+                  l_cust_cnt    number := 0;
                 begin
-                  if l_proj_id is not null and trim(:P1_BULK_BSV) is not null then
-                    xxcr_rollout_pkg.bulk_manipulate_data(
-                      p_project_id    => l_proj_id,
-                      p_new_bsv       => :P1_BULK_BSV,
-                      p_only_included => 'Y'
-                    );
-                    :P1_TGT_BSV := trim(:P1_BULK_BSV);
+                  if l_proj_id is null then
+                    raise_application_error(-20545, 'Open a project first before pulling new customers from EBS.');
                   end if;
+
+                  if xxcr_rollout_pkg.is_extract_running(l_proj_id) = 'Y' then
+                    raise_application_error(-20555, 'A background EBS data load is already running for this project. Click "Check Status" to see when it is done.');
+                  end if;
+
+                  select src_org_id
+                    into l_src_org_id
+                    from xxcr_projects
+                   where project_id = l_proj_id;
+
+                  if :P1_SRC_ORG_ID is not null and to_number(:P1_SRC_ORG_ID) <> l_src_org_id then
+                    raise_application_error(
+                      -20532,
+                      'Cannot change the Source Business Unit during a Catch-Up load. Create a new project or run a full "Load Customers from EBS" to switch Business Units.'
+                    );
+                  end if;
+
+                  select count(*)
+                    into l_cust_cnt
+                    from xxcr_stg_customers
+                   where project_id = l_proj_id;
+
+                  if l_cust_cnt = 0 then
+                    raise_application_error(
+                      -20531,
+                      'No initial data loaded yet. Click "Load Customers from EBS" first to do the initial load — then use "Pull New Customers from EBS (Keep Saved Work)" later whenever new customers are added in EBS.'
+                    );
+                  end if;
+
+                  update xxcr_projects
+                     set filter_awp_seg7_re    = nvl(trim(:P1_AWP_SEG7_RE), '^1[0-9]{3}$'),
+                         filter_active_months  = nvl(:P1_ACTIVE_MONTHS, 36),
+                         filter_cust_name_like = trim(:P1_NAME_FILTER),
+                         max_customers         = :P1_MAX_CUSTOMERS
+                   where project_id = l_proj_id;
+
+                  xxcr_rollout_pkg.start_catchup_job(p_project_id => l_proj_id);
+                  :P1_FORCE_DISCARD_YN := 'N';
                 end;
                 ```
         }
         execution {
-            sequence: 20
+            sequence: 11
         }
         successMessage {
-            successMessage: Target GL Balancing Segment (BSV) remapped across active project staging rows and validation refreshed!
+            successMessage: Catch-Up load started in the background! All of your saved work is safe. Click "Check Status" in a minute to see how many new customers were added.
         }
         advanced {
-            executionMappingIdentifier: 60000116
+            executionMappingIdentifier: 60000120
         }
         serverSideCondition {
-            whenButtonPressed: @btn-apply-bsv-remap
+            type: request=Value
+            value: CATCHUP_ADG
         }
         security {
-            authorizationScheme: @can-approve-finance
+            authorizationScheme: @can-admin-project
         }
     )
 
-    process run-bulk-manipulation (
-        name: Apply Bulk Operational Defaults to Staging Rows
+    process run-clear-extract (
+        name: Clear Extracted Staging Data (Keep Project)
         type: executeCode
         source {
             plsqlCode:
@@ -1418,71 +1587,86 @@ page 1 (
                   l_proj_id number := xxcr_security_pkg.resolve_active_project(
                     to_number(:P0_PROJECT_ID default null on conversion error)
                   );
+                  l_cleared number := 0;
                 begin
-                  if l_proj_id is not null then
-                    xxcr_rollout_pkg.bulk_manipulate_data(
-                      p_project_id     => l_proj_id,
-                      p_payment_term   => :P1_BULK_PAYMENT_TERM,
-                      p_warehouse_code => :P1_BULK_WAREHOUSE,
-                      p_order_type     => :P1_BULK_ORDER_TYPE,
-                      p_price_list     => :P1_BULK_PRICE_LIST,
-                      p_tax_code       => :P1_BULK_TAX_CODE,
-                      p_only_included  => 'Y'
-                    );
+                  if l_proj_id is null then
+                    raise_application_error(-20545, 'Select an authorized active conversion project before clearing extracted data.');
                   end if;
+
+                  xxcr_rollout_pkg.clear_project_extract(
+                    p_project_id       => l_proj_id,
+                    p_force_discard_yn => nvl(:P1_FORCE_DISCARD_YN, 'N'),
+                    p_cleared_rows     => l_cleared
+                  );
+                  :P1_FORCE_DISCARD_YN := 'N';
+                  apex_application.g_print_success_message :=
+                    'Cleared ' || to_char(l_cleared, 'FM999G999')
+                    || ' rows. The project is now empty and ready for a fresh data load.';
                 end;
                 ```
         }
         execution {
-            sequence: 25
-        }
-        successMessage {
-            successMessage: Bulk operational defaults applied to active project staging tables, deltas recorded, and validation refreshed!
+            sequence: 12
         }
         advanced {
-            executionMappingIdentifier: 60000113
+            executionMappingIdentifier: 60000117
         }
         serverSideCondition {
-            whenButtonPressed: @btn-apply-bulk
+            type: request=Value
+            value: CLEAR_EXTRACT
         }
         security {
-            authorizationScheme: @can-edit-data
+            authorizationScheme: @can-admin-project
         }
     )
 
-    process save-target-scope-only (
-        name: Update Target OU & Target BSV Without Re-Extracting
+    process run-delete-project (
+        name: Permanently Delete Active Conversion Project
         type: executeCode
         source {
             plsqlCode:
                 ```plsql
                 declare
-                  l_proj_id number := xxcr_security_pkg.resolve_active_project(
+                  l_proj_id  number := xxcr_security_pkg.resolve_active_project(
                     to_number(:P0_PROJECT_ID default null on conversion error)
                   );
+                  l_del_code varchar2(50);
+                  l_next_id  number;
                 begin
-                  xxcr_rollout_pkg.update_target_scope(
-                    p_project_id => l_proj_id,
-                    p_tgt_org_id => :P1_TGT_ORG_ID,
-                    p_tgt_bsv    => :P1_TGT_BSV
+                  if l_proj_id is null then
+                    raise_application_error(-20545, 'Select an authorized active conversion project before deleting.');
+                  end if;
+
+                  select project_code
+                    into l_del_code
+                    from xxcr_projects
+                   where project_id = l_proj_id;
+
+                  xxcr_rollout_pkg.delete_project(
+                    p_project_id       => l_proj_id,
+                    p_force_discard_yn => nvl(:P1_FORCE_DISCARD_YN, 'N'),
+                    p_next_project_id  => l_next_id
                   );
+                  :P0_PROJECT_ID       := l_next_id;
+                  :P1_PROJECT_ID       := l_next_id;
+                  :P1_FORCE_DISCARD_YN := 'N';
+                  apex_application.g_print_success_message :=
+                    'Project "' || l_del_code || '" was permanently deleted. Switched to your next project.';
                 end;
                 ```
         }
         execution {
-            sequence: 5
-        }
-        successMessage {
-            successMessage: Target OU and Target BSV scope updated (empty/TBD values allowed) and staged GL accounts & validation refreshed without re-extracting!
+            sequence: 14
         }
         advanced {
-            executionMappingIdentifier: 60000114
+            executionMappingIdentifier: 60000118
         }
         serverSideCondition {
-            whenButtonPressed: @btn-save-target-scope
+            type: request=Value
+            value: DELETE_PROJECT
         }
         security {
-            authorizationScheme: @can-approve-finance
+            authorizationScheme: @rollout-admin
         }
     )
 

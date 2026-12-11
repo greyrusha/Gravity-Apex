@@ -1,0 +1,1021 @@
+page 99 (
+    name: Knowledge History
+    alias: KNOWLEDGE-HISTORY
+    title: Knowledge History
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    navigation {
+        warnOnUnsavedChanges: false
+    }
+    css {
+        inline:
+            ```css
+            .kb99-diff-grid {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 14px;
+            }
+            .kb99-diff-pane {
+                border: 1px solid var(--ut-component-border-color, #d9dce1);
+                border-radius: 6px;
+                padding: 12px 14px;
+                background: var(--ut-component-background-color, #fff);
+            }
+            .kb99-diff-pane h4 {
+                margin: 0 0 8px 0;
+                font-size: 14px;
+                font-weight: 700;
+            }
+            .kb99-diff-meta {
+                font-size: 12px;
+                opacity: 0.82;
+                margin-bottom: 10px;
+                line-height: 1.45;
+            }
+            .kb99-diff-body {
+                margin: 0;
+                padding: 10px;
+                border-radius: 4px;
+                background: #f8fafc;
+                border: 1px solid #e2e8f0;
+                font-family: inherit;
+                font-size: 13px;
+                line-height: 1.5;
+                white-space: pre-wrap;
+                word-break: break-word;
+            }
+            @media (max-width: 900px) {
+                .kb99-diff-grid { grid-template-columns: 1fr; }
+            }
+            ```
+    }
+    security {
+        authorizationScheme: @tms-application-access
+    }
+
+    region kb-history-picker (
+        name: Select Knowledge Item
+        title: Select Knowledge Item
+        type: staticContent
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--scrollBody
+            ]
+        }
+    )
+
+    region kb-version-history (
+        name: Version History
+        title: Version History
+        type: classicReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select 'Compare / Select' as compare_link,
+                       h.version_no,
+                       h.is_current,
+                       h.item_status,
+                       h.review_status,
+                       h.embedding_status,
+                       h.is_published,
+                       h.change_note,
+                       h.created_by,
+                       h.created_at,
+                       h.char_count,
+                       h.content,
+                       apex_page.get_url(
+                         p_page   => 99,
+                         p_items  => 'P99_ITEM_KEY,P99_COMPARE_VERSION,P99_REVERT_VERSION',
+                         p_values => h.item_key || ',' || h.version_no || ',' || h.version_no
+                       ) as compare_url
+                from xxme_kb_history_v h
+                where
+                h.item_key=:P99_ITEM_KEY
+                order by h.version_no desc
+                ```
+            pageItemsToSubmit: P99_ITEM_KEY
+        }
+        layout {
+            sequence: 20
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--scrollBody
+            ]
+        }
+        reportLayout {
+            numberOfRows: 100
+        }
+        componentAppearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Report--altRowsDefault
+                t-Report--rowHighlight
+            ]
+        }
+        pagination {
+            type: showAll
+        }
+        messages {
+            whenNoDataFound: No versions found for the selected knowledge item.
+        }
+        serverSideCondition {
+            type: itemIsNotNull
+            item: P99_ITEM_KEY
+        }
+
+        column COMPARE_LINK (
+            type: link
+            reportColumnQueryId: 1
+            derivedColumn: N
+            heading {
+                heading: Compare
+                alignment: center
+            }
+            layout {
+                sequence: 5
+                columnAlignment: center
+            }
+            link {
+                target: {
+                    type: url
+                    url: #COMPARE_URL#
+                }
+                linkText: Compare / Select
+                linkAttributes: class="t-Button t-Button--small t-Button--link"
+            }
+            sorting {
+                sortable: false
+            }
+        )
+
+        column VERSION_NO (
+            reportColumnQueryId: 2
+            derivedColumn: N
+            heading {
+                heading: Ver
+                alignment: end
+            }
+            layout {
+                sequence: 10
+                columnAlignment: end
+            }
+            sorting {
+                sortable: false
+            }
+        )
+
+        column IS_CURRENT (
+            reportColumnQueryId: 3
+            derivedColumn: N
+            heading {
+                heading: Current
+                alignment: center
+            }
+            layout {
+                sequence: 20
+                columnAlignment: center
+            }
+            sorting {
+                sortable: false
+            }
+        )
+
+        column ITEM_STATUS (
+            reportColumnQueryId: 4
+            derivedColumn: N
+            heading {
+                heading: Item Status
+            }
+            layout {
+                sequence: 30
+            }
+            sorting {
+                sortable: false
+            }
+        )
+
+        column REVIEW_STATUS (
+            reportColumnQueryId: 5
+            derivedColumn: N
+            heading {
+                heading: Review Status
+            }
+            layout {
+                sequence: 40
+            }
+            sorting {
+                sortable: false
+            }
+        )
+
+        column EMBEDDING_STATUS (
+            reportColumnQueryId: 6
+            derivedColumn: N
+            heading {
+                heading: Embedding
+            }
+            layout {
+                sequence: 50
+            }
+            sorting {
+                sortable: false
+            }
+        )
+
+        column IS_PUBLISHED (
+            reportColumnQueryId: 7
+            derivedColumn: N
+            heading {
+                heading: Pub
+                alignment: center
+            }
+            layout {
+                sequence: 60
+                columnAlignment: center
+            }
+            sorting {
+                sortable: false
+            }
+        )
+
+        column CHANGE_NOTE (
+            reportColumnQueryId: 8
+            derivedColumn: N
+            heading {
+                heading: Change Note
+            }
+            layout {
+                sequence: 70
+            }
+            sorting {
+                sortable: false
+            }
+        )
+
+        column CREATED_BY (
+            reportColumnQueryId: 9
+            derivedColumn: N
+            heading {
+                heading: Created By
+            }
+            layout {
+                sequence: 80
+            }
+            sorting {
+                sortable: false
+            }
+        )
+
+        column CREATED_AT (
+            reportColumnQueryId: 10
+            derivedColumn: N
+            heading {
+                heading: Created At
+            }
+            layout {
+                sequence: 90
+            }
+            appearance {
+                formatMask: YYYY-MM-DD HH24:MI:SS
+            }
+            sorting {
+                sortable: false
+            }
+        )
+
+        column CHAR_COUNT (
+            reportColumnQueryId: 11
+            derivedColumn: N
+            heading {
+                heading: Chars
+                alignment: end
+            }
+            layout {
+                sequence: 100
+                columnAlignment: end
+            }
+            sorting {
+                sortable: false
+            }
+        )
+
+        column CONTENT (
+            reportColumnQueryId: 12
+            derivedColumn: N
+            heading {
+                heading: Content
+            }
+            layout {
+                sequence: 110
+            }
+            sorting {
+                sortable: false
+            }
+        )
+
+        column COMPARE_URL (
+            type: hidden
+            reportColumnQueryId: 13
+            derivedColumn: N
+            layout {
+                sequence: 120
+            }
+        )
+
+    )
+
+    region kb-version-compare (
+        name: Side-by-Side Comparison
+        title: Side-by-Side Comparison (Selected vs Current Version)
+        type: dynamicContent
+        source {
+            plsqlFunctionBody:
+                ```plsql
+                declare
+                  l_cur     xxme_kb_history_v%rowtype;
+                  l_sel     xxme_kb_history_v%rowtype;
+                  l_sel_ver number;
+                  l_has_sel boolean := false;
+                  l_html    clob;
+                begin
+                  if :P99_ITEM_KEY is null then
+                    return '<p>Select a knowledge item to inspect its version history.</p>';
+                  end if;
+
+                  select h.*
+                    into l_cur
+                    from xxme_kb_history_v h
+                   where h.item_key=:P99_ITEM_KEY and
+                         h.is_current='Y';
+
+                  l_sel_ver := to_number(:P99_COMPARE_VERSION default null on conversion error);
+                  if l_sel_ver is null then
+                    if l_cur.version_no > 1 then
+                      l_sel_ver := l_cur.version_no - 1;
+                    else
+                      l_sel_ver := 1;
+                    end if;
+                  end if;
+
+                  begin
+                    select h.*
+                      into l_sel
+                      from xxme_kb_history_v h
+                     where h.item_key=:P99_ITEM_KEY and
+                           h.version_no=l_sel_ver;
+                    l_has_sel := true;
+                  exception
+                    when no_data_found then
+                      l_has_sel := false;
+                  end;
+
+                  l_html := '<div class="kb99-diff-grid">';
+
+                  l_html := l_html
+                    || '<div class="kb99-diff-pane">'
+                    || '<h4>Current Version (v' || to_char(l_cur.version_no) || ')</h4>'
+                    || '<div class="kb99-diff-meta">'
+                    || '<strong>Title:</strong> ' || apex_escape.html(l_cur.title) || '<br>'
+                    || '<strong>Status:</strong> ' || apex_escape.html(l_cur.item_status)
+                    || ' | <strong>Review:</strong> ' || apex_escape.html(l_cur.review_status)
+                    || ' | <strong>Chars:</strong> ' || to_char(l_cur.char_count) || '<br>'
+                    || '<strong>Created:</strong> ' || apex_escape.html(l_cur.created_by || ' on ' || to_char(l_cur.created_at,'YYYY-MM-DD HH24:MI:SS')) || '<br>'
+                    || '<strong>Change Note:</strong> ' || apex_escape.html(nvl(l_cur.change_note,'-'))
+                    || '</div>'
+                    || '<pre class="kb99-diff-body">' || apex_escape.html(l_cur.content) || '</pre>'
+                    || '</div>';
+
+                  if l_has_sel then
+                    l_html := l_html
+                      || '<div class="kb99-diff-pane">'
+                      || '<h4>Selected Version (v' || to_char(l_sel.version_no) || ')</h4>'
+                      || '<div class="kb99-diff-meta">'
+                      || '<strong>Title:</strong> ' || apex_escape.html(l_sel.title) || '<br>'
+                      || '<strong>Status:</strong> ' || apex_escape.html(l_sel.item_status)
+                      || ' | <strong>Review:</strong> ' || apex_escape.html(l_sel.review_status)
+                      || ' | <strong>Chars:</strong> ' || to_char(l_sel.char_count) || '<br>'
+                      || '<strong>Created:</strong> ' || apex_escape.html(l_sel.created_by || ' on ' || to_char(l_sel.created_at,'YYYY-MM-DD HH24:MI:SS')) || '<br>'
+                      || '<strong>Change Note:</strong> ' || apex_escape.html(nvl(l_sel.change_note,'-'))
+                      || '</div>'
+                      || '<pre class="kb99-diff-body">' || apex_escape.html(l_sel.content) || '</pre>'
+                      || '</div>';
+                  else
+                    l_html := l_html
+                      || '<div class="kb99-diff-pane">'
+                      || '<h4>Selected Version</h4>'
+                      || '<p>Click <strong>Compare / Select</strong> on any row above to inspect that version side by side.</p>'
+                      || '</div>';
+                  end if;
+
+                  l_html := l_html || '</div>';
+                  return l_html;
+                exception
+                  when no_data_found then
+                    return '<p>No history found for ' || apex_escape.html(:P99_ITEM_KEY) || '.</p>';
+                end;
+                ```
+        }
+        layout {
+            sequence: 30
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--scrollBody
+            ]
+        }
+        performance {
+            lazyLoading: false
+        }
+        serverSideCondition {
+            type: itemIsNotNull
+            item: P99_ITEM_KEY
+        }
+    )
+
+    region kb-revert-region (
+        name: Revert to Selected Version
+        title: Revert to Selected Version
+        type: staticContent
+        layout {
+            sequence: 40
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--scrollBody
+            ]
+        }
+        security {
+            authorizationScheme: @tms-application-access
+        }
+        serverSideCondition {
+            type: itemIsNotNull
+            item: P99_ITEM_KEY
+        }
+    )
+
+    region kb-publish-log (
+        name: Publish Log
+        title: Publish Log
+        type: classicReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select pl.publish_id,
+                       pl.published_at,
+                       pl.published_by,
+                       pl.items_published,
+                       pl.include_draft,
+                       pl.run_batch_id,
+                       pl.tests_passed,
+                       pl.tests_total,
+                       pl.forced_flag,
+                       pl.note
+                from xxme_kb_publish_log pl
+                order by pl.published_at desc,pl.publish_id desc
+                ```
+        }
+        layout {
+            sequence: 50
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--scrollBody
+            ]
+        }
+        reportLayout {
+            numberOfRows: 50
+        }
+        componentAppearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Report--altRowsDefault
+                t-Report--rowHighlight
+            ]
+        }
+        pagination {
+            type: showAll
+        }
+        messages {
+            whenNoDataFound: No publish events recorded yet.
+        }
+
+        column PUBLISH_ID (
+            reportColumnQueryId: 1
+            derivedColumn: N
+            heading {
+                heading: Publish ID
+                alignment: end
+            }
+            layout {
+                sequence: 10
+                columnAlignment: end
+            }
+            sorting {
+                sortable: false
+            }
+        )
+
+        column PUBLISHED_AT (
+            reportColumnQueryId: 2
+            derivedColumn: N
+            heading {
+                heading: Published At
+            }
+            layout {
+                sequence: 20
+            }
+            appearance {
+                formatMask: YYYY-MM-DD HH24:MI:SS
+            }
+            sorting {
+                sortable: false
+            }
+        )
+
+        column PUBLISHED_BY (
+            reportColumnQueryId: 3
+            derivedColumn: N
+            heading {
+                heading: Published By
+            }
+            layout {
+                sequence: 30
+            }
+            sorting {
+                sortable: false
+            }
+        )
+
+        column ITEMS_PUBLISHED (
+            reportColumnQueryId: 4
+            derivedColumn: N
+            heading {
+                heading: Items Published
+                alignment: end
+            }
+            layout {
+                sequence: 40
+                columnAlignment: end
+            }
+            sorting {
+                sortable: false
+            }
+        )
+
+        column INCLUDE_DRAFT (
+            reportColumnQueryId: 5
+            derivedColumn: N
+            heading {
+                heading: Include Draft
+                alignment: center
+            }
+            layout {
+                sequence: 50
+                columnAlignment: center
+            }
+            sorting {
+                sortable: false
+            }
+        )
+
+        column RUN_BATCH_ID (
+            reportColumnQueryId: 6
+            derivedColumn: N
+            heading {
+                heading: Test Batch
+                alignment: end
+            }
+            layout {
+                sequence: 60
+                columnAlignment: end
+            }
+            sorting {
+                sortable: false
+            }
+        )
+
+        column TESTS_PASSED (
+            reportColumnQueryId: 7
+            derivedColumn: N
+            heading {
+                heading: Tests Passed
+                alignment: end
+            }
+            layout {
+                sequence: 70
+                columnAlignment: end
+            }
+            sorting {
+                sortable: false
+            }
+        )
+
+        column TESTS_TOTAL (
+            reportColumnQueryId: 8
+            derivedColumn: N
+            heading {
+                heading: Tests Total
+                alignment: end
+            }
+            layout {
+                sequence: 80
+                columnAlignment: end
+            }
+            sorting {
+                sortable: false
+            }
+        )
+
+        column FORCED_FLAG (
+            reportColumnQueryId: 9
+            derivedColumn: N
+            heading {
+                heading: Forced
+                alignment: center
+            }
+            layout {
+                sequence: 90
+                columnAlignment: center
+            }
+            sorting {
+                sortable: false
+            }
+        )
+
+        column NOTE (
+            reportColumnQueryId: 10
+            derivedColumn: N
+            heading {
+                heading: Note
+            }
+            layout {
+                sequence: 100
+            }
+            sorting {
+                sortable: false
+            }
+        )
+
+    )
+
+    pageItem P99_COMPARE_VERSION (
+        type: hidden
+        settings {
+            valueProtected: false
+        }
+        layout {
+            sequence: 1
+            region: @kb-history-picker
+            slot: regionBody
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    pageItem P99_ITEM_KEY (
+        type: popupLov
+        label {
+            label: Knowledge Item
+            alignment: left
+        }
+        settings {
+            displayAs: modalDialog
+            initialFetch: auto
+            fetchOnSearch: true
+        }
+        lov {
+            type: sqlQuery
+            sqlQuery: select r.item_key || ' — ' || r.title d, r.item_key r from xxme_kb_review_v r order by r.item_key
+            displayExtraValues: true
+            nullDisplayValue: - Select Knowledge Item -
+        }
+        layout {
+            sequence: 10
+            region: @kb-history-picker
+            slot: regionBody
+            alignment: left
+            columnSpan: 8
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+            width: 80
+        }
+    )
+
+    pageItem P99_REVERT_VERSION (
+        type: selectList
+        label {
+            label: Version to Restore
+            alignment: left
+        }
+        lov {
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select 'Version ' || h.version_no || ' — ' || h.item_status || ' (' || to_char(h.created_at,'YYYY-MM-DD HH24:MI') || ')' d,
+                       h.version_no r
+                from xxme_kb_history_v h
+                where
+                h.item_key=:P99_ITEM_KEY
+                order by h.version_no desc
+                ```
+            displayExtraValues: false
+            nullDisplayValue: - Select Version -
+        }
+        cascadingLov {
+            parentItems: P99_ITEM_KEY
+            itemsToSubmit: P99_ITEM_KEY
+        }
+        layout {
+            sequence: 10
+            region: @kb-revert-region
+            slot: regionBody
+            alignment: left
+            columnSpan: 4
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+            height: 1
+        }
+    )
+
+    pageItem P99_REVERT_NOTE (
+        type: textField
+        label {
+            label: Revert Change Note (Required)
+            alignment: left
+        }
+        layout {
+            sequence: 20
+            region: @kb-revert-region
+            slot: regionBody
+            alignment: left
+            startNewRow: false
+            columnSpan: 8
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+            width: 80
+            valuePlaceholder: Explain why you are reverting to this version
+        }
+        validation {
+            maxLength: 1000
+        }
+    )
+
+    button btn-load-history (
+        buttonName: LOAD_HISTORY
+        label: Load History
+        layout {
+            sequence: 10
+            region: @kb-history-picker
+            slot: create
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: true
+            templateOptions: #DEFAULT#
+            icon: fa-search
+        }
+        behavior {
+            action: submitPage
+            executeValidations: false
+            warnOnUnsavedChanges: doNotCheck
+        }
+    )
+
+    button btn-back-overview (
+        buttonName: BACK_OVERVIEW
+        label: Overview
+        layout {
+            sequence: 20
+            region: @kb-history-picker
+            slot: create
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            templateOptions: #DEFAULT#
+            icon: fa-arrow-left
+        }
+        behavior {
+            action: redirectThisApp
+            target: {
+                page: 96
+                clearCache: 96
+            }
+            warnOnUnsavedChanges: doNotCheck
+        }
+    )
+
+    button btn-open-workspace (
+        buttonName: OPEN_WORKSPACE
+        label: Workspace
+        layout {
+            sequence: 30
+            region: @kb-history-picker
+            slot: create
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            templateOptions: #DEFAULT#
+            icon: fa-edit
+        }
+        behavior {
+            action: redirectThisApp
+            target: {
+                page: 97
+                clearCache: 97
+            }
+            warnOnUnsavedChanges: doNotCheck
+        }
+    )
+
+    button btn-test-publish (
+        buttonName: TEST_PUBLISH
+        label: Test & Publish
+        layout {
+            sequence: 40
+            region: @kb-history-picker
+            slot: create
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            templateOptions: #DEFAULT#
+            icon: fa-flask
+        }
+        behavior {
+            action: redirectThisApp
+            target: {
+                page: 98
+                clearCache: 98
+            }
+            warnOnUnsavedChanges: doNotCheck
+        }
+    )
+
+    button btn-revert-version (
+        buttonName: REVERT_VERSION
+        label: Revert to Selected Version
+        layout {
+            sequence: 10
+            region: @kb-revert-region
+            slot: create
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            templateOptions: [
+                #DEFAULT#
+                t-Button--warning
+            ]
+            icon: fa-undo
+        }
+        behavior {
+            action: submitPage
+            warnOnUnsavedChanges: doNotCheck
+            requiresConfirmation: true
+        }
+        confirmation {
+            message: Revert this knowledge item to the selected version? A new current version will be created with the historical text and re-embedded immediately.
+            style: warning
+        }
+        security {
+            authorizationScheme: @tms-application-access
+        }
+    )
+
+    validation val-item-key-req (
+        name: Knowledge Item Required
+        validation {
+            type: itemIsNotNull
+            item: P99_ITEM_KEY
+        }
+        error {
+            errorMessage: Select a knowledge item first.
+            displayLocation: inlineWithFieldAndInNotification
+            associatedItem: @P99_ITEM_KEY
+        }
+        execution {
+            sequence: 10
+        }
+        serverSideCondition {
+            whenButtonPressed: @btn-revert-version
+        }
+    )
+
+    validation val-revert-ver-req (
+        name: Revert Version Required
+        validation {
+            type: expression
+            language: plsql
+            plsqlExpression: to_number(:P99_REVERT_VERSION default null on conversion error) >= 1
+        }
+        error {
+            errorMessage: Select a version number to restore.
+            displayLocation: inlineWithFieldAndInNotification
+            associatedItem: @P99_REVERT_VERSION
+        }
+        execution {
+            sequence: 20
+        }
+        serverSideCondition {
+            whenButtonPressed: @btn-revert-version
+        }
+    )
+
+    validation val-revert-note-req (
+        name: Revert Change Note Required
+        validation {
+            type: itemIsNotNull
+            item: P99_REVERT_NOTE
+        }
+        error {
+            errorMessage: Change note is required when reverting a knowledge item.
+            displayLocation: inlineWithFieldAndInNotification
+            associatedItem: @P99_REVERT_NOTE
+        }
+        execution {
+            sequence: 30
+        }
+        serverSideCondition {
+            whenButtonPressed: @btn-revert-version
+        }
+    )
+
+    process revert-kb-version (
+        name: Revert Knowledge Item Version
+        type: executeCode
+        source {
+            location: localDatabase
+            language: plsql
+            plsqlCode:
+                ```plsql
+                declare
+                  l_new_ver number;
+                begin
+                  xxme_kb_pkg.revert_item(
+                    p_item_key    => :P99_ITEM_KEY,
+                    p_to_version  => to_number(:P99_REVERT_VERSION),
+                    p_change_note => :P99_REVERT_NOTE
+                  );
+
+                  select r.version_no
+                    into l_new_ver
+                    from xxme_kb_review_v r
+                   where r.item_key=:P99_ITEM_KEY;
+
+                  :P99_REVERT_NOTE := null;
+                  :P99_COMPARE_VERSION := null;
+                  apex_application.g_print_success_message := 'Reverted ' || :P99_ITEM_KEY || ' to version ' || :P99_REVERT_VERSION || ' (saved as new version ' || l_new_ver || ' and re-embedded).';
+                end;
+                ```
+        }
+        execution {
+            sequence: 10
+            point: processing
+        }
+        error {
+            displayLocation: inlineInNotification
+        }
+        advanced {
+            executionMappingIdentifier: 9901001
+        }
+        security {
+            authorizationScheme: @tms-application-access
+        }
+        serverSideCondition {
+            whenButtonPressed: @btn-revert-version
+        }
+    )
+
+)

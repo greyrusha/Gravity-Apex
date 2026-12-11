@@ -1,0 +1,1181 @@
+{
+  "title": "App 128 - Excel close requirements coverage matrix",
+  "version": "v1",
+  "generated": "2026-12-07T03:41:38.769Z",
+  "basis": "Read-only tests on 6 Dec 2026 for period NOV-2026, ledgers 1003 / 5001 / 10001, SQLcl connection APEXQ_AWS, EBS via @ADG. No DML or DDL was run. Snapshot-loading procedures were not called.",
+  "decisions_applied": [
+    "Excel wins over app 120 on conflicts (review later)",
+    "FA and Purchasing in scope; Cash Management out for now",
+    "INV-05 N/A (no ICP/PII costing)",
+    "Master item org 000 and item validation orgs 299, 595, 592 excluded from the inventory close"
+  ],
+  "status_codes": {
+    "COVERED": "Covered",
+    "COVERED_NEEDS_SNAPSHOT": "Covered (needs snapshot/run)",
+    "PARTIAL": "Partial",
+    "MISSING": "Missing",
+    "OUT_OF_SCOPE": "Out of scope for now",
+    "NOT_APPLICABLE": "N/A"
+  },
+  "build_routes": {
+    "W1": "Wave 1 - blockers with SQL ready",
+    "W2": "Wave 2 - Purchasing",
+    "W3": "Wave 3 - complete the partials",
+    "W4": "Wave 4 - build from scratch",
+    "P5": "Phase 5 - status logic",
+    "OPS": "Close operations - load period-end snapshots",
+    "DEFERRED": "Deferred (Cash Management)"
+  },
+  "summary": [
+    {
+      "module_code": "AP",
+      "module": "Accounts Payable",
+      "total": 11,
+      "COVERED": 3,
+      "COVERED_NEEDS_SNAPSHOT": 1,
+      "PARTIAL": 4,
+      "MISSING": 3,
+      "OUT_OF_SCOPE": 0,
+      "NOT_APPLICABLE": 0
+    },
+    {
+      "module_code": "AR",
+      "module": "Accounts Receivable",
+      "total": 6,
+      "COVERED": 2,
+      "COVERED_NEEDS_SNAPSHOT": 1,
+      "PARTIAL": 1,
+      "MISSING": 2,
+      "OUT_OF_SCOPE": 0,
+      "NOT_APPLICABLE": 0
+    },
+    {
+      "module_code": "INV",
+      "module": "Inventory / Costing",
+      "total": 8,
+      "COVERED": 2,
+      "COVERED_NEEDS_SNAPSHOT": 1,
+      "PARTIAL": 2,
+      "MISSING": 2,
+      "OUT_OF_SCOPE": 0,
+      "NOT_APPLICABLE": 1
+    },
+    {
+      "module_code": "FA",
+      "module": "Fixed Assets",
+      "total": 5,
+      "COVERED": 1,
+      "COVERED_NEEDS_SNAPSHOT": 0,
+      "PARTIAL": 2,
+      "MISSING": 2,
+      "OUT_OF_SCOPE": 0,
+      "NOT_APPLICABLE": 0
+    },
+    {
+      "module_code": "PO",
+      "module": "Purchasing",
+      "total": 5,
+      "COVERED": 1,
+      "COVERED_NEEDS_SNAPSHOT": 0,
+      "PARTIAL": 0,
+      "MISSING": 4,
+      "OUT_OF_SCOPE": 0,
+      "NOT_APPLICABLE": 0
+    },
+    {
+      "module_code": "CE",
+      "module": "Cash Management",
+      "total": 3,
+      "COVERED": 0,
+      "COVERED_NEEDS_SNAPSHOT": 0,
+      "PARTIAL": 0,
+      "MISSING": 0,
+      "OUT_OF_SCOPE": 3,
+      "NOT_APPLICABLE": 0
+    },
+    {
+      "module_code": "GL",
+      "module": "General Ledger",
+      "total": 5,
+      "COVERED": 2,
+      "COVERED_NEEDS_SNAPSHOT": 0,
+      "PARTIAL": 2,
+      "MISSING": 1,
+      "OUT_OF_SCOPE": 0,
+      "NOT_APPLICABLE": 0
+    },
+    {
+      "module_code": "REC",
+      "module": "Subledger-to-GL Reconciliation",
+      "total": 5,
+      "COVERED": 0,
+      "COVERED_NEEDS_SNAPSHOT": 3,
+      "PARTIAL": 2,
+      "MISSING": 0,
+      "OUT_OF_SCOPE": 0,
+      "NOT_APPLICABLE": 0
+    },
+    {
+      "module_code": "CP",
+      "module": "Close Process",
+      "total": 4,
+      "COVERED": 0,
+      "COVERED_NEEDS_SNAPSHOT": 0,
+      "PARTIAL": 3,
+      "MISSING": 1,
+      "OUT_OF_SCOPE": 0,
+      "NOT_APPLICABLE": 0
+    }
+  ],
+  "totals": {
+    "module": "Total",
+    "total": 52,
+    "COVERED": 11,
+    "COVERED_NEEDS_SNAPSHOT": 6,
+    "PARTIAL": 16,
+    "MISSING": 15,
+    "OUT_OF_SCOPE": 3,
+    "NOT_APPLICABLE": 1
+  },
+  "findings": [
+    {
+      "id": "F1",
+      "title": "AP and AR reconciliation snapshots are out of date",
+      "text": "There is no AP or AR snapshot for NOV-2026. TEREX CH (10001) has never been loaded, and each snapshot covers a single company segment. Until period-end snapshots are loaded for every ledger and company, REC-01, REC-02, AP-R03 and AR-04 are Not Assessed. Loading snapshots needs to become a close step or a scheduled job."
+    },
+    {
+      "id": "F2",
+      "title": "35 inventory organizations have no NOV-2026 accounting period",
+      "text": "US 13, UK 7, CH 15. They are inventory-enabled orgs mapped to the ledger and not end-dated in HR (the package already skips end-dated orgs). They just have no org_acct_periods row for NOV-2026. **Decided 2026-12-06:** the master item org (000) and the item validation orgs (299, 595, 592) are excluded from scope. The other 31 (US 11, UK 6, CH 14) stay in scope, so with no NOV-2026 period they are Not Assessed (INV-NS) until a period is opened or they are excluded."
+    },
+    {
+      "id": "F3",
+      "title": "App 128 severity labels differ from the Excel rules",
+      "text": "GL readiness labels unposted journals AMBER, but Excel GL-02 makes them Blockers. AP/AR exceptions use RED/AMBER, but Excel makes all four event types Blockers. Module status has to be computed from the Excel rules (phase 5), not taken from the package labels."
+    },
+    {
+      "id": "F4",
+      "title": "GL readiness can't isolate Journal Import errors",
+      "text": "The package counts every GL interface row and returns future-dated and unverified counts as fixed 0."
+    },
+    {
+      "id": "F5",
+      "title": "Inventory reconciliation tolerance is 1.00",
+      "text": "xxme_inv_recon_pkg uses a tolerance of 1.00. The Excel default materiality is 0 unless agreed. This needs a decision when materiality is set."
+    },
+    {
+      "id": "F6",
+      "title": "The period status matrix returns HTML",
+      "text": "AI tools should read the structured functions (get_statuses, get_inv_org_details), not the HTML matrix cells."
+    },
+    {
+      "id": "F7",
+      "title": "NOV-2026 is a useful live test case",
+      "text": "GL is open with 11 unposted journals and 1 unbalanced batch in CH. Payables is still open in CH with 1 unprocessed event. 1 CH inventory organization is still open. FA is closed and matched in all 5 corporate books."
+    }
+  ],
+  "evidence": {
+    "E1": "GL readiness (xxme_gl_summary_pkg.get_summary, NOV-2026): US 8 unposted / 0 error / 0 unbalanced; UK 1 / 0 / 0; CH 2 / 0 / 1 unbalanced batch; 0 GL interface rows. 1.96 s.",
+    "E2": "GL unposted journals (xxme_gl_unposted_pkg.get_journals, NOV-2026): 11 journals across 3 ledgers. 0.31 s.",
+    "E3": "Period status matrix (xxme_period_status_pkg.get_period_matrix, NOV-2026): GL open in all 3 ledgers; Payables closed US/UK, open CH; Receivables and Purchasing closed; Inventory US 32 closed, UK 8 closed, CH 18 closed + 1 open. 0.41 s. DEC-2026: all open.",
+    "E4": "Inventory org details (get_inv_org_details, NOV-2026): 0 pending transactions in every org; 35 orgs show \"No Period\" (US 13, UK 7, CH 15). 4.3 s.",
+    "E5": "AP accounting exceptions (xxme_ap_ar_detail_pkg.get_summary, app 200, NOV-2026): 1 row - TEREX CH, Terex Global GmbH, AP_INVOICES, UNPROCESSED EVENT, 1 event, severity RED. 1.27 s.",
+    "E6": "AR accounting exceptions (xxme_ap_ar_detail_pkg.get_summary, app 222, NOV-2026): 0 rows. 0.78 s.",
+    "E7": "AP holds, current state (xxme_ap_holds_pkg.get_holds): 346 hold rows on 281 invoices. 2.45 s.",
+    "E8": "AR unapplied receipts, current state (xxme_ar_unapplied_pkg.get_receipts): 962 rows. 1.65 s.",
+    "E9": "FA close status (xxme_fa_close_pkg.get_close_status, NOV-2026, CORPORATE books): 5 books (TX AWP WA, TX SD030 CORP, TX USA CORP, TX UK 120 CORP, TX CH CORP) closed, depreciation run = Y, 0 unaccounted / not final / not transferred events, 0 unposted GL, COMPLETE / MATCHED. 3.43 s.",
+    "E10": "Process monitor (xxme_process_monitor_pkg.get_ca_executions): Create Accounting runs for Payables, Receivables, Cost Management, Receiving and Cash Management, with statuses Normal, Warning and Error. 0.56 s. Revaluations NOV-2026: 13 / 19 / 30 rows for 1003 / 5001 / 10001, latest 04-DEC-26. 0.97 s.",
+    "E11": "AP trial balance snapshots (xx_ap_trial_balance_snap): 5001 company 120 as of 20-NOV-26 and 30-SEP-26; 1003 company 010 as of 30-SEP-26; none for 10001; none as of 30-NOV-26.",
+    "E12": "AR open balance snapshots (xxme_ar_recon_v2_snap): 5001 company 120 for OCT-2026 and SEP-2026; 1003 company 010 for SEP-2026; none for 10001; none for NOV-2026. 6 receivable control accounts configured.",
+    "E13": "Inventory reconciliation runs (xxme_inv_recon_run): NOV-2026 runs COMPLETED for 1003, 5001 and 10001 on 06-DEC-26 (runs 266-272); orgs with a close-summary difference: 1 / 1 / 2. Package tolerance 1.00.",
+    "E14": "Dashboard (xxme_dashboard_pkg.get_overview_cards, NOV-2026): General Ledger 12 (US 8, UK 1, CH 3); Payables SLA 1 (CH); Receivables SLA 0; Inventory/Cost SLA blank (on demand). 2.5 s.",
+    "E15": "Source review: AP/AR exceptions come from XLA events (process status U/I/R/D/E/Z; AP events with status N excluded) classified as Processing/Accounting Error, Accounting Not Final, Not Transferred to GL or Unprocessed Event. GL readiness counts every GL interface row (no error split) and returns future-dated and unverified counts as fixed 0. The process monitor reads only Create Accounting programs (XLAACCPB, CSTCRACC, CSTCRACCRCV) plus revaluations and reversals. No package reads FA mass additions, AR incomplete transactions, AP payment batches, AP distributions without accounting, hold-code accounting flags or GL trial balances."
+  },
+  "not_tested": [
+    "Pages 41/42 (Cost Management SLA and SLA errors): built from an APEX session cache, so they can only be tested inside an APEX session.",
+    "Pages 61/62 (inventory pending transaction detail): dynamic SQL that reads APEX session items. The per-org pending count on page 60 was tested instead (E4).",
+    "AP and AR reconciliation functions: no snapshot exists for NOV-2026 (E11, E12), so there was nothing to reconcile. Loading a snapshot writes to tables, so it was not done."
+  ],
+  "rows": [
+    {
+      "excel_id": "AP-01",
+      "module_code": "AP",
+      "module": "Accounts Payable",
+      "classification": "Blocker",
+      "condition": "Unaccounted invoice distributions",
+      "evidence_rule": "AP Period Close Exceptions returns exception_type = Unaccounted Invoice Distributions with a non-zero count.",
+      "source_reports": "AP Period Close Exceptions",
+      "remediation": "Run Create Accounting for Payables in Final mode.",
+      "timing": "Before AP close",
+      "excel_notes": "Count/sum each invoice once; report rows can repeat invoice amount.",
+      "status": "PARTIAL",
+      "app128_capability": "p20 Payables Exceptions; xxme_ap_ar_detail_pkg (app 200)",
+      "test_evidence": [
+        "E5",
+        "E15"
+      ],
+      "gap_note": "Finds invoices whose accounting events are unprocessed or in error. Distributions that never got an accounting event (for example, not validated) are not found.",
+      "route": "W3"
+    },
+    {
+      "excel_id": "AP-02",
+      "module_code": "AP",
+      "module": "Accounts Payable",
+      "classification": "Blocker",
+      "condition": "Unaccounted payments",
+      "evidence_rule": "exception_type = Unaccounted Payments with a non-zero count.",
+      "source_reports": "AP Period Close Exceptions",
+      "remediation": "Run Create Accounting for Payables in Final mode.",
+      "timing": "Before AP close",
+      "excel_notes": "Count/sum each payment once across its history rows.",
+      "status": "PARTIAL",
+      "app128_capability": "p20; xxme_ap_ar_detail_pkg (app 200)",
+      "test_evidence": [
+        "E5",
+        "E15"
+      ],
+      "gap_note": "Same event-based logic for payments. Payments with no accounting event are not found.",
+      "route": "W3"
+    },
+    {
+      "excel_id": "AP-03",
+      "module_code": "AP",
+      "module": "Accounts Payable",
+      "classification": "Blocker",
+      "condition": "Untransferred XLA events",
+      "evidence_rule": "exception_type = Untransferred XLA Events.",
+      "source_reports": "AP Period Close Exceptions",
+      "remediation": "Run Create Accounting with Transfer to GL = Yes, or Transfer Journal Entries to GL.",
+      "timing": "Before AP close",
+      "excel_notes": "",
+      "status": "COVERED",
+      "app128_capability": "p20; exception type NOT TRANSFERRED TO GL",
+      "test_evidence": [
+        "E5",
+        "E15"
+      ],
+      "gap_note": "",
+      "route": ""
+    },
+    {
+      "excel_id": "AP-04",
+      "module_code": "AP",
+      "module": "Accounts Payable",
+      "classification": "Blocker",
+      "condition": "Unprocessed events",
+      "evidence_rule": "exception_type = Unprocessed Events.",
+      "source_reports": "AP Period Close Exceptions",
+      "remediation": "Run Create Accounting for events not yet accounted.",
+      "timing": "Before AP close",
+      "excel_notes": "",
+      "status": "COVERED",
+      "app128_capability": "p20; exception type UNPROCESSED EVENT",
+      "test_evidence": [
+        "E5",
+        "E15"
+      ],
+      "gap_note": "AP events with event status N are excluded by design.",
+      "route": ""
+    },
+    {
+      "excel_id": "AP-05",
+      "module_code": "AP",
+      "module": "Accounts Payable",
+      "classification": "Blocker (manual)",
+      "condition": "Invoices without distributions",
+      "evidence_rule": "exception_type = Invoices Without Distributions.",
+      "source_reports": "AP Period Close Exceptions",
+      "remediation": "Open each invoice and generate/validate distributions. Cannot be auto-run by Create Accounting.",
+      "timing": "Before AP close",
+      "excel_notes": "Manual correction",
+      "status": "MISSING",
+      "app128_capability": "none",
+      "test_evidence": [
+        "E15"
+      ],
+      "gap_note": "Invoices without distributions are not checked.",
+      "route": "W3"
+    },
+    {
+      "excel_id": "AP-06",
+      "module_code": "AP",
+      "module": "Accounts Payable",
+      "classification": "Blocker",
+      "condition": "Unconfirmed payment batches",
+      "evidence_rule": "exception_type = Unconfirmed Payment Batches.",
+      "source_reports": "AP Period Close Exceptions",
+      "remediation": "Confirm or cancel the Payment Process Request.",
+      "timing": "Before AP close",
+      "excel_notes": "Count/sum each payment batch once.",
+      "status": "MISSING",
+      "app128_capability": "none",
+      "test_evidence": [
+        "E15"
+      ],
+      "gap_note": "Unconfirmed payment process requests are not checked.",
+      "route": "W3"
+    },
+    {
+      "excel_id": "AP-07",
+      "module_code": "AP",
+      "module": "Accounts Payable",
+      "classification": "Blocker",
+      "condition": "Unrecognized AP close exception",
+      "evidence_rule": "Any exception type not explicitly classified by the skill.",
+      "source_reports": "AP Period Close Exceptions",
+      "remediation": "Investigate; conservative default is Blocker.",
+      "timing": "Before AP close",
+      "excel_notes": "Do not silently ignore new exception types.",
+      "status": "PARTIAL",
+      "app128_capability": "p20 (4 fixed exception types)",
+      "test_evidence": [
+        "E15"
+      ],
+      "gap_note": "There is no catch-all: the status logic must treat any unrecognised exception as a Blocker.",
+      "route": "P5"
+    },
+    {
+      "excel_id": "AP-R01",
+      "module_code": "AP",
+      "module": "Accounts Payable",
+      "classification": "Review",
+      "condition": "Future-dated payments",
+      "evidence_rule": "exception_type = Future Dated Payments.",
+      "source_reports": "AP Period Close Exceptions",
+      "remediation": "Confirm none should mature before close; expected for maturity-dated payments.",
+      "timing": "Before AP close",
+      "excel_notes": "Review only",
+      "status": "MISSING",
+      "app128_capability": "none",
+      "test_evidence": [
+        "E15"
+      ],
+      "gap_note": "Future-dated payments are not checked.",
+      "route": "W3"
+    },
+    {
+      "excel_id": "AP-R02",
+      "module_code": "AP",
+      "module": "Accounts Payable",
+      "classification": "Review / context",
+      "condition": "Invoice holds with Accounting Allowed = No",
+      "evidence_rule": "AP Invoice on Hold filtered in-sheet to Accounting Allowed = No and invoice date on/before period end.",
+      "source_reports": "AP Invoice on Hold",
+      "remediation": "Resolve accounting-blocking holds where required; payment-only holds do not drive the close verdict.",
+      "timing": "Before AP close",
+      "excel_notes": "Invoice holds do not generally block period close.",
+      "status": "PARTIAL",
+      "app128_capability": "p21 AP Active Holds; xxme_ap_holds_pkg",
+      "test_evidence": [
+        "E7",
+        "E15"
+      ],
+      "gap_note": "Lists all current holds. It has no \"Accounting Allowed = No\" flag and no period-end date filter.",
+      "route": "W3"
+    },
+    {
+      "excel_id": "AP-R03",
+      "module_code": "AP",
+      "module": "Accounts Payable",
+      "classification": "Review / optional",
+      "condition": "AP-to-GL variance",
+      "evidence_rule": "AP Trial Balance ending liability differs from the GL liability control balance.",
+      "source_reports": "AP Trial Balance + GL Trial Balance - Detail",
+      "remediation": "Investigate the reconciling difference. AP skill treats non-zero within materiality as Amber when flagged expected.",
+      "timing": "Before AP close",
+      "excel_notes": "Run only if requested/needed for reconciliation",
+      "status": "COVERED_NEEDS_SNAPSHOT",
+      "app128_capability": "p22 AP Trial Balance, p24 AP/GL recon; xx_ap_trial_balance_pkg",
+      "test_evidence": [
+        "E11"
+      ],
+      "gap_note": "Works only when a snapshot exists for the ledger, company and period end. None exists for NOV-2026 or for CH.",
+      "route": "OPS"
+    },
+    {
+      "excel_id": "AP-NS",
+      "module_code": "AP",
+      "module": "Accounts Payable",
+      "classification": "Not Assessed",
+      "condition": "Period status unavailable",
+      "evidence_rule": "CAC Accounting Period Status missing or cannot confirm Open/Closed/Future status.",
+      "source_reports": "CAC Accounting Period Status",
+      "remediation": "Record status as unavailable; do not treat this alone as Green.",
+      "timing": "Before AP close",
+      "excel_notes": "A closed/future period makes a readiness verdict meaningless.",
+      "status": "COVERED",
+      "app128_capability": "p60 Period Status (Payables row); xxme_period_status_pkg",
+      "test_evidence": [
+        "E3"
+      ],
+      "gap_note": "",
+      "route": ""
+    },
+    {
+      "excel_id": "AR-01",
+      "module_code": "AR",
+      "module": "Accounts Receivable",
+      "classification": "Blocker",
+      "condition": "Unaccounted AR transactions",
+      "evidence_rule": "AR Unaccounted Transaction Sweep (Sweep Now = No) returns unaccounted transactions.",
+      "source_reports": "AR Unaccounted Transaction Sweep",
+      "remediation": "Run Create Accounting for Receivables; or sweep to next period if policy allows.",
+      "timing": "Before AR close",
+      "excel_notes": "Use Reporting Level + Reporting Context, not a bare Operating Unit parameter.",
+      "status": "PARTIAL",
+      "app128_capability": "p30 Receivables Exceptions; xxme_ap_ar_detail_pkg (app 222)",
+      "test_evidence": [
+        "E6",
+        "E15"
+      ],
+      "gap_note": "Event-based. Transactions with no accounting event are not found, and Reporting Level / Context is not used.",
+      "route": "W3"
+    },
+    {
+      "excel_id": "AR-02",
+      "module_code": "AR",
+      "module": "Accounts Receivable",
+      "classification": "Blocker",
+      "condition": "AutoInvoice interface errors",
+      "evidence_rule": "AR Autoinvoice Interface returns interface errors.",
+      "source_reports": "AR Autoinvoice Interface",
+      "remediation": "Correct interface rows and resubmit AutoInvoice Import.",
+      "timing": "Before AR close",
+      "excel_notes": "Report takes Operating Unit; no Period parameter.",
+      "status": "MISSING",
+      "app128_capability": "none",
+      "test_evidence": [
+        "E15"
+      ],
+      "gap_note": "AutoInvoice interface errors are not checked. An ADG-ready SQL exists.",
+      "route": "W1"
+    },
+    {
+      "excel_id": "AR-03",
+      "module_code": "AR",
+      "module": "Accounts Receivable",
+      "classification": "Blocker",
+      "condition": "Incomplete transactions",
+      "evidence_rule": "Transactions not complete and therefore not accounted.",
+      "source_reports": "AR Unaccounted Transaction Sweep / AR analysis",
+      "remediation": "Complete the transactions.",
+      "timing": "Before AR close",
+      "excel_notes": "",
+      "status": "MISSING",
+      "app128_capability": "none",
+      "test_evidence": [
+        "E15"
+      ],
+      "gap_note": "Incomplete transactions (not complete, so never accounted) are not checked.",
+      "route": "W3"
+    },
+    {
+      "excel_id": "AR-04",
+      "module_code": "AR",
+      "module": "Accounts Receivable",
+      "classification": "Blocker",
+      "condition": "AR-to-GL variance over materiality",
+      "evidence_rule": "Optional AR to GL Reconciliation shows a variance over the agreed materiality.",
+      "source_reports": "AR to GL Reconciliation (fallback) / AR Aging to GL Reconciliation",
+      "remediation": "Investigate the reconciling difference.",
+      "timing": "Before AR close",
+      "excel_notes": "For AR Aging to GL Reconciliation always pass Period From = first period of financial year.",
+      "status": "COVERED_NEEDS_SNAPSHOT",
+      "app128_capability": "p32-34 AR open balance + GL/AR recon; xxme_ar_recon_v2_pkg",
+      "test_evidence": [
+        "E12"
+      ],
+      "gap_note": "AR-driven recon by receivable account (6 control accounts), not the Blitz \"AR Aging to GL\" method. Needs a snapshot; none exists for NOV-2026 or for CH.",
+      "route": "OPS"
+    },
+    {
+      "excel_id": "AR-R01",
+      "module_code": "AR",
+      "module": "Accounts Receivable",
+      "classification": "Review",
+      "condition": "Unapplied / unidentified receipts",
+      "evidence_rule": "Unapplied or unidentified receipt balances exist.",
+      "source_reports": "AR analysis",
+      "remediation": "Apply receipts; not a close blocker by itself in this skill.",
+      "timing": "Before AR close",
+      "excel_notes": "Review only",
+      "status": "COVERED",
+      "app128_capability": "p31 AR Unapplied Receipts; xxme_ar_unapplied_pkg",
+      "test_evidence": [
+        "E8"
+      ],
+      "gap_note": "Current state only.",
+      "route": ""
+    },
+    {
+      "excel_id": "AR-NS",
+      "module_code": "AR",
+      "module": "Accounts Receivable",
+      "classification": "Not Assessed",
+      "condition": "Period status unavailable",
+      "evidence_rule": "CAC Accounting Period Status missing or cannot confirm Open/Closed/Future status.",
+      "source_reports": "CAC Accounting Period Status",
+      "remediation": "Record status as unavailable; do not treat this alone as Green.",
+      "timing": "Before AR close",
+      "excel_notes": "",
+      "status": "COVERED",
+      "app128_capability": "p60 Period Status (Receivables row)",
+      "test_evidence": [
+        "E3"
+      ],
+      "gap_note": "",
+      "route": ""
+    },
+    {
+      "excel_id": "INV-01",
+      "module_code": "INV",
+      "module": "Inventory / Costing",
+      "classification": "Blocker",
+      "condition": "Pending material transactions / interface backlog",
+      "evidence_rule": "INV Period Close Pending Transactions returns pending material transactions or interface backlog.",
+      "source_reports": "INV Period Close Pending Transactions",
+      "remediation": "Resolve pending rows and resubmit the relevant interface manager.",
+      "timing": "Per inventory org, before INV close",
+      "excel_notes": "Includes pending material and interface transactions identified by the report.",
+      "status": "COVERED",
+      "app128_capability": "p60 org details (pending count), p61-62 pending by category",
+      "test_evidence": [
+        "E4"
+      ],
+      "gap_note": "Per-org detail on p61-62 is built in an APEX session and was not tested directly.",
+      "route": ""
+    },
+    {
+      "excel_id": "INV-02",
+      "module_code": "INV",
+      "module": "Inventory / Costing",
+      "classification": "Blocker",
+      "condition": "Missing WIP accounting",
+      "evidence_rule": "CAC Missing WIP Accounting Transactions returns rows for the org and period.",
+      "source_reports": "CAC Missing WIP Accounting Transactions",
+      "remediation": "Run Cost Manager / create accounting for WIP.",
+      "timing": "Per inventory org, before INV close",
+      "excel_notes": "",
+      "status": "PARTIAL",
+      "app128_capability": "p41-42 Cost Management SLA; p61 pending WIP costing",
+      "test_evidence": [
+        "E15"
+      ],
+      "gap_note": "Finds WIP events in error or not transferred, and uncosted WIP. WIP transactions with no accounting at all are not found. Not tested live.",
+      "route": "W3"
+    },
+    {
+      "excel_id": "INV-03",
+      "module_code": "INV",
+      "module": "Inventory / Costing",
+      "classification": "Blocker",
+      "condition": "Missing receiving accounting",
+      "evidence_rule": "CAC Missing Receiving Accounting Transactions returns rows for the org and period.",
+      "source_reports": "CAC Missing Receiving Accounting Transactions",
+      "remediation": "Run Create Accounting for receiving.",
+      "timing": "Per inventory org, before INV close",
+      "excel_notes": "",
+      "status": "PARTIAL",
+      "app128_capability": "p41-42 Cost Management SLA; p61 pending receiving; p70 Receiving Create Accounting",
+      "test_evidence": [
+        "E10",
+        "E15"
+      ],
+      "gap_note": "Same limitation for receiving transactions. Not tested live.",
+      "route": "W3"
+    },
+    {
+      "excel_id": "INV-04",
+      "module_code": "INV",
+      "module": "Inventory / Costing",
+      "classification": "Blocker",
+      "condition": "Pending inventory cost adjustments",
+      "evidence_rule": "CAC Inventory Pending Cost Adjustment returns rows.",
+      "source_reports": "CAC Inventory Pending Cost Adjustment",
+      "remediation": "Process the pending cost adjustment.",
+      "timing": "Per inventory org, before INV close",
+      "excel_notes": "",
+      "status": "MISSING",
+      "app128_capability": "none",
+      "test_evidence": [
+        "E15"
+      ],
+      "gap_note": "Pending inventory cost adjustments are not checked. (The landed-cost interface count on p61 is a different thing.)",
+      "route": "W4"
+    },
+    {
+      "excel_id": "INV-05",
+      "module_code": "INV",
+      "module": "Inventory / Costing",
+      "classification": "Blocker",
+      "condition": "Pending WIP / ICP PII cost adjustments",
+      "evidence_rule": "CAC ICP PII WIP Pending Cost Adjustment returns rows.",
+      "source_reports": "CAC ICP PII WIP Pending Cost Adjustment",
+      "remediation": "Process the pending cost adjustment.",
+      "timing": "Per inventory org, before INV close",
+      "excel_notes": "Relevant where ICP PII/costing functionality applies.",
+      "status": "NOT_APPLICABLE",
+      "app128_capability": "-",
+      "test_evidence": [],
+      "gap_note": "ICP/PII costing is not used at Terex (decided 2026-12-06).",
+      "route": ""
+    },
+    {
+      "excel_id": "INV-R01",
+      "module_code": "INV",
+      "module": "Inventory / Costing",
+      "classification": "Review",
+      "condition": "Uninvoiced receipts / accrual reconciliation",
+      "evidence_rule": "CST Uninvoiced Receipts or CST AP and PO Accrual Reconciliation returns aged/accrual items.",
+      "source_reports": "CST Uninvoiced Receipts / CST AP and PO Accrual Reconciliation",
+      "remediation": "Period-end accrual; reconcile to GL.",
+      "timing": "Before INV close",
+      "excel_notes": "Review in the Inventory skill; also covered by the Purchasing close skill.",
+      "status": "MISSING",
+      "app128_capability": "none",
+      "test_evidence": [],
+      "gap_note": "Covered by the Purchasing build (CST Uninvoiced Receipts / Accrual Reconciliation).",
+      "route": "W2"
+    },
+    {
+      "excel_id": "INV-R02",
+      "module_code": "INV",
+      "module": "Inventory / Costing",
+      "classification": "Review",
+      "condition": "Subinventory value vs GL",
+      "evidence_rule": "CST Period Close Subinventory Value differs from GL inventory balance.",
+      "source_reports": "CST Period Close Subinventory Value + GL Trial Balance - Detail",
+      "remediation": "Perform Inventory-to-GL tie-out and investigate differences.",
+      "timing": "Before INV close",
+      "excel_notes": "Subledger-to-GL skill treats variance over materiality as Red.",
+      "status": "COVERED_NEEDS_SNAPSHOT",
+      "app128_capability": "p73 Inventory Reconciliation; xxme_inv_recon_pkg",
+      "test_evidence": [
+        "E13"
+      ],
+      "gap_note": "Needs a reconciliation run for the period (NOV-2026 runs exist). The package tolerance is 1.00, while the Excel default materiality is 0.",
+      "route": ""
+    },
+    {
+      "excel_id": "INV-NS",
+      "module_code": "INV",
+      "module": "Inventory / Costing",
+      "classification": "Not Assessed",
+      "condition": "Organization access or period status missing",
+      "evidence_rule": "Responsibility lacks org access, or CAC Accounting Period Status cannot confirm each org is Open/not Never Opened.",
+      "source_reports": "CAC Accounting Period Status",
+      "remediation": "Resolve access/status before relying on a Green result.",
+      "timing": "Per inventory org",
+      "excel_notes": "No rows under an inaccessible org can look like a false Green.",
+      "status": "COVERED",
+      "app128_capability": "p60 org details (status per org)",
+      "test_evidence": [
+        "E3",
+        "E4"
+      ],
+      "gap_note": "35 orgs that are not end-dated have no NOV-2026 period (E4). Master org 000 and validation orgs 299, 595, 592 are excluded; the other 31 are Not Assessed for NOV-2026.",
+      "route": ""
+    },
+    {
+      "excel_id": "FA-01",
+      "module_code": "FA",
+      "module": "Fixed Assets",
+      "classification": "Blocker",
+      "condition": "Unposted mass-additions backlog",
+      "evidence_rule": "FA Unposted Mass Additions returns unposted additions; New lines are ready to post.",
+      "source_reports": "FA Unposted Mass Additions",
+      "remediation": "Review and post via FA Mass Additions Upload / Post Mass Additions.",
+      "timing": "Per book, before FA close",
+      "excel_notes": "Statuses include New, On Hold and Merged.",
+      "status": "MISSING",
+      "app128_capability": "none",
+      "test_evidence": [
+        "E15"
+      ],
+      "gap_note": "Unposted mass additions are not checked.",
+      "route": "W4"
+    },
+    {
+      "excel_id": "FA-02",
+      "module_code": "FA",
+      "module": "Fixed Assets",
+      "classification": "Blocker",
+      "condition": "Depreciation not run for the period",
+      "evidence_rule": "FA Depreciation by period shows latest depreciation period before the target period.",
+      "source_reports": "FA Depreciation by period",
+      "remediation": "Run Depreciation for the target period.",
+      "timing": "Per book, before FA close",
+      "excel_notes": "Latest period with depreciation rows indicates last run.",
+      "status": "COVERED",
+      "app128_capability": "p71 FA Close Status (depreciation run per book); xxme_fa_close_pkg",
+      "test_evidence": [
+        "E9"
+      ],
+      "gap_note": "Default book class is CORPORATE; tax books are only assessed if selected.",
+      "route": ""
+    },
+    {
+      "excel_id": "FA-03",
+      "module_code": "FA",
+      "module": "Fixed Assets",
+      "classification": "Blocker",
+      "condition": "FA-to-GL reconciliation variance over materiality",
+      "evidence_rule": "FA Journal Entry Reserve Ledger differs from GL asset/accumulated-depreciation accounts over materiality.",
+      "source_reports": "FA Journal Entry Reserve Ledger + GL Trial Balance - Detail",
+      "remediation": "Investigate the difference.",
+      "timing": "Per book, before FA close",
+      "excel_notes": "Optional in module skill; Red when over materiality in subledger reconciliation.",
+      "status": "PARTIAL",
+      "app128_capability": "p71-72 FA-SLA-GL bridge",
+      "test_evidence": [
+        "E9"
+      ],
+      "gap_note": "Compares depreciation expense (FA vs SLA vs GL). Cost and reserve balances are not compared to GL.",
+      "route": "W4"
+    },
+    {
+      "excel_id": "FA-R01",
+      "module_code": "FA",
+      "module": "Fixed Assets",
+      "classification": "Review",
+      "condition": "Pending additions, adjustments or retirements",
+      "evidence_rule": "Transactions are not yet processed.",
+      "source_reports": "FA analysis",
+      "remediation": "Process before close.",
+      "timing": "Per book, before FA close",
+      "excel_notes": "Review only",
+      "status": "PARTIAL",
+      "app128_capability": "p71 (unaccounted / not final / not transferred FA events)",
+      "test_evidence": [
+        "E9"
+      ],
+      "gap_note": "Finds unaccounted FA events. Pending additions, adjustments or retirements that are not yet processed are not found.",
+      "route": "W4"
+    },
+    {
+      "excel_id": "FA-NS",
+      "module_code": "FA",
+      "module": "Fixed Assets",
+      "classification": "Not Assessed",
+      "condition": "Mass-additions source unconfirmed",
+      "evidence_rule": "FA Unposted Mass Additions is missing or its backlog cannot be confirmed.",
+      "source_reports": "FA Unposted Mass Additions",
+      "remediation": "Report Not Assessed; do not report a false Green.",
+      "timing": "Per book",
+      "excel_notes": "",
+      "status": "MISSING",
+      "app128_capability": "none",
+      "test_evidence": [],
+      "gap_note": "Until FA-01 is built, the FA gate is Not Assessed under this rule.",
+      "route": "W4"
+    },
+    {
+      "excel_id": "PO-01",
+      "module_code": "PO",
+      "module": "Purchasing",
+      "classification": "Blocker",
+      "condition": "AP/PO accrual reconciliation variance over materiality",
+      "evidence_rule": "CST AP and PO Accrual Reconciliation net accrual variance exceeds materiality.",
+      "source_reports": "CST AP and PO Accrual Reconciliation",
+      "remediation": "Investigate write-offs and mismatched invoices before close.",
+      "timing": "Default > $1,000 net variance",
+      "excel_notes": "Threshold is configurable in the skill.",
+      "status": "MISSING",
+      "app128_capability": "none",
+      "test_evidence": [],
+      "gap_note": "No accrual reconciliation report. Exact Blitz SQL exists.",
+      "route": "W2"
+    },
+    {
+      "excel_id": "PO-02",
+      "module_code": "PO",
+      "module": "Purchasing",
+      "classification": "Blocker",
+      "condition": "Aged uninvoiced receipts above threshold",
+      "evidence_rule": "Uninvoiced receipt lines older than the aging threshold and above the line amount floor.",
+      "source_reports": "CST Uninvoiced Receipts",
+      "remediation": "Chase missing invoices or resolve the receipt; aged lines remain in accrual.",
+      "timing": "Default > 30 days and > $100/line",
+      "excel_notes": "Thresholds are configurable.",
+      "status": "MISSING",
+      "app128_capability": "none",
+      "test_evidence": [],
+      "gap_note": "No uninvoiced receipts report. Exact Blitz SQL exists.",
+      "route": "W2"
+    },
+    {
+      "excel_id": "PO-03",
+      "module_code": "PO",
+      "module": "Purchasing",
+      "classification": "Blocker (data)",
+      "condition": "Accrual snapshot older than period end",
+      "evidence_rule": "The accrual reload snapshot/load request predates period end.",
+      "source_reports": "CST AP and PO Accrual Reconciliation",
+      "remediation": "Run the accrual load and re-assess. Until then, mark Not Assessable, never Green.",
+      "timing": "Snapshot must cover period end",
+      "excel_notes": "",
+      "status": "MISSING",
+      "app128_capability": "none",
+      "test_evidence": [],
+      "gap_note": "No accrual snapshot freshness check.",
+      "route": "W2"
+    },
+    {
+      "excel_id": "PO-R01",
+      "module_code": "PO",
+      "module": "Purchasing",
+      "classification": "Review",
+      "condition": "PO period status anomaly",
+      "evidence_rule": "PO period already closed or prior period still open.",
+      "source_reports": "CAC Accounting Period Status",
+      "remediation": "Resolve period statuses with GL/INV owner.",
+      "timing": "Before PO close",
+      "excel_notes": "Review only",
+      "status": "COVERED",
+      "app128_capability": "p60 Period Status (Purchasing row)",
+      "test_evidence": [
+        "E3"
+      ],
+      "gap_note": "",
+      "route": ""
+    },
+    {
+      "excel_id": "PO-R02",
+      "module_code": "PO",
+      "module": "Purchasing",
+      "classification": "Review",
+      "condition": "Open POs past need-by date",
+      "evidence_rule": "PO Headers and Lines shows old open orders past need-by.",
+      "source_reports": "PO Headers and Lines",
+      "remediation": "Close/cancel candidates as housekeeping.",
+      "timing": "Before PO close",
+      "excel_notes": "Does not block close by itself",
+      "status": "MISSING",
+      "app128_capability": "none",
+      "test_evidence": [],
+      "gap_note": "Review only. Exact Blitz SQL exists.",
+      "route": "W2"
+    },
+    {
+      "excel_id": "CE-01",
+      "module_code": "CE",
+      "module": "Cash Management",
+      "classification": "Blocker",
+      "condition": "Unreconciled bank statement lines",
+      "evidence_rule": "CE Transactions Available for Reconciliation returns open statement lines.",
+      "source_reports": "CE Transactions Available for Reconciliation",
+      "remediation": "Reconcile or clear the open lines.",
+      "timing": "Before CE close",
+      "excel_notes": "",
+      "status": "OUT_OF_SCOPE",
+      "app128_capability": "-",
+      "test_evidence": [],
+      "gap_note": "Cash Management is out of scope for now (decided 2026-12-06).",
+      "route": "DEFERRED"
+    },
+    {
+      "excel_id": "CE-02",
+      "module_code": "CE",
+      "module": "Cash Management",
+      "classification": "Blocker",
+      "condition": "Bank-to-GL cash variance over materiality",
+      "evidence_rule": "CE General Ledger Reconciliation shows a bank/GL cash account variance over materiality.",
+      "source_reports": "CE General Ledger Reconciliation",
+      "remediation": "Investigate the bank-to-GL difference.",
+      "timing": "Before CE close",
+      "excel_notes": "",
+      "status": "OUT_OF_SCOPE",
+      "app128_capability": "-",
+      "test_evidence": [],
+      "gap_note": "Cash Management is out of scope for now.",
+      "route": "DEFERRED"
+    },
+    {
+      "excel_id": "CE-R01",
+      "module_code": "CE",
+      "module": "Cash Management",
+      "classification": "Review",
+      "condition": "Statement import errors / missing statements",
+      "evidence_rule": "CE Bank Statement and Reconciliation shows import errors or missing statements.",
+      "source_reports": "CE Bank Statement and Reconciliation",
+      "remediation": "Import or correct the statement.",
+      "timing": "Before CE close",
+      "excel_notes": "Review only",
+      "status": "OUT_OF_SCOPE",
+      "app128_capability": "-",
+      "test_evidence": [],
+      "gap_note": "Cash Management is out of scope for now.",
+      "route": "DEFERRED"
+    },
+    {
+      "excel_id": "GL-01",
+      "module_code": "GL",
+      "module": "General Ledger",
+      "classification": "Blocker",
+      "condition": "Subledger periods still Open",
+      "evidence_rule": "GL Period Status shows one or more subledger periods still Open for the period.",
+      "source_reports": "GL Period Status",
+      "remediation": "Close AP, AR, Inventory/Costing and FA first; clear their blockers.",
+      "timing": "Before GL close",
+      "excel_notes": "Month-end sequence puts subledgers before GL.",
+      "status": "COVERED",
+      "app128_capability": "p60 Period Status (AP, AR, PO, INV rows); FA via p71",
+      "test_evidence": [
+        "E3",
+        "E9"
+      ],
+      "gap_note": "NOV-2026 would block GL close today: Payables open in CH and 1 CH inventory org open.",
+      "route": ""
+    },
+    {
+      "excel_id": "GL-02",
+      "module_code": "GL",
+      "module": "General Ledger",
+      "classification": "Blocker",
+      "condition": "Unposted journals",
+      "evidence_rule": "GL Journals returns journals with posted = No for the period.",
+      "source_reports": "GL Journals",
+      "remediation": "Run Posting. For adjusting/top-side entries, load through GL Journal Upload and then post.",
+      "timing": "Before GL close",
+      "excel_notes": "",
+      "status": "COVERED",
+      "app128_capability": "p10 GL Readiness, p11 Unposted Journals",
+      "test_evidence": [
+        "E1",
+        "E2"
+      ],
+      "gap_note": "The package labels unposted journals AMBER. Under the Excel rule (conflict C3) they are Blockers, so the status logic must apply Excel.",
+      "route": "P5"
+    },
+    {
+      "excel_id": "GL-03",
+      "module_code": "GL",
+      "module": "General Ledger",
+      "classification": "Blocker",
+      "condition": "Journals in error / Journal Import errors",
+      "evidence_rule": "GL Journals or Journal Import output contains error journals.",
+      "source_reports": "GL Journals / Journal Import",
+      "remediation": "Fix the cause and repost/reimport.",
+      "timing": "Before GL close",
+      "excel_notes": "",
+      "status": "PARTIAL",
+      "app128_capability": "p10 GL Readiness (error-status headers, unbalanced batches, interface rows)",
+      "test_evidence": [
+        "E1",
+        "E15"
+      ],
+      "gap_note": "Error journals and unbalanced batches are found. GL interface rows are counted without an error split, so Journal Import errors can't be told apart.",
+      "route": "W3"
+    },
+    {
+      "excel_id": "GL-04",
+      "module_code": "GL",
+      "module": "General Ledger",
+      "classification": "Blocker",
+      "condition": "Trial balance out of balance / suspense balances",
+      "evidence_rule": "GL Trial Balance - Detail shows an unbalanced trial balance or suspense balance.",
+      "source_reports": "GL Trial Balance - Detail",
+      "remediation": "Investigate suspense and unbalanced sources.",
+      "timing": "Before GL close",
+      "excel_notes": "Optional report in skill; condition is still classified Blocker.",
+      "status": "MISSING",
+      "app128_capability": "none",
+      "test_evidence": [
+        "E15"
+      ],
+      "gap_note": "No trial balance / suspense check. Exact Blitz SQL exists.",
+      "route": "W1"
+    },
+    {
+      "excel_id": "GL-R01",
+      "module_code": "GL",
+      "module": "General Ledger",
+      "classification": "Review",
+      "condition": "Untranslated or unrevalued balances",
+      "evidence_rule": "Foreign-currency ledgers have balances requiring translation or revaluation.",
+      "source_reports": "GL analysis",
+      "remediation": "Run Translation or Revaluation if required.",
+      "timing": "Before GL close",
+      "excel_notes": "Review only",
+      "status": "PARTIAL",
+      "app128_capability": "p70 Most Recent Revaluations",
+      "test_evidence": [
+        "E10"
+      ],
+      "gap_note": "Revaluation runs are shown. Translation is not checked.",
+      "route": "W3"
+    },
+    {
+      "excel_id": "REC-01",
+      "module_code": "REC",
+      "module": "Subledger-to-GL Reconciliation",
+      "classification": "Blocker",
+      "condition": "AP liability does not tie to GL",
+      "evidence_rule": "AP Trial Balance liability ending balance differs from GL liability control account.",
+      "source_reports": "AP Trial Balance + GL Trial Balance - Detail",
+      "remediation": "Investigate the AP/GL control-account difference.",
+      "timing": "After AP readiness, before GL close",
+      "excel_notes": "Variance = subledger balance − GL balance.",
+      "status": "COVERED_NEEDS_SNAPSHOT",
+      "app128_capability": "p22/p24 AP/GL reconciliation",
+      "test_evidence": [
+        "E11"
+      ],
+      "gap_note": "Same as AP-R03: needs a period-end snapshot for each ledger and company.",
+      "route": "OPS"
+    },
+    {
+      "excel_id": "REC-02",
+      "module_code": "REC",
+      "module": "Subledger-to-GL Reconciliation",
+      "classification": "Blocker",
+      "condition": "AR closing balance does not tie to GL",
+      "evidence_rule": "AR closing/aging balance differs from GL closing balance for a receivable account.",
+      "source_reports": "AR Aging to GL Reconciliation / AR to GL Reconciliation",
+      "remediation": "Investigate the AR/GL difference; use Customer Differences explainer if needed.",
+      "timing": "After AR readiness, before GL close",
+      "excel_notes": "Fallback AR to GL Reconciliation ties period Receivables activity only.",
+      "status": "COVERED_NEEDS_SNAPSHOT",
+      "app128_capability": "p32-34 GL/AR reconciliation",
+      "test_evidence": [
+        "E12"
+      ],
+      "gap_note": "Same as AR-04.",
+      "route": "OPS"
+    },
+    {
+      "excel_id": "REC-03",
+      "module_code": "REC",
+      "module": "Subledger-to-GL Reconciliation",
+      "classification": "Blocker",
+      "condition": "Inventory value does not tie to GL",
+      "evidence_rule": "CST Period Close Subinventory Value differs from GL inventory accounts over materiality.",
+      "source_reports": "CST Period Close Subinventory Value + GL Trial Balance - Detail",
+      "remediation": "Investigate the Inventory/GL difference.",
+      "timing": "After INV readiness, before GL close",
+      "excel_notes": "Include accrual reconciliation where relevant.",
+      "status": "COVERED_NEEDS_SNAPSHOT",
+      "app128_capability": "p73 Inventory Reconciliation",
+      "test_evidence": [
+        "E13"
+      ],
+      "gap_note": "Needs a run for the period. Tolerance 1.00 vs Excel materiality 0.",
+      "route": ""
+    },
+    {
+      "excel_id": "REC-04",
+      "module_code": "REC",
+      "module": "Subledger-to-GL Reconciliation",
+      "classification": "Blocker",
+      "condition": "FA cost/reserve does not tie to GL",
+      "evidence_rule": "FA cost + reserve balances differ from GL asset/accumulated-depreciation accounts over materiality.",
+      "source_reports": "FA Journal Entry Reserve Ledger + GL Trial Balance - Detail",
+      "remediation": "Investigate the FA/GL difference.",
+      "timing": "After FA readiness, before GL close",
+      "excel_notes": "Per book.",
+      "status": "PARTIAL",
+      "app128_capability": "p71-72 FA bridge (depreciation expense only)",
+      "test_evidence": [
+        "E9"
+      ],
+      "gap_note": "Cost and reserve balances are not tied to GL.",
+      "route": "W4"
+    },
+    {
+      "excel_id": "REC-NS",
+      "module_code": "REC",
+      "module": "Subledger-to-GL Reconciliation",
+      "classification": "Not Assessed",
+      "condition": "Control-account mapping unknown",
+      "evidence_rule": "The instance does not provide a known subledger control-account mapping.",
+      "source_reports": "GL Trial Balance - Detail / setup",
+      "remediation": "State that the mapping is unknown; do not report a false tie.",
+      "timing": "Before sign-off",
+      "excel_notes": "",
+      "status": "PARTIAL",
+      "app128_capability": "AR control-account list (6 accounts); AP liability accounts from invoices; inventory own mapping",
+      "test_evidence": [
+        "E12"
+      ],
+      "gap_note": "There is no single governed control-account mapping or materiality setup across modules.",
+      "route": "W4"
+    },
+    {
+      "excel_id": "CP-01",
+      "module_code": "CP",
+      "module": "Close Process",
+      "classification": "Blocker",
+      "condition": "Close-family concurrent request ended in Error",
+      "evidence_rule": "A Create Accounting, Transfer to GL, Journal Import, Posting, Cost Manager, Depreciation, AutoInvoice or other close-family request has Completed = Error.",
+      "source_reports": "FND Concurrent Requests",
+      "remediation": "Open the request log, fix the cause and resubmit.",
+      "timing": "Throughout close",
+      "excel_notes": "Module results may be stale until the error is cleared.",
+      "status": "PARTIAL",
+      "app128_capability": "p70 Create Accounting Executions",
+      "test_evidence": [
+        "E10",
+        "E15"
+      ],
+      "gap_note": "Errors are visible for Create Accounting programs only. Transfer to GL, Journal Import, Posting, Cost Manager, Depreciation and AutoInvoice are not covered.",
+      "route": "W1"
+    },
+    {
+      "excel_id": "CP-02",
+      "module_code": "CP",
+      "module": "Close Process",
+      "classification": "Blocker",
+      "condition": "Pending/Inactive request with no manager",
+      "evidence_rule": "A close-family request is Pending or Inactive because no concurrent manager is available.",
+      "source_reports": "FND Concurrent Requests",
+      "remediation": "Check that the concurrent manager is up and the request can run.",
+      "timing": "Throughout close",
+      "excel_notes": "",
+      "status": "MISSING",
+      "app128_capability": "none",
+      "test_evidence": [
+        "E15"
+      ],
+      "gap_note": "Pending / Inactive requests with no manager are not checked.",
+      "route": "W1"
+    },
+    {
+      "excel_id": "CP-R01",
+      "module_code": "CP",
+      "module": "Close Process",
+      "classification": "Review",
+      "condition": "Close request completed with Warning",
+      "evidence_rule": "A close-family request has Completed = Warning.",
+      "source_reports": "FND Concurrent Requests",
+      "remediation": "Check the log; usually proceed after confirming the warning is acceptable.",
+      "timing": "Throughout close",
+      "excel_notes": "Amber, not Red by itself",
+      "status": "PARTIAL",
+      "app128_capability": "p70 Create Accounting Executions",
+      "test_evidence": [
+        "E10"
+      ],
+      "gap_note": "Warnings are visible for Create Accounting programs only.",
+      "route": "W1"
+    },
+    {
+      "excel_id": "CP-R02",
+      "module_code": "CP",
+      "module": "Close Process",
+      "classification": "Watch",
+      "condition": "Close request running far longer than normal",
+      "evidence_rule": "A close-family request is abnormally long-running.",
+      "source_reports": "FND Concurrent Requests",
+      "remediation": "Check locks/contention before assuming it will finish.",
+      "timing": "Throughout close",
+      "excel_notes": "Watch/Amber in the close-process monitor",
+      "status": "PARTIAL",
+      "app128_capability": "p70 (run minutes for Create Accounting)",
+      "test_evidence": [
+        "E10"
+      ],
+      "gap_note": "Run time is shown, but there is no \"abnormally long\" baseline and only Create Accounting is covered.",
+      "route": "W1"
+    }
+  ]
+}

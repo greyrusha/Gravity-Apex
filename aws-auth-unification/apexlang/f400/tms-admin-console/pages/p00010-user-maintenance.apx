@@ -1,0 +1,403 @@
+page 10 (
+    name: User Maintenance
+    alias: USER-MAINTENANCE
+    title: User Maintenance
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    navigation {
+        warnOnUnsavedChanges: false
+    }
+    security {
+        authorizationScheme: @workspace-administrator-only
+    }
+
+    region provision-ebs-user (
+        name: Provision or Update TMS (EBS) User
+        title: Provision or Update TMS (EBS) User
+        type: staticContent
+        source {
+            htmlCode: <p>Add or update an Oracle EBS (TMS) user in the unified TMS directory. Console Administrators can sign in to App 400 and access all registered apps.</p>
+        }
+        layout {
+            sequence: 5
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--scrollBody
+            ]
+        }
+    )
+
+    region workspace-users (
+        name: Workspace Users
+        title: TMS Directory Users
+        type: classicReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select x.ebs_user_name,
+                       x.full_name,
+                       coalesce(x.email_address, x.local_user_email) email_address,
+                       (select max(l.access_date)
+                          from apex_workspace_access_log l
+                         where l.authentication_result = 'AUTH_SUCCESS'
+                           and upper(l.user_name) = x.ebs_user_name) last_successful_login,
+                       case when x.is_console_admin_yn = 'Y' then 'All Registered Apps (Console Admin)'
+                            else coalesce(
+                                   (select listagg(a.application_code, ', ') within group (order by a.application_code)
+                                      from xx_tms_user_access u
+                                      join xx_tms_application a
+                                        on a.application_code = u.application_code
+                                     where a.enabled_yn = 'Y'
+                                       and u.user_name in (
+                                             lower(x.ebs_user_name),
+                                             nvl(x.local_user_email, lower(x.ebs_user_name))
+                                           )),
+                                   'None'
+                                 ) end assigned_apps,
+                       case when x.enabled_yn = 'Y' then 'TMS Enabled' else 'TMS Disabled' end account_status,
+                       case when x.is_console_admin_yn = 'Y' then 'Console Administrator' else 'TMS EBS User' end account_type
+                  from xx_tms_users x
+                 order by x.is_console_admin_yn desc, x.ebs_user_name
+                ```
+        }
+        layout {
+            sequence: 30
+            slot: body
+        }
+        appearance {
+            template: @/interactive-report
+            templateOptions: [
+                #DEFAULT#
+                t-IRR-region--hideHeader js-addHiddenHeadingRoleDesc
+            ]
+        }
+        reportLayout {
+            numberOfRows: 500
+        }
+        componentAppearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Report--altRowsDefault
+                t-Report--rowHighlight
+            ]
+        }
+        pagination {
+            type: showAll
+        }
+        download {
+            csvExportEnabled: true
+        }
+
+        column ACCOUNT_STATUS (
+            reportColumnQueryId: 6
+            derivedColumn: N
+            heading {
+                heading: Status
+                alignment: center
+            }
+            layout {
+                sequence: 60
+            }
+            sorting {
+                sortable: false
+            }
+        )
+
+        column ACCOUNT_TYPE (
+            reportColumnQueryId: 7
+            derivedColumn: N
+            heading {
+                heading: Account Type
+                alignment: center
+            }
+            layout {
+                sequence: 70
+            }
+            sorting {
+                sortable: false
+            }
+        )
+
+        column ASSIGNED_APPS (
+            reportColumnQueryId: 5
+            derivedColumn: N
+            heading {
+                heading: Assigned Applications
+                alignment: center
+            }
+            layout {
+                sequence: 50
+            }
+            sorting {
+                sortable: false
+            }
+        )
+
+        column EBS_USER_NAME (
+            reportColumnQueryId: 1
+            derivedColumn: N
+            heading {
+                heading: EBS User
+                alignment: center
+            }
+            layout {
+                sequence: 5
+            }
+            sorting {
+                sortable: false
+            }
+        )
+
+        column EMAIL_ADDRESS (
+            reportColumnQueryId: 3
+            derivedColumn: N
+            heading {
+                heading: Email
+                alignment: center
+            }
+            layout {
+                sequence: 25
+            }
+            sorting {
+                sortable: false
+            }
+        )
+
+        column FULL_NAME (
+            reportColumnQueryId: 2
+            derivedColumn: N
+            heading {
+                heading: Name
+                alignment: center
+            }
+            layout {
+                sequence: 20
+            }
+            sorting {
+                sortable: false
+            }
+        )
+
+        column LAST_SUCCESSFUL_LOGIN (
+            reportColumnQueryId: 4
+            derivedColumn: N
+            heading {
+                heading: Latest Successful Login
+                alignment: center
+            }
+            layout {
+                sequence: 30
+            }
+            appearance {
+                formatMask: DD-MON-YYYY HH24:MI
+            }
+            sorting {
+                sortable: false
+            }
+        )
+
+    )
+
+    pageItem P10_EBS_ADMIN_YN (
+        type: selectList
+        label {
+            label: Console Role
+            alignment: left
+        }
+        lov {
+            type: staticValues
+            staticValues: STATIC2:End User;N,Console Administrator;Y
+            displayExtraValues: false
+            displayNullValue: false
+        }
+        layout {
+            sequence: 50
+            region: @provision-ebs-user
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+            height: 1
+        }
+        sessionState {
+            storage: request
+        }
+    )
+
+    pageItem P10_EBS_ENABLED_YN (
+        type: selectList
+        label {
+            label: TMS Status
+            alignment: left
+        }
+        lov {
+            type: staticValues
+            staticValues: STATIC2:Enabled;Y,Disabled;N
+            displayExtraValues: false
+            displayNullValue: false
+        }
+        layout {
+            sequence: 40
+            region: @provision-ebs-user
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+            height: 1
+        }
+        sessionState {
+            storage: request
+        }
+    )
+
+    pageItem P10_EBS_FULL_NAME (
+        type: textField
+        label {
+            label: Full Name
+            alignment: left
+        }
+        layout {
+            sequence: 20
+            region: @provision-ebs-user
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+            width: 30
+            valuePlaceholder: Full Name
+        }
+        validation {
+            maxLength: 255
+        }
+        sessionState {
+            storage: request
+        }
+    )
+
+    pageItem P10_EBS_LOCAL_EMAIL (
+        type: textField
+        label {
+            label: Email Address (@terex.com)
+            alignment: left
+        }
+        settings {
+            subtype: email
+        }
+        layout {
+            sequence: 30
+            region: @provision-ebs-user
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+            width: 40
+            valuePlaceholder: name@terex.com
+        }
+        validation {
+            maxLength: 255
+        }
+        sessionState {
+            storage: request
+        }
+    )
+
+    pageItem P10_EBS_USER_NAME (
+        type: textField
+        label {
+            label: EBS Username
+            alignment: left
+        }
+        settings {
+            textCase: upper
+        }
+        layout {
+            sequence: 10
+            region: @provision-ebs-user
+            slot: regionBody
+            alignment: left
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+            width: 30
+            valuePlaceholder: FIRST.LAST
+        }
+        validation {
+            maxLength: 100
+        }
+        sessionState {
+            storage: request
+        }
+    )
+
+    button save-ebs-user (
+        buttonName: SAVE_EBS_USER
+        label: Save TMS User
+        layout {
+            sequence: 10
+            region: @provision-ebs-user
+            slot: create
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: true
+            templateOptions: #DEFAULT#
+            icon: fa-id-badge
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+    )
+
+    process save-ebs-user (
+        name: Save TMS (EBS) User
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                declare
+                  l_message varchar2(4000);
+                begin
+                  xx_tms_admin_pkg.save_ebs_user(
+                    p_ebs_user_name       => :P10_EBS_USER_NAME,
+                    p_local_user_email    => :P10_EBS_LOCAL_EMAIL,
+                    p_full_name           => :P10_EBS_FULL_NAME,
+                    p_enabled_yn          => nvl(:P10_EBS_ENABLED_YN, 'Y'),
+                    p_is_console_admin_yn => nvl(:P10_EBS_ADMIN_YN, 'N'),
+                    p_notes               => null,
+                    p_message             => l_message
+                  );
+                  apex_application.g_print_success_message := l_message;
+                end;
+                ```
+        }
+        execution {
+            sequence: 5
+        }
+        advanced {
+            executionMappingIdentifier: 4002055
+        }
+        serverSideCondition {
+            type: request=Value
+            value: SAVE_EBS_USER
+        }
+    )
+
+)

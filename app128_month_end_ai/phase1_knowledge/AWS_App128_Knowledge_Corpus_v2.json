@@ -1,0 +1,3014 @@
+{
+  "title": "AWS App 128 — Month-End Close Knowledge Corpus",
+  "version": "v2 (candidate)",
+  "generated": "2026-12-07T03:41:39.838Z",
+  "status": "Candidate for review. Not embedded, not loaded into any database.",
+  "embedding_target": "GL_ACCOUNTS.BGE_LARGE_EN_V15, VECTOR(1024, FLOAT32). One item = one chunk; BGE-large reads at most 512 tokens.",
+  "authority": "Excel workbooks win over app 120 knowledge on conflict (decided 2026-12-06; conflicts logged for later review).",
+  "scope_decisions": [
+    "App 128 first, then 115",
+    "FA and Purchasing in; Cash Management out for now",
+    "INV-05 N/A",
+    "Payroll excluded"
+  ],
+  "counts": {
+    "total_items": 137,
+    "by_source": {
+      "EXCEL_BLOCKERS": 52,
+      "EXCEL_SEQUENCE": 26,
+      "COMBINED_POLICY": 10,
+      "APP120_REVISED": 12,
+      "APP120_KEPT": 8,
+      "APP128_TOOL": 20,
+      "COVERAGE_MATRIX_V1": 9
+    },
+    "by_status": {
+      "ACTIVE": 129,
+      "NOT_APPLICABLE": 1,
+      "OUT_OF_SCOPE": 6,
+      "PLANNED": 1
+    },
+    "app120_disposition": {
+      "KEEP": 8,
+      "REVISE": 12,
+      "RETIRE": 37
+    }
+  },
+  "chunking": {
+    "max_chars": 1078,
+    "max_est_tokens": 270,
+    "items_over_400_est_tokens": []
+  },
+  "conflict_review_log": [
+    {
+      "id": "C1",
+      "app120": "App 120 banned Red/Amber/Green labels (items 224, 225).",
+      "excel": "Excel: Red / Amber / Green / Not Assessed per module is the core rule.",
+      "resolution": "Items 224 and 225 revised; POLICY:MODULE_STATUS added.",
+      "decision": "Excel wins (2026-12-06)",
+      "review": "Open for later review"
+    },
+    {
+      "id": "C2",
+      "app120": "App 120 excluded Cost Management from the close (items 6, 226, 231).",
+      "excel": "Excel: Inventory/Costing is a module gate assessed per organization (step 6).",
+      "resolution": "Item 226 revised, item 6 retired, item 231 revised.",
+      "decision": "Excel wins (2026-12-06)",
+      "review": "Open for later review"
+    },
+    {
+      "id": "C3",
+      "app120": "App 120 treated due unposted GL journals as review backlog (items 4, 14, 225, 43).",
+      "excel": "Excel GL-02: unposted journals for the period are a Blocker.",
+      "resolution": "Items 14 and 225 revised, item 4 retired, POLICY:STATUS_SOURCE added. The app 128 package still labels them AMBER (matrix finding F3).",
+      "decision": "Excel wins (2026-12-06)",
+      "review": "Open for later review"
+    },
+    {
+      "id": "C4",
+      "app120": "App 120 kept AP holds and AR unapplied receipts out of readiness (items 3, 17, 18, 227).",
+      "excel": "Excel AP-R02 and AR-R01 are Review items that can make the module Amber.",
+      "resolution": "Items 17, 18 and 227 revised, item 3 retired.",
+      "decision": "Excel wins (2026-12-06)",
+      "review": "Open for later review"
+    },
+    {
+      "id": "C5",
+      "app120": "App 120 split AP/AR events into RED and AMBER (items 5, 13, 16, 22).",
+      "excel": "Excel AP-01 to AP-04 and AR-01: all unresolved accounting events are Blockers.",
+      "resolution": "Item 224 revised; items 5, 13 and 16 retired; tool contract 22 retired.",
+      "decision": "Excel wins (2026-12-06)",
+      "review": "Open for later review"
+    },
+    {
+      "id": "C6",
+      "app120": "App 120 had no Not Assessed status.",
+      "excel": "Excel: missing report, data or access means Not Assessed, never Green.",
+      "resolution": "POLICY:NOT_ASSESSED and POLICY:MODULE_STATUS added.",
+      "decision": "Excel wins (2026-12-06)",
+      "review": "Open for later review"
+    }
+  ],
+  "app120_disposition": [
+    {
+      "app120_item_id": 17,
+      "source_key": "RULE_CODE:AP_ACTIVE_HOLD",
+      "title": "Active Payables invoice holds",
+      "domain": "AP",
+      "type": "BUSINESS_RULE",
+      "disposition": "REVISE",
+      "reason": "Conflict C4: rewritten to the Excel rule.",
+      "v2_item_key": "RULE_CODE:AP_ACTIVE_HOLD"
+    },
+    {
+      "app120_item_id": 20,
+      "source_key": "TOOL:get-ap-aging-summary",
+      "title": "Business contract: get ap aging summary",
+      "domain": "AP",
+      "type": "TOOL_CONTRACT",
+      "disposition": "RETIRE",
+      "reason": "App 119/120 tool contract (app 120 pages and columns). Replaced by the app-128 tool description TOOL:AP_AGING.",
+      "v2_item_key": "TOOL:AP_AGING"
+    },
+    {
+      "app120_item_id": 21,
+      "source_key": "TOOL:get-ap-aging-summary-v2",
+      "title": "Business contract: get ap aging summary v2",
+      "domain": "AP",
+      "type": "TOOL_CONTRACT",
+      "disposition": "RETIRE",
+      "reason": "App 119/120 tool contract (app 120 pages and columns). Replaced by the app-128 tool description TOOL:AP_AGING.",
+      "v2_item_key": "TOOL:AP_AGING"
+    },
+    {
+      "app120_item_id": 22,
+      "source_key": "TOOL:get-ap-ar-readiness",
+      "title": "Business contract: get ap ar readiness",
+      "domain": "AP",
+      "type": "TOOL_CONTRACT",
+      "disposition": "RETIRE",
+      "reason": "App 119/120 tool contract (app 120 pages and columns). Replaced by the app-128 tool description TOOL:APAR_EXCEPTIONS.",
+      "v2_item_key": "TOOL:APAR_EXCEPTIONS"
+    },
+    {
+      "app120_item_id": 26,
+      "source_key": "TOOL:get-ap-reconciliation-exact-summary-v1",
+      "title": "Business contract: get ap reconciliation exact summary v1",
+      "domain": "AP",
+      "type": "TOOL_CONTRACT",
+      "disposition": "RETIRE",
+      "reason": "App 119/120 tool contract (app 120 pages and columns). Replaced by the app-128 tool description TOOL:AP_GL_RECON.",
+      "v2_item_key": "TOOL:AP_GL_RECON"
+    },
+    {
+      "app120_item_id": 27,
+      "source_key": "TOOL:get-ap-snapshot-scope",
+      "title": "Business contract: get ap snapshot scope",
+      "domain": "AP",
+      "type": "TOOL_CONTRACT",
+      "disposition": "RETIRE",
+      "reason": "App 119/120 tool contract (app 120 pages and columns). Replaced by the app-128 tool description TOOL:AP_SNAPSHOT.",
+      "v2_item_key": "TOOL:AP_SNAPSHOT"
+    },
+    {
+      "app120_item_id": 28,
+      "source_key": "TOOL:get-ap-snapshot-scope-v2",
+      "title": "Business contract: get ap snapshot scope v2",
+      "domain": "AP",
+      "type": "TOOL_CONTRACT",
+      "disposition": "RETIRE",
+      "reason": "App 119/120 tool contract (app 120 pages and columns). Replaced by the app-128 tool description TOOL:AP_SNAPSHOT.",
+      "v2_item_key": "TOOL:AP_SNAPSHOT"
+    },
+    {
+      "app120_item_id": 29,
+      "source_key": "TOOL:get-ap-supplier-detail",
+      "title": "Business contract: get ap supplier detail",
+      "domain": "AP",
+      "type": "TOOL_CONTRACT",
+      "disposition": "RETIRE",
+      "reason": "App 119/120 tool contract (app 120 pages and columns). Replaced by the app-128 tool description TOOL:AP_AGING.",
+      "v2_item_key": "TOOL:AP_AGING"
+    },
+    {
+      "app120_item_id": 30,
+      "source_key": "TOOL:get-ap-supplier-detail-v2",
+      "title": "Business contract: get ap supplier detail v2",
+      "domain": "AP",
+      "type": "TOOL_CONTRACT",
+      "disposition": "RETIRE",
+      "reason": "App 119/120 tool contract (app 120 pages and columns). Replaced by the app-128 tool description TOOL:AP_AGING.",
+      "v2_item_key": "TOOL:AP_AGING"
+    },
+    {
+      "app120_item_id": 41,
+      "source_key": "TOOL:get-current-ap-holds",
+      "title": "Business contract: get current ap holds",
+      "domain": "AP",
+      "type": "TOOL_CONTRACT",
+      "disposition": "RETIRE",
+      "reason": "App 119/120 tool contract (app 120 pages and columns). Replaced by the app-128 tool description TOOL:AP_HOLDS.",
+      "v2_item_key": "TOOL:AP_HOLDS"
+    },
+    {
+      "app120_item_id": 16,
+      "source_key": "RULE_CODE:AP_AR_AMBER_ACCOUNTING_EVENT",
+      "title": "Amber-status Payables or Receivables accounting events for the selected period",
+      "domain": "AP_AR",
+      "type": "BUSINESS_RULE",
+      "disposition": "RETIRE",
+      "reason": "Conflict C5: merged into item 224 (revised).",
+      "v2_item_key": ""
+    },
+    {
+      "app120_item_id": 13,
+      "source_key": "RULE_CODE:AP_AR_RED_ACCOUNTING_EVENT",
+      "title": "Red-status Payables or Receivables accounting events for the selected period",
+      "domain": "AP_AR",
+      "type": "BUSINESS_RULE",
+      "disposition": "RETIRE",
+      "reason": "Conflict C5: merged into item 224 (revised).",
+      "v2_item_key": ""
+    },
+    {
+      "app120_item_id": 5,
+      "source_key": "POLICY:AP_AR_SEVERITY",
+      "title": "Payables and Receivables event severity",
+      "domain": "AP_AR",
+      "type": "CLASSIFICATION",
+      "disposition": "RETIRE",
+      "reason": "Conflict C5: RED/AMBER split of AP/AR events replaced by item 224 (revised).",
+      "v2_item_key": ""
+    },
+    {
+      "app120_item_id": 18,
+      "source_key": "RULE_CODE:AR_UNAPPLIED_RECEIPT",
+      "title": "Unapplied or unidentified Receivables receipts",
+      "domain": "AR",
+      "type": "BUSINESS_RULE",
+      "disposition": "REVISE",
+      "reason": "Conflict C4: rewritten to the Excel rule.",
+      "v2_item_key": "RULE_CODE:AR_UNAPPLIED_RECEIPT"
+    },
+    {
+      "app120_item_id": 31,
+      "source_key": "TOOL:get-ar-aging-summary-v2",
+      "title": "Business contract: get ar aging summary v2",
+      "domain": "AR",
+      "type": "TOOL_CONTRACT",
+      "disposition": "RETIRE",
+      "reason": "App 119/120 tool contract (app 120 pages and columns). Replaced by the app-128 tool description TOOL:AR_AGING.",
+      "v2_item_key": "TOOL:AR_AGING"
+    },
+    {
+      "app120_item_id": 32,
+      "source_key": "TOOL:get-ar-customer-detail-v2",
+      "title": "Business contract: get ar customer detail v2",
+      "domain": "AR",
+      "type": "TOOL_CONTRACT",
+      "disposition": "RETIRE",
+      "reason": "App 119/120 tool contract (app 120 pages and columns). Replaced by the app-128 tool description TOOL:AR_AGING.",
+      "v2_item_key": "TOOL:AR_AGING"
+    },
+    {
+      "app120_item_id": 37,
+      "source_key": "TOOL:get-ar-reconciliation-bucket-rules-v3",
+      "title": "Business contract: get ar reconciliation bucket rules v3",
+      "domain": "AR",
+      "type": "TOOL_CONTRACT",
+      "disposition": "RETIRE",
+      "reason": "App 119/120 tool contract (app 120 pages and columns). Replaced by the app-128 tool description TOOL:AR_GL_RECON.",
+      "v2_item_key": "TOOL:AR_GL_RECON"
+    },
+    {
+      "app120_item_id": 38,
+      "source_key": "TOOL:get-ar-reconciliation-exact-summary-v1",
+      "title": "Business contract: get ar reconciliation exact summary v1",
+      "domain": "AR",
+      "type": "TOOL_CONTRACT",
+      "disposition": "RETIRE",
+      "reason": "App 119/120 tool contract (app 120 pages and columns). Replaced by the app-128 tool description TOOL:AR_GL_RECON.",
+      "v2_item_key": "TOOL:AR_GL_RECON"
+    },
+    {
+      "app120_item_id": 39,
+      "source_key": "TOOL:get-ar-snapshot-scope-v2",
+      "title": "Business contract: get ar snapshot scope v2",
+      "domain": "AR",
+      "type": "TOOL_CONTRACT",
+      "disposition": "RETIRE",
+      "reason": "App 119/120 tool contract (app 120 pages and columns). Replaced by the app-128 tool description TOOL:AR_SNAPSHOT.",
+      "v2_item_key": "TOOL:AR_SNAPSHOT"
+    },
+    {
+      "app120_item_id": 42,
+      "source_key": "TOOL:get-current-ar-unapplied",
+      "title": "Business contract: get current ar unapplied",
+      "domain": "AR",
+      "type": "TOOL_CONTRACT",
+      "disposition": "RETIRE",
+      "reason": "App 119/120 tool contract (app 120 pages and columns). Replaced by the app-128 tool description TOOL:AR_UNAPPLIED.",
+      "v2_item_key": "TOOL:AR_UNAPPLIED"
+    },
+    {
+      "app120_item_id": 6,
+      "source_key": "POLICY:COST_MANAGEMENT_BOUNDARY",
+      "title": "Cost Management is a separate on-demand analysis",
+      "domain": "COST",
+      "type": "SCOPE_POLICY",
+      "disposition": "RETIRE",
+      "reason": "Conflict C2: replaced by item 226 (revised).",
+      "v2_item_key": ""
+    },
+    {
+      "app120_item_id": 46,
+      "source_key": "CORE:NO_CROSS_MODULE_RANKING",
+      "title": "Do not invent an overall ledger ranking across modules",
+      "domain": "CROSS_MODULE",
+      "type": "DECISION_POLICY",
+      "disposition": "KEEP",
+      "reason": "Compatible with the Excel rules.",
+      "v2_item_key": "CORE:NO_CROSS_MODULE_RANKING"
+    },
+    {
+      "app120_item_id": 8,
+      "source_key": "POLICY:CURRENCY_AND_AMOUNTS",
+      "title": "Currency and amount aggregation",
+      "domain": "CROSS_MODULE",
+      "type": "MEASUREMENT",
+      "disposition": "RETIRE",
+      "reason": "Duplicate of item 229 (kept).",
+      "v2_item_key": ""
+    },
+    {
+      "app120_item_id": 3,
+      "source_key": "POLICY:EXECUTIVE_SUMMARY",
+      "title": "Executive month-end summary selection",
+      "domain": "CROSS_MODULE",
+      "type": "PRIORITY_POLICY",
+      "disposition": "RETIRE",
+      "reason": "Older version of item 231 (revised).",
+      "v2_item_key": ""
+    },
+    {
+      "app120_item_id": 1,
+      "source_key": "CORE:EVIDENCE_DISCIPLINE",
+      "title": "Evidence discipline and anti-speculation rule",
+      "domain": "CROSS_MODULE",
+      "type": "RESPONSE_POLICY",
+      "disposition": "RETIRE",
+      "reason": "Older version of item 221 (kept).",
+      "v2_item_key": ""
+    },
+    {
+      "app120_item_id": 2,
+      "source_key": "CORE:MODULE_SEPARATION",
+      "title": "Keep accounting modules and counts separate",
+      "domain": "CROSS_MODULE",
+      "type": "SCOPE_POLICY",
+      "disposition": "REVISE",
+      "reason": "Rewritten for app 128 scope and modules.",
+      "v2_item_key": "CORE:MODULE_SEPARATION"
+    },
+    {
+      "app120_item_id": 9,
+      "source_key": "POLICY:SNAPSHOT_VS_CURRENT",
+      "title": "Historical snapshot versus current operational state",
+      "domain": "CROSS_MODULE",
+      "type": "SCOPE_POLICY",
+      "disposition": "RETIRE",
+      "reason": "Duplicate of item 230 (kept).",
+      "v2_item_key": ""
+    },
+    {
+      "app120_item_id": 10,
+      "source_key": "POLICY:PLAIN_LANGUAGE",
+      "title": "Use plain accounting language",
+      "domain": "CROSS_MODULE",
+      "type": "TERMINOLOGY",
+      "disposition": "RETIRE",
+      "reason": "Duplicate of item 232 (kept).",
+      "v2_item_key": ""
+    },
+    {
+      "app120_item_id": 40,
+      "source_key": "TOOL:get-close-scope",
+      "title": "Business contract: get close scope",
+      "domain": "CROSS_MODULE",
+      "type": "TOOL_CONTRACT",
+      "disposition": "RETIRE",
+      "reason": "App 119/120 tool contract (app 120 pages and columns). Replaced by the app-128 tool description TOOL:PERIOD_STATUS.",
+      "v2_item_key": "TOOL:PERIOD_STATUS"
+    },
+    {
+      "app120_item_id": 44,
+      "source_key": "TOOL:get-month-end-business-rules",
+      "title": "Business contract: get month end business rules",
+      "domain": "CROSS_MODULE",
+      "type": "TOOL_CONTRACT",
+      "disposition": "RETIRE",
+      "reason": "App 119/120 tool contract (app 120 pages and columns). Replaced by the app-128 tool description TOOL:CLOSE_KNOWLEDGE.",
+      "v2_item_key": "TOOL:CLOSE_KNOWLEDGE"
+    },
+    {
+      "app120_item_id": 45,
+      "source_key": "TOOL:reconciliation-total-selection-rules-v1",
+      "title": "Business contract: reconciliation total selection rules v1",
+      "domain": "CROSS_MODULE",
+      "type": "TOOL_CONTRACT",
+      "disposition": "RETIRE",
+      "reason": "App 119/120 tool contract (app 120 pages and columns). Replaced by the app-128 tool description UAI:RECONCILIATION_TOTALS.",
+      "v2_item_key": "UAI:RECONCILIATION_TOTALS"
+    },
+    {
+      "app120_item_id": 12,
+      "source_key": "RULE_CODE:GL_ERROR_STATUS_HEADER",
+      "title": "General Ledger journal headers in error status",
+      "domain": "GL",
+      "type": "BUSINESS_RULE",
+      "disposition": "KEEP",
+      "reason": "Compatible with the Excel rules.",
+      "v2_item_key": "RULE_CODE:GL_ERROR_STATUS_HEADER"
+    },
+    {
+      "app120_item_id": 19,
+      "source_key": "RULE_CODE:GL_FUTURE_UNPOSTED_HEADER",
+      "title": "Future-dated unposted General Ledger journal entries",
+      "domain": "GL",
+      "type": "BUSINESS_RULE",
+      "disposition": "KEEP",
+      "reason": "Compatible with the Excel rules.",
+      "v2_item_key": "RULE_CODE:GL_FUTURE_UNPOSTED_HEADER"
+    },
+    {
+      "app120_item_id": 15,
+      "source_key": "RULE_CODE:GL_INTERFACE_BACKLOG",
+      "title": "General Ledger interface backlog",
+      "domain": "GL",
+      "type": "BUSINESS_RULE",
+      "disposition": "REVISE",
+      "reason": "Rewritten for app 128 scope and modules.",
+      "v2_item_key": "RULE_CODE:GL_INTERFACE_BACKLOG"
+    },
+    {
+      "app120_item_id": 11,
+      "source_key": "RULE_CODE:GL_UNBALANCED_DUE_BATCH",
+      "title": "Unbalanced General Ledger batches due for posting",
+      "domain": "GL",
+      "type": "BUSINESS_RULE",
+      "disposition": "KEEP",
+      "reason": "Compatible with the Excel rules.",
+      "v2_item_key": "RULE_CODE:GL_UNBALANCED_DUE_BATCH"
+    },
+    {
+      "app120_item_id": 14,
+      "source_key": "RULE_CODE:GL_UNPOSTED_DUE_HEADER",
+      "title": "Due General Ledger journal entries that remain unposted",
+      "domain": "GL",
+      "type": "BUSINESS_RULE",
+      "disposition": "REVISE",
+      "reason": "Conflict C3: rewritten to the Excel rule.",
+      "v2_item_key": "RULE_CODE:GL_UNPOSTED_DUE_HEADER"
+    },
+    {
+      "app120_item_id": 4,
+      "source_key": "POLICY:GL_CLASSIFICATION",
+      "title": "General Ledger readiness classification",
+      "domain": "GL",
+      "type": "CLASSIFICATION",
+      "disposition": "RETIRE",
+      "reason": "Older version of item 225 (revised).",
+      "v2_item_key": ""
+    },
+    {
+      "app120_item_id": 23,
+      "source_key": "TOOL:get-ap-gl-reconciliation",
+      "title": "Business contract: get ap gl reconciliation",
+      "domain": "GL",
+      "type": "TOOL_CONTRACT",
+      "disposition": "RETIRE",
+      "reason": "App 119/120 tool contract (app 120 pages and columns). Replaced by the app-128 tool description TOOL:AP_GL_RECON.",
+      "v2_item_key": "TOOL:AP_GL_RECON"
+    },
+    {
+      "app120_item_id": 24,
+      "source_key": "TOOL:get-ap-gl-reconciliation-cache-v2",
+      "title": "Business contract: get ap gl reconciliation cache v2",
+      "domain": "GL",
+      "type": "TOOL_CONTRACT",
+      "disposition": "RETIRE",
+      "reason": "App 119/120 tool contract (app 120 pages and columns). Replaced by the app-128 tool description TOOL:AP_GL_RECON.",
+      "v2_item_key": "TOOL:AP_GL_RECON"
+    },
+    {
+      "app120_item_id": 25,
+      "source_key": "TOOL:get-ap-gl-reconciliation-v2",
+      "title": "Business contract: get ap gl reconciliation v2",
+      "domain": "GL",
+      "type": "TOOL_CONTRACT",
+      "disposition": "RETIRE",
+      "reason": "App 119/120 tool contract (app 120 pages and columns). Replaced by the app-128 tool description TOOL:AP_GL_RECON.",
+      "v2_item_key": "TOOL:AP_GL_RECON"
+    },
+    {
+      "app120_item_id": 33,
+      "source_key": "TOOL:get-ar-gl-reconciliation-cache-v2",
+      "title": "Business contract: get ar gl reconciliation cache v2",
+      "domain": "GL",
+      "type": "TOOL_CONTRACT",
+      "disposition": "RETIRE",
+      "reason": "App 119/120 tool contract (app 120 pages and columns). Replaced by the app-128 tool description TOOL:AR_GL_RECON.",
+      "v2_item_key": "TOOL:AR_GL_RECON"
+    },
+    {
+      "app120_item_id": 34,
+      "source_key": "TOOL:get-ar-gl-reconciliation-cache-v3",
+      "title": "Business contract: get ar gl reconciliation cache v3",
+      "domain": "GL",
+      "type": "TOOL_CONTRACT",
+      "disposition": "RETIRE",
+      "reason": "App 119/120 tool contract (app 120 pages and columns). Replaced by the app-128 tool description TOOL:AR_GL_RECON.",
+      "v2_item_key": "TOOL:AR_GL_RECON"
+    },
+    {
+      "app120_item_id": 35,
+      "source_key": "TOOL:get-ar-gl-reconciliation-v2",
+      "title": "Business contract: get ar gl reconciliation v2",
+      "domain": "GL",
+      "type": "TOOL_CONTRACT",
+      "disposition": "RETIRE",
+      "reason": "App 119/120 tool contract (app 120 pages and columns). Replaced by the app-128 tool description TOOL:AR_GL_RECON.",
+      "v2_item_key": "TOOL:AR_GL_RECON"
+    },
+    {
+      "app120_item_id": 36,
+      "source_key": "TOOL:get-ar-gl-reconciliation-v3",
+      "title": "Business contract: get ar gl reconciliation v3",
+      "domain": "GL",
+      "type": "TOOL_CONTRACT",
+      "disposition": "RETIRE",
+      "reason": "App 119/120 tool contract (app 120 pages and columns). Replaced by the app-128 tool description TOOL:AR_GL_RECON.",
+      "v2_item_key": "TOOL:AR_GL_RECON"
+    },
+    {
+      "app120_item_id": 43,
+      "source_key": "TOOL:get-gl-readiness",
+      "title": "Business contract: get gl readiness",
+      "domain": "GL",
+      "type": "TOOL_CONTRACT",
+      "disposition": "RETIRE",
+      "reason": "App 119/120 tool contract (app 120 pages and columns). Replaced by the app-128 tool description TOOL:GL_READINESS.",
+      "v2_item_key": "TOOL:GL_READINESS"
+    },
+    {
+      "app120_item_id": 224,
+      "source_key": "UAI:AP_AR_BLOCKERS",
+      "title": "AP and AR unresolved accounting events",
+      "domain": "MONTH_END",
+      "type": "CLASSIFICATION",
+      "disposition": "REVISE",
+      "reason": "Conflict C1, C5: rewritten to the Excel rule.",
+      "v2_item_key": "UAI:AP_AR_BLOCKERS"
+    },
+    {
+      "app120_item_id": 225,
+      "source_key": "UAI:GL_READINESS",
+      "title": "General Ledger readiness interpretation",
+      "domain": "MONTH_END",
+      "type": "CLASSIFICATION",
+      "disposition": "REVISE",
+      "reason": "Conflict C1, C3: rewritten to the Excel rule.",
+      "v2_item_key": "UAI:GL_READINESS"
+    },
+    {
+      "app120_item_id": 223,
+      "source_key": "UAI:TOOL_ROUTING",
+      "title": "Universal factual-tool routing",
+      "domain": "MONTH_END",
+      "type": "DECISION_POLICY",
+      "disposition": "REVISE",
+      "reason": "Rewritten for app 128 scope and modules.",
+      "v2_item_key": "UAI:TOOL_ROUTING"
+    },
+    {
+      "app120_item_id": 228,
+      "source_key": "UAI:RECONCILIATION_TOTALS",
+      "title": "Authoritative reconciliation totals and formulas",
+      "domain": "MONTH_END",
+      "type": "MEASUREMENT",
+      "disposition": "REVISE",
+      "reason": "Rewritten for app 128 scope and modules.",
+      "v2_item_key": "UAI:RECONCILIATION_TOTALS"
+    },
+    {
+      "app120_item_id": 229,
+      "source_key": "UAI:CURRENCY",
+      "title": "Currency-safe amount interpretation",
+      "domain": "MONTH_END",
+      "type": "MEASUREMENT",
+      "disposition": "KEEP",
+      "reason": "Compatible with the Excel rules.",
+      "v2_item_key": "UAI:CURRENCY"
+    },
+    {
+      "app120_item_id": 221,
+      "source_key": "UAI:EVIDENCE_DISCIPLINE",
+      "title": "Universal factual evidence discipline",
+      "domain": "MONTH_END",
+      "type": "RESPONSE_POLICY",
+      "disposition": "KEEP",
+      "reason": "Compatible with the Excel rules.",
+      "v2_item_key": "UAI:EVIDENCE_DISCIPLINE"
+    },
+    {
+      "app120_item_id": 231,
+      "source_key": "UAI:EXECUTIVE_SUMMARY",
+      "title": "Factual executive close presentation",
+      "domain": "MONTH_END",
+      "type": "RESPONSE_POLICY",
+      "disposition": "REVISE",
+      "reason": "Conflict C1, C2, C4: rewritten to the Excel rule.",
+      "v2_item_key": "UAI:EXECUTIVE_SUMMARY"
+    },
+    {
+      "app120_item_id": 226,
+      "source_key": "UAI:COST_BOUNDARY",
+      "title": "Cost Management close boundary",
+      "domain": "MONTH_END",
+      "type": "SCOPE_POLICY",
+      "disposition": "REVISE",
+      "reason": "Conflict C2: rewritten to the Excel rule.",
+      "v2_item_key": "UAI:COST_BOUNDARY"
+    },
+    {
+      "app120_item_id": 227,
+      "source_key": "UAI:REFERENCE_ONLY",
+      "title": "Reference-only AP holds and AR unapplied receipts",
+      "domain": "MONTH_END",
+      "type": "SCOPE_POLICY",
+      "disposition": "REVISE",
+      "reason": "Conflict C4: rewritten to the Excel rule.",
+      "v2_item_key": "UAI:REFERENCE_ONLY"
+    },
+    {
+      "app120_item_id": 230,
+      "source_key": "UAI:SNAPSHOT_SCOPE",
+      "title": "Historical snapshot and missing-source interpretation",
+      "domain": "MONTH_END",
+      "type": "SCOPE_POLICY",
+      "disposition": "KEEP",
+      "reason": "Compatible with the Excel rules.",
+      "v2_item_key": "UAI:SNAPSHOT_SCOPE"
+    },
+    {
+      "app120_item_id": 232,
+      "source_key": "UAI:PLAIN_LANGUAGE",
+      "title": "Plain accounting language",
+      "domain": "MONTH_END",
+      "type": "TERMINOLOGY",
+      "disposition": "KEEP",
+      "reason": "Compatible with the Excel rules.",
+      "v2_item_key": "UAI:PLAIN_LANGUAGE"
+    },
+    {
+      "app120_item_id": 7,
+      "source_key": "POLICY:RECONCILIATION_TOTALS",
+      "title": "Use page-exact reconciliation totals",
+      "domain": "RECONCILIATION",
+      "type": "MEASUREMENT",
+      "disposition": "RETIRE",
+      "reason": "Duplicate of item 228 (revised).",
+      "v2_item_key": ""
+    }
+  ],
+  "items": [
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "AP-01"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:AP-01",
+      "title": "AP-01 Unaccounted invoice distributions",
+      "module": "AP",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "AP-01 (Accounts Payable) — Blocker. Makes the module Red. Condition: Unaccounted invoice distributions. When it applies: AP Period Close Exceptions returns exception_type = Unaccounted Invoice Distributions with a non-zero count. Source report: AP Period Close Exceptions. Remediation: Run Create Accounting for Payables in Final mode. Timing: Before AP close. Note: Count/sum each invoice once; report rows can repeat invoice amount. Scope: Operating Unit or Ledger + Period Name. Primary reports: AP Period Close Exceptions; optional AP Invoice on Hold and AP Trial Balance.",
+      "chars": 576,
+      "est_tokens": 144
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "AP-02"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:AP-02",
+      "title": "AP-02 Unaccounted payments",
+      "module": "AP",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "AP-02 (Accounts Payable) — Blocker. Makes the module Red. Condition: Unaccounted payments. When it applies: exception_type = Unaccounted Payments with a non-zero count. Source report: AP Period Close Exceptions. Remediation: Run Create Accounting for Payables in Final mode. Timing: Before AP close. Note: Count/sum each payment once across its history rows. Scope: Operating Unit or Ledger + Period Name. Primary reports: AP Period Close Exceptions; optional AP Invoice on Hold and AP Trial Balance.",
+      "chars": 500,
+      "est_tokens": 125
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "AP-03"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:AP-03",
+      "title": "AP-03 Untransferred XLA events",
+      "module": "AP",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "AP-03 (Accounts Payable) — Blocker. Makes the module Red. Condition: Untransferred XLA events. When it applies: exception_type = Untransferred XLA Events. Source report: AP Period Close Exceptions. Remediation: Run Create Accounting with Transfer to GL = Yes, or Transfer Journal Entries to GL. Timing: Before AP close. Scope: Operating Unit or Ledger + Period Name. Primary reports: AP Period Close Exceptions; optional AP Invoice on Hold and AP Trial Balance.",
+      "chars": 461,
+      "est_tokens": 116
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "AP-04"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:AP-04",
+      "title": "AP-04 Unprocessed events",
+      "module": "AP",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "AP-04 (Accounts Payable) — Blocker. Makes the module Red. Condition: Unprocessed events. When it applies: exception_type = Unprocessed Events. Source report: AP Period Close Exceptions. Remediation: Run Create Accounting for events not yet accounted. Timing: Before AP close. Scope: Operating Unit or Ledger + Period Name. Primary reports: AP Period Close Exceptions; optional AP Invoice on Hold and AP Trial Balance.",
+      "chars": 417,
+      "est_tokens": 105
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "AP-05"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:AP-05",
+      "title": "AP-05 Invoices without distributions",
+      "module": "AP",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "AP-05 (Accounts Payable) — Blocker (manual). Makes the module Red. Condition: Invoices without distributions. When it applies: exception_type = Invoices Without Distributions. Source report: AP Period Close Exceptions. Remediation: Open each invoice and generate/validate distributions. Cannot be auto-run by Create Accounting. Timing: Before AP close. Note: Manual correction Scope: Operating Unit or Ledger + Period Name. Primary reports: AP Period Close Exceptions; optional AP Invoice on Hold and AP Trial Balance.",
+      "chars": 518,
+      "est_tokens": 130
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "AP-06"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:AP-06",
+      "title": "AP-06 Unconfirmed payment batches",
+      "module": "AP",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "AP-06 (Accounts Payable) — Blocker. Makes the module Red. Condition: Unconfirmed payment batches. When it applies: exception_type = Unconfirmed Payment Batches. Source report: AP Period Close Exceptions. Remediation: Confirm or cancel the Payment Process Request. Timing: Before AP close. Note: Count/sum each payment batch once. Scope: Operating Unit or Ledger + Period Name. Primary reports: AP Period Close Exceptions; optional AP Invoice on Hold and AP Trial Balance.",
+      "chars": 471,
+      "est_tokens": 118
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "AP-07"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:AP-07",
+      "title": "AP-07 Unrecognized AP close exception",
+      "module": "AP",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "AP-07 (Accounts Payable) — Blocker. Makes the module Red. Condition: Unrecognized AP close exception. When it applies: Any exception type not explicitly classified by the skill. Source report: AP Period Close Exceptions. Remediation: Investigate; conservative default is Blocker. Timing: Before AP close. Note: Do not silently ignore new exception types. Scope: Operating Unit or Ledger + Period Name. Primary reports: AP Period Close Exceptions; optional AP Invoice on Hold and AP Trial Balance.",
+      "chars": 496,
+      "est_tokens": 124
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "AP-R01"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:AP-R01",
+      "title": "AP-R01 Future-dated payments",
+      "module": "AP",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "AP-R01 (Accounts Payable) — Review. Can make the module Amber; not Red by itself. Condition: Future-dated payments. When it applies: exception_type = Future Dated Payments. Source report: AP Period Close Exceptions. Remediation: Confirm none should mature before close; expected for maturity-dated payments. Timing: Before AP close. Note: Review only Scope: Operating Unit or Ledger + Period Name. Primary reports: AP Period Close Exceptions; optional AP Invoice on Hold and AP Trial Balance.",
+      "chars": 492,
+      "est_tokens": 123
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "AP-R02"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:AP-R02",
+      "title": "AP-R02 Invoice holds with Accounting Allowed = No",
+      "module": "AP",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "AP-R02 (Accounts Payable) — Review / context. Can make the module Amber; not Red by itself. Condition: Invoice holds with Accounting Allowed = No. When it applies: AP Invoice on Hold filtered in-sheet to Accounting Allowed = No and invoice date on/before period end. Source report: AP Invoice on Hold. Remediation: Resolve accounting-blocking holds where required; payment-only holds do not drive the close verdict. Timing: Before AP close. Note: Invoice holds do not generally block period close. Scope: Operating Unit or Ledger + Period Name. Primary reports: AP Period Close Exceptions; optional AP Invoice on Hold and AP Trial Balance.",
+      "chars": 639,
+      "est_tokens": 160
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "AP-R03"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:AP-R03",
+      "title": "AP-R03 AP-to-GL variance",
+      "module": "AP",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "AP-R03 (Accounts Payable) — Review / optional. Can make the module Amber; not Red by itself. Condition: AP-to-GL variance. When it applies: AP Trial Balance ending liability differs from the GL liability control balance. Source report: AP Trial Balance + GL Trial Balance - Detail. Remediation: Investigate the reconciling difference. AP skill treats non-zero within materiality as Amber when flagged expected. Timing: Before AP close. Note: Run only if requested/needed for reconciliation Scope: Operating Unit or Ledger + Period Name. Primary reports: AP Period Close Exceptions; optional AP Invoice on Hold and AP Trial Balance.",
+      "chars": 631,
+      "est_tokens": 158
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "AP-NS"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:AP-NS",
+      "title": "AP-NS Period status unavailable",
+      "module": "AP",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "AP-NS (Accounts Payable) — Not Assessed. Module is Not Assessed, never Green. Condition: Period status unavailable. When it applies: CAC Accounting Period Status missing or cannot confirm Open/Closed/Future status. Source report: CAC Accounting Period Status. Remediation: Record status as unavailable; do not treat this alone as Green. Timing: Before AP close. Note: A closed/future period makes a readiness verdict meaningless. Scope: Operating Unit or Ledger + Period Name. Primary reports: AP Period Close Exceptions; optional AP Invoice on Hold and AP Trial Balance.",
+      "chars": 571,
+      "est_tokens": 143
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "AR-01"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:AR-01",
+      "title": "AR-01 Unaccounted AR transactions",
+      "module": "AR",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "AR-01 (Accounts Receivable) — Blocker. Makes the module Red. Condition: Unaccounted AR transactions. When it applies: AR Unaccounted Transaction Sweep (Sweep Now = No) returns unaccounted transactions. Source report: AR Unaccounted Transaction Sweep. Remediation: Run Create Accounting for Receivables; or sweep to next period if policy allows. Timing: Before AR close. Note: Use Reporting Level + Reporting Context, not a bare Operating Unit parameter. Scope: Operating Unit or Ledger + Period Name. Primary reports: AR Unaccounted Transaction Sweep and AR Autoinvoice Interface.",
+      "chars": 580,
+      "est_tokens": 145
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "AR-02"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:AR-02",
+      "title": "AR-02 AutoInvoice interface errors",
+      "module": "AR",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "AR-02 (Accounts Receivable) — Blocker. Makes the module Red. Condition: AutoInvoice interface errors. When it applies: AR Autoinvoice Interface returns interface errors. Source report: AR Autoinvoice Interface. Remediation: Correct interface rows and resubmit AutoInvoice Import. Timing: Before AR close. Note: Report takes Operating Unit; no Period parameter. Scope: Operating Unit or Ledger + Period Name. Primary reports: AR Unaccounted Transaction Sweep and AR Autoinvoice Interface.",
+      "chars": 487,
+      "est_tokens": 122
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "AR-03"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:AR-03",
+      "title": "AR-03 Incomplete transactions",
+      "module": "AR",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "AR-03 (Accounts Receivable) — Blocker. Makes the module Red. Condition: Incomplete transactions. When it applies: Transactions not complete and therefore not accounted. Source report: AR Unaccounted Transaction Sweep / AR analysis. Remediation: Complete the transactions. Timing: Before AR close. Scope: Operating Unit or Ledger + Period Name. Primary reports: AR Unaccounted Transaction Sweep and AR Autoinvoice Interface.",
+      "chars": 423,
+      "est_tokens": 106
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "AR-04"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:AR-04",
+      "title": "AR-04 AR-to-GL variance over materiality",
+      "module": "AR",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "AR-04 (Accounts Receivable) — Blocker. Makes the module Red. Condition: AR-to-GL variance over materiality. When it applies: Optional AR to GL Reconciliation shows a variance over the agreed materiality. Source report: AR to GL Reconciliation (fallback) / AR Aging to GL Reconciliation. Remediation: Investigate the reconciling difference. Timing: Before AR close. Note: For AR Aging to GL Reconciliation always pass Period From = first period of financial year. Scope: Operating Unit or Ledger + Period Name. Primary reports: AR Unaccounted Transaction Sweep and AR Autoinvoice Interface.",
+      "chars": 589,
+      "est_tokens": 148
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "AR-R01"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:AR-R01",
+      "title": "AR-R01 Unapplied / unidentified receipts",
+      "module": "AR",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "AR-R01 (Accounts Receivable) — Review. Can make the module Amber; not Red by itself. Condition: Unapplied / unidentified receipts. When it applies: Unapplied or unidentified receipt balances exist. Source report: AR analysis. Remediation: Apply receipts; not a close blocker by itself in this skill. Timing: Before AR close. Note: Review only Scope: Operating Unit or Ledger + Period Name. Primary reports: AR Unaccounted Transaction Sweep and AR Autoinvoice Interface.",
+      "chars": 469,
+      "est_tokens": 118
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "AR-NS"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:AR-NS",
+      "title": "AR-NS Period status unavailable",
+      "module": "AR",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "AR-NS (Accounts Receivable) — Not Assessed. Module is Not Assessed, never Green. Condition: Period status unavailable. When it applies: CAC Accounting Period Status missing or cannot confirm Open/Closed/Future status. Source report: CAC Accounting Period Status. Remediation: Record status as unavailable; do not treat this alone as Green. Timing: Before AR close. Scope: Operating Unit or Ledger + Period Name. Primary reports: AR Unaccounted Transaction Sweep and AR Autoinvoice Interface.",
+      "chars": 491,
+      "est_tokens": 123
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "INV-01"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:INV-01",
+      "title": "INV-01 Pending material transactions / interface backlog",
+      "module": "INV",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "INV-01 (Inventory / Costing) — Blocker. Makes the module Red. Condition: Pending material transactions / interface backlog. When it applies: INV Period Close Pending Transactions returns pending material transactions or interface backlog. Source report: INV Period Close Pending Transactions. Remediation: Resolve pending rows and resubmit the relevant interface manager. Timing: Per inventory org, before INV close. Note: Includes pending material and interface transactions identified by the report. Scope: Organization Code(s) + Period, assessed per inventory organization. Responsibility must have access to every organization in scope.",
+      "chars": 640,
+      "est_tokens": 160
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "INV-02"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:INV-02",
+      "title": "INV-02 Missing WIP accounting",
+      "module": "INV",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "INV-02 (Inventory / Costing) — Blocker. Makes the module Red. Condition: Missing WIP accounting. When it applies: CAC Missing WIP Accounting Transactions returns rows for the org and period. Source report: CAC Missing WIP Accounting Transactions. Remediation: Run Cost Manager / create accounting for WIP. Timing: Per inventory org, before INV close. Scope: Organization Code(s) + Period, assessed per inventory organization. Responsibility must have access to every organization in scope.",
+      "chars": 489,
+      "est_tokens": 123
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "INV-03"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:INV-03",
+      "title": "INV-03 Missing receiving accounting",
+      "module": "INV",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "INV-03 (Inventory / Costing) — Blocker. Makes the module Red. Condition: Missing receiving accounting. When it applies: CAC Missing Receiving Accounting Transactions returns rows for the org and period. Source report: CAC Missing Receiving Accounting Transactions. Remediation: Run Create Accounting for receiving. Timing: Per inventory org, before INV close. Scope: Organization Code(s) + Period, assessed per inventory organization. Responsibility must have access to every organization in scope.",
+      "chars": 498,
+      "est_tokens": 125
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "INV-04"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:INV-04",
+      "title": "INV-04 Pending inventory cost adjustments",
+      "module": "INV",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "INV-04 (Inventory / Costing) — Blocker. Makes the module Red. Condition: Pending inventory cost adjustments. When it applies: CAC Inventory Pending Cost Adjustment returns rows. Source report: CAC Inventory Pending Cost Adjustment. Remediation: Process the pending cost adjustment. Timing: Per inventory org, before INV close. Scope: Organization Code(s) + Period, assessed per inventory organization. Responsibility must have access to every organization in scope.",
+      "chars": 465,
+      "est_tokens": 117
+    },
+    {
+      "status": "NOT_APPLICABLE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "INV-05"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:INV-05",
+      "title": "INV-05 Pending WIP / ICP PII cost adjustments",
+      "module": "INV",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "INV-05 (Inventory / Costing) — Blocker. Condition: Pending WIP / ICP PII cost adjustments. When it applies: CAC ICP PII WIP Pending Cost Adjustment returns rows. Source report: CAC ICP PII WIP Pending Cost Adjustment. Remediation: Process the pending cost adjustment. Timing: Per inventory org, before INV close. Note: Relevant where ICP PII/costing functionality applies. Scope: Organization Code(s) + Period, assessed per inventory organization. Responsibility must have access to every organization in scope. Status: not applicable at Terex (ICP/PII costing is not used); report N/A.",
+      "chars": 586,
+      "est_tokens": 147
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "INV-R01"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:INV-R01",
+      "title": "INV-R01 Uninvoiced receipts / accrual reconciliation",
+      "module": "INV",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "INV-R01 (Inventory / Costing) — Review. Can make the module Amber; not Red by itself. Condition: Uninvoiced receipts / accrual reconciliation. When it applies: CST Uninvoiced Receipts or CST AP and PO Accrual Reconciliation returns aged/accrual items. Source report: CST Uninvoiced Receipts / CST AP and PO Accrual Reconciliation. Remediation: Period-end accrual; reconcile to GL. Timing: Before INV close. Note: Review in the Inventory skill; also covered by the Purchasing close skill. Scope: Organization Code(s) + Period, assessed per inventory organization. Responsibility must have access to every organization in scope.",
+      "chars": 626,
+      "est_tokens": 157
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "INV-R02"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:INV-R02",
+      "title": "INV-R02 Subinventory value vs GL",
+      "module": "INV",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "INV-R02 (Inventory / Costing) — Review. Can make the module Amber; not Red by itself. Condition: Subinventory value vs GL. When it applies: CST Period Close Subinventory Value differs from GL inventory balance. Source report: CST Period Close Subinventory Value + GL Trial Balance - Detail. Remediation: Perform Inventory-to-GL tie-out and investigate differences. Timing: Before INV close. Note: Subledger-to-GL skill treats variance over materiality as Red. Scope: Organization Code(s) + Period, assessed per inventory organization. Responsibility must have access to every organization in scope.",
+      "chars": 598,
+      "est_tokens": 150
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "INV-NS"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:INV-NS",
+      "title": "INV-NS Organization access or period status missing",
+      "module": "INV",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "INV-NS (Inventory / Costing) — Not Assessed. Module is Not Assessed, never Green. Condition: Organization access or period status missing. When it applies: Responsibility lacks org access, or CAC Accounting Period Status cannot confirm each org is Open/not Never Opened. Source report: CAC Accounting Period Status. Remediation: Resolve access/status before relying on a Green result. Timing: Per inventory org. Note: No rows under an inaccessible org can look like a false Green. Scope: Organization Code(s) + Period, assessed per inventory organization. Responsibility must have access to every organization in scope.",
+      "chars": 619,
+      "est_tokens": 155
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "FA-01"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:FA-01",
+      "title": "FA-01 Unposted mass-additions backlog",
+      "module": "FA",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "FA-01 (Fixed Assets) — Blocker. Makes the module Red. Condition: Unposted mass-additions backlog. When it applies: FA Unposted Mass Additions returns unposted additions; New lines are ready to post. Source report: FA Unposted Mass Additions. Remediation: Review and post via FA Mass Additions Upload / Post Mass Additions. Timing: Per book, before FA close. Note: Statuses include New, On Hold and Merged. Scope: Asset Book + Period. FA periods are per book; do not use CAC Accounting Period Status as the FA period check.",
+      "chars": 522,
+      "est_tokens": 131
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "FA-02"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:FA-02",
+      "title": "FA-02 Depreciation not run for the period",
+      "module": "FA",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "FA-02 (Fixed Assets) — Blocker. Makes the module Red. Condition: Depreciation not run for the period. When it applies: FA Depreciation by period shows latest depreciation period before the target period. Source report: FA Depreciation by period. Remediation: Run Depreciation for the target period. Timing: Per book, before FA close. Note: Latest period with depreciation rows indicates last run. Scope: Asset Book + Period. FA periods are per book; do not use CAC Accounting Period Status as the FA period check.",
+      "chars": 513,
+      "est_tokens": 129
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "FA-03"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:FA-03",
+      "title": "FA-03 FA-to-GL reconciliation variance over materiality",
+      "module": "FA",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "FA-03 (Fixed Assets) — Blocker. Makes the module Red. Condition: FA-to-GL reconciliation variance over materiality. When it applies: FA Journal Entry Reserve Ledger differs from GL asset/accumulated-depreciation accounts over materiality. Source report: FA Journal Entry Reserve Ledger + GL Trial Balance - Detail. Remediation: Investigate the difference. Timing: Per book, before FA close. Note: Optional in module skill; Red when over materiality in subledger reconciliation. Scope: Asset Book + Period. FA periods are per book; do not use CAC Accounting Period Status as the FA period check.",
+      "chars": 594,
+      "est_tokens": 149
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "FA-R01"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:FA-R01",
+      "title": "FA-R01 Pending additions, adjustments or retirements",
+      "module": "FA",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "FA-R01 (Fixed Assets) — Review. Can make the module Amber; not Red by itself. Condition: Pending additions, adjustments or retirements. When it applies: Transactions are not yet processed. Source report: FA analysis. Remediation: Process before close. Timing: Per book, before FA close. Note: Review only Scope: Asset Book + Period. FA periods are per book; do not use CAC Accounting Period Status as the FA period check.",
+      "chars": 421,
+      "est_tokens": 106
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "FA-NS"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:FA-NS",
+      "title": "FA-NS Mass-additions source unconfirmed",
+      "module": "FA",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "FA-NS (Fixed Assets) — Not Assessed. Module is Not Assessed, never Green. Condition: Mass-additions source unconfirmed. When it applies: FA Unposted Mass Additions is missing or its backlog cannot be confirmed. Source report: FA Unposted Mass Additions. Remediation: Report Not Assessed; do not report a false Green. Timing: Per book. Scope: Asset Book + Period. FA periods are per book; do not use CAC Accounting Period Status as the FA period check.",
+      "chars": 451,
+      "est_tokens": 113
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "PO-01"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:PO-01",
+      "title": "PO-01 AP/PO accrual reconciliation variance over materiality",
+      "module": "PO",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "PO-01 (Purchasing) — Blocker. Makes the module Red. Condition: AP/PO accrual reconciliation variance over materiality. When it applies: CST AP and PO Accrual Reconciliation net accrual variance exceeds materiality. Source report: CST AP and PO Accrual Reconciliation. Remediation: Investigate write-offs and mismatched invoices before close. Timing: Default > $1,000 net variance. Note: Threshold is configurable in the skill. Scope: Operating Unit + Period. Defaults: accrual materiality $1,000; uninvoiced age 30 days; minimum line $100.",
+      "chars": 539,
+      "est_tokens": 135
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "PO-02"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:PO-02",
+      "title": "PO-02 Aged uninvoiced receipts above threshold",
+      "module": "PO",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "PO-02 (Purchasing) — Blocker. Makes the module Red. Condition: Aged uninvoiced receipts above threshold. When it applies: Uninvoiced receipt lines older than the aging threshold and above the line amount floor. Source report: CST Uninvoiced Receipts. Remediation: Chase missing invoices or resolve the receipt; aged lines remain in accrual. Timing: Default > 30 days and > $100/line. Note: Thresholds are configurable. Scope: Operating Unit + Period. Defaults: accrual materiality $1,000; uninvoiced age 30 days; minimum line $100.",
+      "chars": 531,
+      "est_tokens": 133
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "PO-03"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:PO-03",
+      "title": "PO-03 Accrual snapshot older than period end",
+      "module": "PO",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "PO-03 (Purchasing) — Blocker (data). Makes the module Red. Condition: Accrual snapshot older than period end. When it applies: The accrual reload snapshot/load request predates period end. Source report: CST AP and PO Accrual Reconciliation. Remediation: Run the accrual load and re-assess. Until then, mark Not Assessable, never Green. Timing: Snapshot must cover period end. Scope: Operating Unit + Period. Defaults: accrual materiality $1,000; uninvoiced age 30 days; minimum line $100.",
+      "chars": 489,
+      "est_tokens": 123
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "PO-R01"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:PO-R01",
+      "title": "PO-R01 PO period status anomaly",
+      "module": "PO",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "PO-R01 (Purchasing) — Review. Can make the module Amber; not Red by itself. Condition: PO period status anomaly. When it applies: PO period already closed or prior period still open. Source report: CAC Accounting Period Status. Remediation: Resolve period statuses with GL/INV owner. Timing: Before PO close. Note: Review only Scope: Operating Unit + Period. Defaults: accrual materiality $1,000; uninvoiced age 30 days; minimum line $100.",
+      "chars": 439,
+      "est_tokens": 110
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "PO-R02"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:PO-R02",
+      "title": "PO-R02 Open POs past need-by date",
+      "module": "PO",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "PO-R02 (Purchasing) — Review. Can make the module Amber; not Red by itself. Condition: Open POs past need-by date. When it applies: PO Headers and Lines shows old open orders past need-by. Source report: PO Headers and Lines. Remediation: Close/cancel candidates as housekeeping. Timing: Before PO close. Note: Does not block close by itself Scope: Operating Unit + Period. Defaults: accrual materiality $1,000; uninvoiced age 30 days; minimum line $100.",
+      "chars": 454,
+      "est_tokens": 114
+    },
+    {
+      "status": "OUT_OF_SCOPE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "CE-01"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:CE-01",
+      "title": "CE-01 Unreconciled bank statement lines",
+      "module": "CE",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "CE-01 (Cash Management) — Blocker. Condition: Unreconciled bank statement lines. When it applies: CE Transactions Available for Reconciliation returns open statement lines. Source report: CE Transactions Available for Reconciliation. Remediation: Reconcile or clear the open lines. Timing: Before CE close. Scope: Bank Account(s) + Period/statement date range. Responsibility must access every bank account in scope. Status: Cash Management is out of scope for the current close assessment; report it as N/A, not Green.",
+      "chars": 519,
+      "est_tokens": 130
+    },
+    {
+      "status": "OUT_OF_SCOPE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "CE-02"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:CE-02",
+      "title": "CE-02 Bank-to-GL cash variance over materiality",
+      "module": "CE",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "CE-02 (Cash Management) — Blocker. Condition: Bank-to-GL cash variance over materiality. When it applies: CE General Ledger Reconciliation shows a bank/GL cash account variance over materiality. Source report: CE General Ledger Reconciliation. Remediation: Investigate the bank-to-GL difference. Timing: Before CE close. Scope: Bank Account(s) + Period/statement date range. Responsibility must access every bank account in scope. Status: Cash Management is out of scope for the current close assessment; report it as N/A, not Green.",
+      "chars": 533,
+      "est_tokens": 134
+    },
+    {
+      "status": "OUT_OF_SCOPE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "CE-R01"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:CE-R01",
+      "title": "CE-R01 Statement import errors / missing statements",
+      "module": "CE",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "CE-R01 (Cash Management) — Review. Condition: Statement import errors / missing statements. When it applies: CE Bank Statement and Reconciliation shows import errors or missing statements. Source report: CE Bank Statement and Reconciliation. Remediation: Import or correct the statement. Timing: Before CE close. Note: Review only Scope: Bank Account(s) + Period/statement date range. Responsibility must access every bank account in scope. Status: Cash Management is out of scope for the current close assessment; report it as N/A, not Green.",
+      "chars": 543,
+      "est_tokens": 136
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "GL-01"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:GL-01",
+      "title": "GL-01 Subledger periods still Open",
+      "module": "GL",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "GL-01 (General Ledger) — Blocker. Makes the module Red. Condition: Subledger periods still Open. When it applies: GL Period Status shows one or more subledger periods still Open for the period. Source report: GL Period Status. Remediation: Close AP, AR, Inventory/Costing and FA first; clear their blockers. Timing: Before GL close. Note: Month-end sequence puts subledgers before GL. Scope: Ledger + Period (+ Chart of Accounts if needed). Run after subledgers are closed/reconciled.",
+      "chars": 484,
+      "est_tokens": 121
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "GL-02"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:GL-02",
+      "title": "GL-02 Unposted journals",
+      "module": "GL",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "GL-02 (General Ledger) — Blocker. Makes the module Red. Condition: Unposted journals. When it applies: GL Journals returns journals with posted = No for the period. Source report: GL Journals. Remediation: Run Posting. For adjusting/top-side entries, load through GL Journal Upload and then post. Timing: Before GL close. Scope: Ledger + Period (+ Chart of Accounts if needed). Run after subledgers are closed/reconciled.",
+      "chars": 421,
+      "est_tokens": 106
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "GL-03"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:GL-03",
+      "title": "GL-03 Journals in error / Journal Import errors",
+      "module": "GL",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "GL-03 (General Ledger) — Blocker. Makes the module Red. Condition: Journals in error / Journal Import errors. When it applies: GL Journals or Journal Import output contains error journals. Source report: GL Journals / Journal Import. Remediation: Fix the cause and repost/reimport. Timing: Before GL close. Scope: Ledger + Period (+ Chart of Accounts if needed). Run after subledgers are closed/reconciled.",
+      "chars": 406,
+      "est_tokens": 102
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "GL-04"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:GL-04",
+      "title": "GL-04 Trial balance out of balance / suspense balances",
+      "module": "GL",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "GL-04 (General Ledger) — Blocker. Makes the module Red. Condition: Trial balance out of balance / suspense balances. When it applies: GL Trial Balance - Detail shows an unbalanced trial balance or suspense balance. Source report: GL Trial Balance - Detail. Remediation: Investigate suspense and unbalanced sources. Timing: Before GL close. Note: Optional report in skill; condition is still classified Blocker. Scope: Ledger + Period (+ Chart of Accounts if needed). Run after subledgers are closed/reconciled.",
+      "chars": 510,
+      "est_tokens": 128
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "GL-R01"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:GL-R01",
+      "title": "GL-R01 Untranslated or unrevalued balances",
+      "module": "GL",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "GL-R01 (General Ledger) — Review. Can make the module Amber; not Red by itself. Condition: Untranslated or unrevalued balances. When it applies: Foreign-currency ledgers have balances requiring translation or revaluation. Source report: GL analysis. Remediation: Run Translation or Revaluation if required. Timing: Before GL close. Note: Review only Scope: Ledger + Period (+ Chart of Accounts if needed). Run after subledgers are closed/reconciled.",
+      "chars": 449,
+      "est_tokens": 113
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "REC-01"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:REC-01",
+      "title": "REC-01 AP liability does not tie to GL",
+      "module": "REC",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "REC-01 (Subledger-to-GL Reconciliation) — Blocker. Makes the module Red. Condition: AP liability does not tie to GL. When it applies: AP Trial Balance liability ending balance differs from GL liability control account. Source report: AP Trial Balance + GL Trial Balance - Detail. Remediation: Investigate the AP/GL control-account difference. Timing: After AP readiness, before GL close. Note: Variance = subledger balance − GL balance. Scope: Ledger + Period. Default materiality = 0 unless the user specifies a tolerance. Any variance over materiality is Red.",
+      "chars": 561,
+      "est_tokens": 141
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "REC-02"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:REC-02",
+      "title": "REC-02 AR closing balance does not tie to GL",
+      "module": "REC",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "REC-02 (Subledger-to-GL Reconciliation) — Blocker. Makes the module Red. Condition: AR closing balance does not tie to GL. When it applies: AR closing/aging balance differs from GL closing balance for a receivable account. Source report: AR Aging to GL Reconciliation / AR to GL Reconciliation. Remediation: Investigate the AR/GL difference; use Customer Differences explainer if needed. Timing: After AR readiness, before GL close. Note: Fallback AR to GL Reconciliation ties period Receivables activity only. Scope: Ledger + Period. Default materiality = 0 unless the user specifies a tolerance. Any variance over materiality is Red.",
+      "chars": 635,
+      "est_tokens": 159
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "REC-03"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:REC-03",
+      "title": "REC-03 Inventory value does not tie to GL",
+      "module": "REC",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "REC-03 (Subledger-to-GL Reconciliation) — Blocker. Makes the module Red. Condition: Inventory value does not tie to GL. When it applies: CST Period Close Subinventory Value differs from GL inventory accounts over materiality. Source report: CST Period Close Subinventory Value + GL Trial Balance - Detail. Remediation: Investigate the Inventory/GL difference. Timing: After INV readiness, before GL close. Note: Include accrual reconciliation where relevant. Scope: Ledger + Period. Default materiality = 0 unless the user specifies a tolerance. Any variance over materiality is Red.",
+      "chars": 583,
+      "est_tokens": 146
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "REC-04"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:REC-04",
+      "title": "REC-04 FA cost/reserve does not tie to GL",
+      "module": "REC",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "REC-04 (Subledger-to-GL Reconciliation) — Blocker. Makes the module Red. Condition: FA cost/reserve does not tie to GL. When it applies: FA cost + reserve balances differ from GL asset/accumulated-depreciation accounts over materiality. Source report: FA Journal Entry Reserve Ledger + GL Trial Balance - Detail. Remediation: Investigate the FA/GL difference. Timing: After FA readiness, before GL close. Note: Per book. Scope: Ledger + Period. Default materiality = 0 unless the user specifies a tolerance. Any variance over materiality is Red.",
+      "chars": 545,
+      "est_tokens": 137
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "REC-NS"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:REC-NS",
+      "title": "REC-NS Control-account mapping unknown",
+      "module": "REC",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "REC-NS (Subledger-to-GL Reconciliation) — Not Assessed. Module is Not Assessed, never Green. Condition: Control-account mapping unknown. When it applies: The instance does not provide a known subledger control-account mapping. Source report: GL Trial Balance - Detail / setup. Remediation: State that the mapping is unknown; do not report a false tie. Timing: Before sign-off. Scope: Ledger + Period. Default materiality = 0 unless the user specifies a tolerance. Any variance over materiality is Red.",
+      "chars": 501,
+      "est_tokens": 126
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "CP-01"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:CP-01",
+      "title": "CP-01 Close-family concurrent request ended in Error",
+      "module": "CP",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "CP-01 (Close Process) — Blocker. Makes the module Red. Condition: Close-family concurrent request ended in Error. When it applies: A Create Accounting, Transfer to GL, Journal Import, Posting, Cost Manager, Depreciation, AutoInvoice or other close-family request has Completed = Error. Source report: FND Concurrent Requests. Remediation: Open the request log, fix the cause and resubmit. Timing: Throughout close. Note: Module results may be stale until the error is cleared. Cross-module health check using FND Concurrent Requests with Requested By = <null>. Run first and repeat throughout the close.",
+      "chars": 603,
+      "est_tokens": 151
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "CP-02"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:CP-02",
+      "title": "CP-02 Pending/Inactive request with no manager",
+      "module": "CP",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "CP-02 (Close Process) — Blocker. Makes the module Red. Condition: Pending/Inactive request with no manager. When it applies: A close-family request is Pending or Inactive because no concurrent manager is available. Source report: FND Concurrent Requests. Remediation: Check that the concurrent manager is up and the request can run. Timing: Throughout close. Cross-module health check using FND Concurrent Requests with Requested By = <null>. Run first and repeat throughout the close.",
+      "chars": 485,
+      "est_tokens": 122
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "CP-R01"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:CP-R01",
+      "title": "CP-R01 Close request completed with Warning",
+      "module": "CP",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "CP-R01 (Close Process) — Review. Can make the module Amber; not Red by itself. Condition: Close request completed with Warning. When it applies: A close-family request has Completed = Warning. Source report: FND Concurrent Requests. Remediation: Check the log; usually proceed after confirming the warning is acceptable. Timing: Throughout close. Note: Amber, not Red by itself Cross-module health check using FND Concurrent Requests with Requested By = <null>. Run first and repeat throughout the close.",
+      "chars": 504,
+      "est_tokens": 126
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "CP-R02"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:CP-R02",
+      "title": "CP-R02 Close request running far longer than normal",
+      "module": "CP",
+      "knowledge_type": "CLOSE_EVENT",
+      "source": "EXCEL_BLOCKERS",
+      "text": "CP-R02 (Close Process) — Watch. Can make the module Amber; not Red by itself. Condition: Close request running far longer than normal. When it applies: A close-family request is abnormally long-running. Source report: FND Concurrent Requests. Remediation: Check locks/contention before assuming it will finish. Timing: Throughout close. Note: Watch/Amber in the close-process monitor Cross-module health check using FND Concurrent Requests with Requested By = <null>. Run first and repeat throughout the close.",
+      "chars": 510,
+      "est_tokens": 128
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "STEP:1",
+      "title": "Close step 1: Capture scope and close parameters",
+      "module": "ALL",
+      "knowledge_type": "CLOSE_STEP",
+      "source": "EXCEL_SEQUENCE",
+      "text": "Close step 1 of 16 — Prepare — All: Capture scope and close parameters. Scope / reports: Ledger, Period, OU(s), Inventory Org(s), FA Book if used, Bank Account(s) if used, materiality. Entry criteria: User has supplied scope. Exit / completion: All required inputs recorded; Payroll excluded unless separately requested. Owner: Close owner. Evidence to retain: Scope & Inputs sheet.",
+      "chars": 382,
+      "est_tokens": 96
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "STEP:2",
+      "title": "Close step 2: Resolve responsibilities and verify scope access",
+      "module": "ALL",
+      "knowledge_type": "CLOSE_STEP",
+      "source": "EXCEL_SEQUENCE",
+      "text": "Close step 2 of 16 — Prepare — All: Resolve responsibilities and verify scope access. Depends on step(s) 1. Scope / reports: One responsibility per module with access to the OU/Ledger/Org/Book/Bank Account. Entry criteria: Scope captured. Exit / completion: Every module passes its scope check; missing access marked Not Assessed. Owner: Close owner / EBS admin. Evidence to retain: Responsibility list.",
+      "chars": 403,
+      "est_tokens": 101
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "STEP:3",
+      "title": "Close step 3: Run baseline close-process health check",
+      "module": "CP",
+      "knowledge_type": "CLOSE_STEP",
+      "source": "EXCEL_SEQUENCE",
+      "text": "Close step 3 of 16 — Monitor — Close Process: Run baseline close-process health check. Depends on step(s) 2. Scope / reports: FND Concurrent Requests; Started within Days = 3; Requested By = <null>. Entry criteria: Responsibilities available. Exit / completion: No close-family Error or Pending/Inactive-no-manager; warnings reviewed. Owner: Concurrent program owner. Evidence to retain: Close_Process_Monitor.",
+      "chars": 410,
+      "est_tokens": 103
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "STEP:4",
+      "title": "Close step 4: Assess AP and clear all AP blockers",
+      "module": "AP",
+      "knowledge_type": "CLOSE_STEP",
+      "source": "EXCEL_SEQUENCE",
+      "text": "Close step 4 of 16 — Assess & clear — Accounts Payable: Assess AP and clear all AP blockers. Depends on step(s) 3. Scope / reports: OU/Ledger + Period; AP Period Close Exceptions. Entry criteria: AP responsibility and scope valid. Exit / completion: AP Green: no AP blockers; period is Open; evidence saved. Owner: AP owner. Evidence to retain: AP Close Readiness / AP report sheets.",
+      "chars": 383,
+      "est_tokens": 96
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "STEP:5",
+      "title": "Close step 5: Assess AR and clear all AR blockers",
+      "module": "AR",
+      "knowledge_type": "CLOSE_STEP",
+      "source": "EXCEL_SEQUENCE",
+      "text": "Close step 5 of 16 — Assess & clear — Accounts Receivable: Assess AR and clear all AR blockers. Depends on step(s) 3. Scope / reports: OU/Ledger + Period; AR Unaccounted Transaction Sweep + AR Autoinvoice Interface. Entry criteria: AR responsibility and scope valid. Exit / completion: AR Green: no unaccounted AR, AutoInvoice errors or incomplete transactions. Owner: AR owner. Evidence to retain: AR_Close_Readiness / AR reports.",
+      "chars": 431,
+      "est_tokens": 108
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "STEP:6",
+      "title": "Close step 6: Assess each inventory org and clear all blockers",
+      "module": "INV",
+      "knowledge_type": "CLOSE_STEP",
+      "source": "EXCEL_SEQUENCE",
+      "text": "Close step 6 of 16 — Assess & clear — Inventory / Costing: Assess each inventory org and clear all blockers. Depends on step(s) 3. Scope / reports: Organization Code(s) + Period. Entry criteria: Inventory/Cost responsibility has access to every org. Exit / completion: Each org Green: no pending transactions, missing accounting or pending cost adjustments. Owner: Inventory/Cost owner. Evidence to retain: INV_Close_Readiness / per-org evidence.",
+      "chars": 446,
+      "est_tokens": 112
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "STEP:7",
+      "title": "Close step 7: Assess each named book and clear all FA blockers",
+      "module": "FA",
+      "knowledge_type": "CLOSE_STEP",
+      "source": "EXCEL_SEQUENCE",
+      "text": "Close step 7 of 16 — Assess & clear — Fixed Assets: Assess each named book and clear all FA blockers. Depends on step(s) 3. Scope / reports: Book + Period. Entry criteria: An FA book is named and Assets responsibility can access it. Exit / completion: Per book: additions posted, depreciation run, FA/GL variance within materiality. Owner: FA owner. Evidence to retain: FA_Close_Readiness / FA reports. Note: N/A only when no FA book is in scope.",
+      "chars": 446,
+      "est_tokens": 112
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "STEP:8",
+      "title": "Close step 8: Assess receipt accrual and clear blockers",
+      "module": "PO",
+      "knowledge_type": "CLOSE_STEP",
+      "source": "EXCEL_SEQUENCE",
+      "text": "Close step 8 of 16 — Assess & clear — Purchasing: Assess receipt accrual and clear blockers. Depends on step(s) 3. Scope / reports: OU + Period; accrual and uninvoiced receipts reports. Entry criteria: Purchasing responsibility and scope valid. Exit / completion: Current accrual snapshot; variance and aged backlog within configured thresholds. Owner: Purchasing owner. Evidence to retain: PO_Close_Readiness / PO_Accrual_Recon / PO_Uninvoiced. Note: Optional unless PO/accruals are in scope.",
+      "chars": 493,
+      "est_tokens": 124
+    },
+    {
+      "status": "OUT_OF_SCOPE",
+      "mandatory": "Y",
+      "excel_ids": [],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "STEP:9",
+      "title": "Close step 9: Assess bank reconciliation and clear blockers",
+      "module": "CE",
+      "knowledge_type": "CLOSE_STEP",
+      "source": "EXCEL_SEQUENCE",
+      "text": "Close step 9 of 16 — Assess & clear — Cash Management: Assess bank reconciliation and clear blockers. Depends on step(s) 3. Scope / reports: Bank Account(s) + Period/statement range. Entry criteria: CE responsibility has access to every bank account. Exit / completion: No unreconciled lines; bank/GL variance within materiality. Owner: Treasury / CE owner. Evidence to retain: CE_Recon_Readiness / Unreconciled_Lines / GL_Cash_Recon. Note: Optional unless CE is in scope. Status: Cash Management is out of scope for now; mark this step N/A.",
+      "chars": 541,
+      "est_tokens": 136
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "STEP:10",
+      "title": "Close step 10: Tie AP, AR, Inventory and FA control balances to GL",
+      "module": "REC",
+      "knowledge_type": "CLOSE_STEP",
+      "source": "EXCEL_SEQUENCE",
+      "text": "Close step 10 of 16 — Reconcile — Subledger-to-GL: Tie AP, AR, Inventory and FA control balances to GL. Depends on step(s) 4,5,6,7. Scope / reports: Ledger + Period; module balance reports + GL Trial Balance - Detail. Entry criteria: Included subledgers are Green or variances are understood. Exit / completion: All included balances tie within materiality; no unknown control-account mapping. Owner: Finance / GL owner. Evidence to retain: Subledger_GL_Recon. Note: Recommended; mark N/A only if explicitly excluded.",
+      "chars": 517,
+      "est_tokens": 130
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "STEP:11",
+      "title": "Close step 11: Investigate and resolve reconciliation variances",
+      "module": "REC",
+      "knowledge_type": "CLOSE_STEP",
+      "source": "EXCEL_SEQUENCE",
+      "text": "Close step 11 of 16 — Clear — Subledger-to-GL: Investigate and resolve reconciliation variances. Depends on step(s) 10. Scope / reports: Variance details and AR explainer if needed. Entry criteria: A variance exceeds materiality or mapping is unclear. Exit / completion: Variance cleared, or documented/resolved before GL close; re-run recon. Owner: Finance / module owners. Evidence to retain: Updated reconciliation evidence.",
+      "chars": 427,
+      "est_tokens": 107
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "STEP:12",
+      "title": "Close step 12: Refresh close-program health before GL close",
+      "module": "CP",
+      "knowledge_type": "CLOSE_STEP",
+      "source": "EXCEL_SEQUENCE",
+      "text": "Close step 12 of 16 — Monitor — Close Process: Refresh close-program health before GL close. Depends on step(s) 11. Scope / reports: FND Concurrent Requests for the close-family programs. Entry criteria: Accounting/transfer/depreciation/import jobs have been run. Exit / completion: No Error or Pending/Inactive-no-manager; warnings reviewed. Owner: Concurrent program owner. Evidence to retain: Updated Close_Process_Monitor.",
+      "chars": 426,
+      "est_tokens": 107
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "STEP:13",
+      "title": "Close step 13: Run GL readiness assessment",
+      "module": "GL",
+      "knowledge_type": "CLOSE_STEP",
+      "source": "EXCEL_SEQUENCE",
+      "text": "Close step 13 of 16 — Assess — General Ledger: Run GL readiness assessment. Depends on step(s) 12. Scope / reports: Ledger + Period; GL Period Status + GL Journals; optional GL Trial Balance - Detail. Entry criteria: Subledgers are closed/reconciled and close programs are healthy. Exit / completion: GL readiness list captured: open subledger periods, unposted/error journals, suspense/TB issues. Owner: GL owner. Evidence to retain: GL_Close_Readiness / GL_Period_Status / GL_Unposted_Journals.",
+      "chars": 496,
+      "est_tokens": 124
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "STEP:14",
+      "title": "Close step 14: Post/correct journals and resolve GL blockers",
+      "module": "GL",
+      "knowledge_type": "CLOSE_STEP",
+      "source": "EXCEL_SEQUENCE",
+      "text": "Close step 14 of 16 — Clear — General Ledger: Post/correct journals and resolve GL blockers. Depends on step(s) 13. Scope / reports: GL Journals and trial balance details. Entry criteria: Any unposted journal, error journal, suspense balance or open subledger period. Exit / completion: All journals posted, subledger periods closed, trial balance in balance; re-run GL assessment. Owner: GL owner. Evidence to retain: Updated GL evidence.",
+      "chars": 439,
+      "est_tokens": 110
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "STEP:15",
+      "title": "Close step 15: Close the GL period",
+      "module": "GL",
+      "knowledge_type": "CLOSE_STEP",
+      "source": "EXCEL_SEQUENCE",
+      "text": "Close step 15 of 16 — Close — General Ledger: Close the GL period. Depends on step(s) 14. Scope / reports: GL period-close function for Ledger + Period. Entry criteria: GL assessment is Green and all prerequisite module evidence is complete. Exit / completion: GL period status = Closed; close request/process completed normally. Owner: GL owner. Evidence to retain: Final GL close status.",
+      "chars": 389,
+      "est_tokens": 98
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "STEP:16",
+      "title": "Close step 16: Save evidence and sign off the close",
+      "module": "ALL",
+      "knowledge_type": "CLOSE_STEP",
+      "source": "EXCEL_SEQUENCE",
+      "text": "Close step 16 of 16 — Sign off — All: Save evidence and sign off the close. Depends on step(s) 15. Scope / reports: All module dashboards, report sheets, request IDs and reconciliation evidence. Entry criteria: GL period closed. Exit / completion: All in-scope rows Complete; exceptions/Not Assessed explicitly documented; evidence archived. Owner: Controller / close owner. Evidence to retain: Final close pack.",
+      "chars": 412,
+      "est_tokens": 103
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "GATE:AP",
+      "title": "Module gate: AP",
+      "module": "AP",
+      "knowledge_type": "MODULE_GATE",
+      "source": "EXCEL_SEQUENCE",
+      "text": "Module gate — AP: Ready only when its evidence is complete. Primary evidence: AP Period Close Exceptions. Exit criteria: No unaccounted distributions/payments/events, no invoices without distributions, no unconfirmed batches; AP period open; optional AP/GL tie-out within materiality. Blocked when: Any AP Blocker present. Evidence recorded in: AP Close Readiness / AP Period Close Exceptions. Any Blocker means not Ready; missing report or access means Not Assessed.",
+      "chars": 467,
+      "est_tokens": 117
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "GATE:AR",
+      "title": "Module gate: AR",
+      "module": "AR",
+      "knowledge_type": "MODULE_GATE",
+      "source": "EXCEL_SEQUENCE",
+      "text": "Module gate — AR: Ready only when its evidence is complete. Primary evidence: AR Unaccounted Transaction Sweep + AR Autoinvoice Interface. Exit criteria: No unaccounted AR, AutoInvoice errors or incomplete transactions; optional AR/GL tie-out within materiality. Blocked when: Any AR Blocker present. Evidence recorded in: AR_Close_Readiness / AR_Unaccounted / AR_AutoInvoice_Errors. Any Blocker means not Ready; missing report or access means Not Assessed.",
+      "chars": 457,
+      "est_tokens": 115
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "GATE:INV",
+      "title": "Module gate: Inventory / Costing",
+      "module": "INV",
+      "knowledge_type": "MODULE_GATE",
+      "source": "EXCEL_SEQUENCE",
+      "text": "Module gate — Inventory / Costing: Ready only when its evidence is complete. Primary evidence: INV Period Close Pending Transactions + missing accounting reports + pending cost adjustment reports. Exit criteria: Per org: no pending transactions, missing WIP/receiving accounting or pending cost adjustments. Blocked when: Any INV Blocker or inaccessible org. Evidence recorded in: INV_Close_Readiness / Pending_Transactions / Missing_Accounting. Any Blocker means not Ready; missing report or access means Not Assessed.",
+      "chars": 519,
+      "est_tokens": 130
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "GATE:FA",
+      "title": "Module gate: Fixed Assets",
+      "module": "FA",
+      "knowledge_type": "MODULE_GATE",
+      "source": "EXCEL_SEQUENCE",
+      "text": "Module gate — Fixed Assets: Ready only when its evidence is complete. Primary evidence: FA Depreciation by period + FA Unposted Mass Additions. Exit criteria: Per book: additions posted, depreciation run, optional FA/GL tie-out within materiality. Blocked when: Any FA Blocker. Evidence recorded in: FA_Close_Readiness / FA_Mass_Additions / FA_Depreciation. Any Blocker means not Ready; missing report or access means Not Assessed.",
+      "chars": 431,
+      "est_tokens": 108
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "GATE:PO",
+      "title": "Module gate: Purchasing",
+      "module": "PO",
+      "knowledge_type": "MODULE_GATE",
+      "source": "EXCEL_SEQUENCE",
+      "text": "Module gate — Purchasing: Ready only when its evidence is complete. Primary evidence: CST AP and PO Accrual Reconciliation + CST Uninvoiced Receipts. Exit criteria: Current accrual snapshot; variance within materiality; no aged uninvoiced receipts above thresholds. Blocked when: Variance/backlog over threshold or stale snapshot. Evidence recorded in: PO_Close_Readiness / PO_Accrual_Recon / PO_Uninvoiced. Any Blocker means not Ready; missing report or access means Not Assessed.",
+      "chars": 481,
+      "est_tokens": 121
+    },
+    {
+      "status": "OUT_OF_SCOPE",
+      "mandatory": "Y",
+      "excel_ids": [],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "GATE:CE",
+      "title": "Module gate: Cash Management",
+      "module": "CE",
+      "knowledge_type": "MODULE_GATE",
+      "source": "EXCEL_SEQUENCE",
+      "text": "Module gate — Cash Management: Ready only when its evidence is complete. Primary evidence: CE Transactions Available for Reconciliation + CE General Ledger Reconciliation. Exit criteria: No unreconciled statement lines; bank/GL variance within materiality. Blocked when: Any CE Blocker. Evidence recorded in: CE_Recon_Readiness / Unreconciled_Lines / GL_Cash_Recon. Any Blocker means not Ready; missing report or access means Not Assessed. Status: out of scope for now; report N/A.",
+      "chars": 481,
+      "est_tokens": 121
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "GATE:REC",
+      "title": "Module gate: Subledger GL Recon",
+      "module": "REC",
+      "knowledge_type": "MODULE_GATE",
+      "source": "EXCEL_SEQUENCE",
+      "text": "Module gate — Subledger GL Recon: Ready only when its evidence is complete. Primary evidence: AP/AR/INV/FA balance sources + GL Trial Balance - Detail. Exit criteria: Every included subledger ties to its GL control account within materiality. Blocked when: Any variance over materiality or unknown mapping. Evidence recorded in: Subledger_GL_Recon. Any Blocker means not Ready; missing report or access means Not Assessed.",
+      "chars": 422,
+      "est_tokens": 106
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "GATE:GL",
+      "title": "Module gate: General Ledger",
+      "module": "GL",
+      "knowledge_type": "MODULE_GATE",
+      "source": "EXCEL_SEQUENCE",
+      "text": "Module gate — General Ledger: Ready only when its evidence is complete. Primary evidence: GL Period Status + GL Journals (+ optional GL Trial Balance - Detail). Exit criteria: All subledger periods closed; all journals posted; no error journals; trial balance in balance. Blocked when: Any GL Blocker. Evidence recorded in: GL_Close_Readiness / GL_Period_Status / GL_Unposted_Journals. Any Blocker means not Ready; missing report or access means Not Assessed.",
+      "chars": 459,
+      "est_tokens": 115
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "GATE:CP",
+      "title": "Module gate: Close Process",
+      "module": "CP",
+      "knowledge_type": "MODULE_GATE",
+      "source": "EXCEL_SEQUENCE",
+      "text": "Module gate — Close Process: Ready only when its evidence is complete. Primary evidence: FND Concurrent Requests. Exit criteria: No close-family request in Error or Pending/Inactive with no manager; warnings reviewed. Blocked when: Any Error or Pending-no-manager request. Evidence recorded in: Close_Process_Monitor / Close_Requests. Any Blocker means not Ready; missing report or access means Not Assessed.",
+      "chars": 408,
+      "est_tokens": 102
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "EXCEL:SCOPE_INPUTS",
+      "title": "Close scope inputs",
+      "module": "ALL",
+      "knowledge_type": "SCOPE_POLICY",
+      "source": "EXCEL_SEQUENCE",
+      "text": "Before starting the close sequence, capture these inputs: Ledger (Yes; Ledger whose period will be closed.); Period (Yes; Example: SEP-2026. Use the EBS period name.); Operating Unit(s) (Yes; AP/AR and other OU-scoped modules.); Inventory Organization Code(s) (Yes, if INV in scope; Assess each org separately; verify responsibility access.); FA Book (Optional; Required only when Fixed Assets is in scope.); Bank Account(s) (Optional; Required only when Cash Management is in scope.); Accrual variance materiality = 1000 (Yes, if PO in scope; Skill default. Enter a different threshold only if agreed.); Uninvoiced age threshold (days) = 30 (Yes, if PO in scope; Skill default.); Uninvoiced minimum line amount = 100 (Yes, if PO in scope; Skill default.); Reconciliation materiality = 0 (Yes; Skill default. Use a tolerance only if agreed.); Close owner (Yes; Person coordinating the close.); Planned close date (Optional; Target date.); Payroll = Excluded (N/A; Payroll is intentionally excluded from these workbooks.). Cash Management (bank accounts) is out of scope for now.",
+      "chars": 1078,
+      "est_tokens": 270
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [],
+      "conflict_ids": [
+        "C1",
+        "C6"
+      ],
+      "app120_item_id": null,
+      "item_key": "POLICY:MODULE_STATUS",
+      "title": "Module status: Red, Amber, Green, Not Assessed, N/A",
+      "module": "ALL",
+      "knowledge_type": "POLICY",
+      "source": "COMBINED_POLICY",
+      "text": "Each close module gets one status for the selected scope. Red: at least one Blocker. Amber: Review items only. Green: no Blocker and every required check complete. Not Assessed: a required report, data, access or snapshot is missing, or the check is not built yet. N/A: the module or check is out of scope (Cash Management for now; ICP/PII cost adjustments, which Terex does not use). Not Assessed is never reported as Green. Statuses are per module and per scope (ledger, operating unit, inventory organization, asset book).",
+      "chars": 525,
+      "est_tokens": 132
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [],
+      "conflict_ids": [
+        "C6"
+      ],
+      "app120_item_id": null,
+      "item_key": "POLICY:NOT_ASSESSED",
+      "title": "Not Assessed: missing evidence is never Green",
+      "module": "ALL",
+      "knowledge_type": "POLICY",
+      "source": "COMBINED_POLICY",
+      "text": "If a required check cannot be run, the result is Not Assessed. That covers: the report is not built yet; the responsibility cannot see an operating unit, organization or book; a snapshot or reconciliation run is older than the period end; or the source failed, is queued or is partial. Name what is missing and what would make it assessable. An inaccessible scope can return no rows and look like a false Green, so no rows is not proof of no problems unless access is confirmed.",
+      "chars": 478,
+      "est_tokens": 120
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "POLICY:BLOCKER_MEANING",
+      "title": "What a Blocker means",
+      "module": "ALL",
+      "knowledge_type": "POLICY",
+      "source": "COMBINED_POLICY",
+      "text": "A Blocker is a close-readiness classification from the period-close rules. It does not always mean Oracle will technically prevent the period close. Review items do not make a module Red by themselves. Watch items are tracked like Review items.",
+      "chars": 244,
+      "est_tokens": 61
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "POLICY:CLOSE_SCOPE",
+      "title": "Close scope by module",
+      "module": "ALL",
+      "knowledge_type": "POLICY",
+      "source": "COMBINED_POLICY",
+      "text": "Close scope is ledger plus period (EBS period name, for example NOV-2026). AP and AR are assessed by operating unit or ledger and period. Inventory/Costing is assessed per inventory organization. The master item organization (000) and the item validation organizations (299, 595, 592) are not part of the inventory close and are excluded. Fixed Assets is assessed per asset book and that book's own period. Purchasing is assessed per operating unit and period. Subledger-to-GL reconciliation is per ledger and period. The working ledgers are TEREX US (1003, USD), TEREX UK 120 (5001, GBP) and TEREX CH (10001, EUR). Cash Management is out of scope for now. Payroll is excluded.",
+      "chars": 677,
+      "est_tokens": 170
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "POLICY:THRESHOLDS",
+      "title": "Default thresholds and materiality",
+      "module": "ALL",
+      "knowledge_type": "POLICY",
+      "source": "COMBINED_POLICY",
+      "text": "Purchasing defaults: net accrual variance above 1,000 is a Blocker; uninvoiced receipt lines older than 30 days and above 100 per line are a Blocker. Subledger-to-GL reconciliation materiality defaults to 0 unless a tolerance has been agreed. Thresholds are editable, and every answer that applies one must state the threshold used.",
+      "chars": 332,
+      "est_tokens": 83
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "POLICY:CLOSE_ORDER",
+      "title": "Close order",
+      "module": "ALL",
+      "knowledge_type": "POLICY",
+      "source": "COMBINED_POLICY",
+      "text": "Close order: capture scope (step 1) and verify access (2); run the close-process health check (3); assess and clear AP, AR and Inventory/Costing in parallel (4-6), Fixed Assets per book (7) and Purchasing (8); Cash Management (9) is out of scope for now; reconcile subledgers to GL (10) and clear variances (11); refresh close-process health (12); assess, clear and close the GL (13-15); save evidence and sign off (16). Do not start the GL close until prerequisite module gates are Green or Complete and subledger periods are closed.",
+      "chars": 534,
+      "est_tokens": 134
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "POLICY:EVIDENCE_RECORD",
+      "title": "Close evidence to keep",
+      "module": "ALL",
+      "knowledge_type": "POLICY",
+      "source": "COMBINED_POLICY",
+      "text": "For each check, record the report or page used, the request ID where there is one, the review date and the owner. After remediation, re-run the relevant check and keep the final output for the close pack.",
+      "chars": 204,
+      "est_tokens": 51
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "POLICY:AR_RECON_METHOD",
+      "title": "AR to GL reconciliation method",
+      "module": "ALL",
+      "knowledge_type": "POLICY",
+      "source": "COMBINED_POLICY",
+      "text": "The close rules reconcile AR to GL with AR Aging to GL Reconciliation, always with Period From = the first period of the financial year. If that report is missing, AR to GL Reconciliation is the fallback, but it ties only the period's Receivables activity. App 128 reconciles AR to GL from its AR open-balance snapshot by receivable control account. Say which method produced a figure.",
+      "chars": 385,
+      "est_tokens": 97
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "POLICY:FA_SCOPE",
+      "title": "Fixed Assets is assessed per book",
+      "module": "ALL",
+      "knowledge_type": "POLICY",
+      "source": "COMBINED_POLICY",
+      "text": "Fixed Assets readiness is per asset book and the book's own period. It is not assessed through the inventory or subledger accounting period status. A book that is not named in scope is not assessed.",
+      "chars": 198,
+      "est_tokens": 50
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [],
+      "conflict_ids": [
+        "C3",
+        "C5"
+      ],
+      "app120_item_id": null,
+      "item_key": "POLICY:STATUS_SOURCE",
+      "title": "Where module status comes from",
+      "module": "ALL",
+      "knowledge_type": "POLICY",
+      "source": "COMBINED_POLICY",
+      "text": "Module statuses follow the Excel close rules. Severity labels inside individual reports (for example a report that labels unposted journals AMBER) do not change the close classification: apply the rule for the Excel event. When the application returns a computed module status, use it as given and explain the reasons.",
+      "chars": 318,
+      "est_tokens": 80
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "AP-R02"
+      ],
+      "conflict_ids": [
+        "C4"
+      ],
+      "app120_item_id": 17,
+      "item_key": "RULE_CODE:AP_ACTIVE_HOLD",
+      "title": "Payables invoice holds",
+      "module": "AP",
+      "knowledge_type": "BUSINESS_RULE",
+      "source": "APP120_REVISED",
+      "text": "Scope: current operational state. AP invoice holds whose hold code does not allow accounting, on invoices dated on or before the period end, are a Review item (AP-R02) and can make AP Amber. Payment-only holds and other holds do not drive the close verdict. Invoice holds do not generally block the period close. Always state that hold data is current state.",
+      "review_flag": "Excel wins; flagged for later review",
+      "chars": 358,
+      "est_tokens": 90
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "AR-R01"
+      ],
+      "conflict_ids": [
+        "C4"
+      ],
+      "app120_item_id": 18,
+      "item_key": "RULE_CODE:AR_UNAPPLIED_RECEIPT",
+      "title": "Unapplied or unidentified Receivables receipts",
+      "module": "AR",
+      "knowledge_type": "BUSINESS_RULE",
+      "source": "APP120_REVISED",
+      "text": "Scope: current operational state. Unapplied or unidentified receipts are a Review item for AR (AR-R01) and can make AR Amber. Apply them, but they are not a close Blocker by themselves. Always state that receipt data is current state, not selected-period evidence.",
+      "review_flag": "Excel wins; flagged for later review",
+      "chars": 264,
+      "est_tokens": 66
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [],
+      "conflict_ids": [],
+      "app120_item_id": 46,
+      "item_key": "CORE:NO_CROSS_MODULE_RANKING",
+      "title": "Do not invent an overall ledger ranking across modules",
+      "module": "ALL",
+      "knowledge_type": "DECISION_POLICY",
+      "source": "APP120_KEPT",
+      "text": "There is no approved formula that weights General Ledger, Payables, and Receivables into one overall ledger-readiness score. If different modules point to different ledgers, report the least-ready ledger separately for each module and state that one overall least-ready ledger cannot be determined without user-supplied weighting or decision criteria. Never select an overall ledger by informally favoring one module or adding unlike event counts.",
+      "chars": 447,
+      "est_tokens": 112
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [],
+      "conflict_ids": [],
+      "app120_item_id": 2,
+      "item_key": "CORE:MODULE_SEPARATION",
+      "title": "Keep close modules and counts separate",
+      "module": "ALL",
+      "knowledge_type": "SCOPE_POLICY",
+      "source": "APP120_REVISED",
+      "text": "Treat each close module separately: General Ledger, Payables, Receivables, Inventory/Costing, Fixed Assets, Purchasing, Subledger-to-GL reconciliation and the close-process monitor (and Cash Management when it is in scope). Never combine counts from different modules into one blocker, exception or severity total. Preserve module, ledger, period and scope labels (operating unit, inventory organization, asset book). Compare modules side by side only when the user asks.",
+      "review_flag": "",
+      "chars": 471,
+      "est_tokens": 118
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "N",
+      "excel_ids": [],
+      "conflict_ids": [],
+      "app120_item_id": 12,
+      "item_key": "RULE_CODE:GL_ERROR_STATUS_HEADER",
+      "title": "General Ledger journal headers in error status",
+      "module": "GL",
+      "knowledge_type": "BUSINESS_RULE",
+      "source": "APP120_KEPT",
+      "text": "Scope: Selected accounting period. Classification: Confirmed close blocker. Priority: May be included in close priorities when relevant. Guidance: A GL journal header in error status is a confirmed close blocker.",
+      "chars": 212,
+      "est_tokens": 53
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "N",
+      "excel_ids": [],
+      "conflict_ids": [],
+      "app120_item_id": 19,
+      "item_key": "RULE_CODE:GL_FUTURE_UNPOSTED_HEADER",
+      "title": "Future-dated unposted General Ledger journal entries",
+      "module": "GL",
+      "knowledge_type": "BUSINESS_RULE",
+      "source": "APP120_KEPT",
+      "text": "Scope: Selected accounting period. Classification: Informational only. Priority: Do not include as a close priority unless explicitly requested or proven to affect close. Guidance: A future-dated unposted GL header is informational and must not be described as overdue.",
+      "chars": 269,
+      "est_tokens": 68
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "GL-03"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": 15,
+      "item_key": "RULE_CODE:GL_INTERFACE_BACKLOG",
+      "title": "General Ledger interface backlog and Journal Import errors",
+      "module": "GL",
+      "knowledge_type": "BUSINESS_RULE",
+      "source": "APP120_REVISED",
+      "text": "Scope: selected accounting period. GL interface rows with an import error are a Blocker (GL-03, Journal Import errors): fix the cause and re-import. Interface rows without a proven error are a readiness backlog to review. The current GL readiness count includes every interface row, so an error cannot be proven from the count alone.",
+      "review_flag": "",
+      "chars": 333,
+      "est_tokens": 84
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "N",
+      "excel_ids": [],
+      "conflict_ids": [],
+      "app120_item_id": 11,
+      "item_key": "RULE_CODE:GL_UNBALANCED_DUE_BATCH",
+      "title": "Unbalanced General Ledger batches due for posting",
+      "module": "GL",
+      "knowledge_type": "BUSINESS_RULE",
+      "source": "APP120_KEPT",
+      "text": "Scope: Selected accounting period. Classification: Confirmed close blocker. Priority: May be included in close priorities when relevant. Guidance: An unbalanced due GL batch is a confirmed close blocker.",
+      "chars": 203,
+      "est_tokens": 51
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "GL-02"
+      ],
+      "conflict_ids": [
+        "C3"
+      ],
+      "app120_item_id": 14,
+      "item_key": "RULE_CODE:GL_UNPOSTED_DUE_HEADER",
+      "title": "Unposted General Ledger journals for the period",
+      "module": "GL",
+      "knowledge_type": "BUSINESS_RULE",
+      "source": "APP120_REVISED",
+      "text": "Scope: selected accounting period. Classification: Blocker (GL-02). Journals for the period that are still unposted are a close Blocker, even when a report labels them for review. Remediation: run Posting; load adjusting or top-side entries through journal upload and then post them. Future-dated journals are not counted.",
+      "review_flag": "Excel wins; flagged for later review",
+      "chars": 322,
+      "est_tokens": 81
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "AP-01",
+        "AP-02",
+        "AP-03",
+        "AP-04",
+        "AR-01"
+      ],
+      "conflict_ids": [
+        "C1",
+        "C5"
+      ],
+      "app120_item_id": 224,
+      "item_key": "UAI:AP_AR_BLOCKERS",
+      "title": "AP and AR unresolved accounting events",
+      "module": "AP_AR",
+      "knowledge_type": "CLASSIFICATION",
+      "source": "APP120_REVISED",
+      "text": "For the selected accounting period, every unresolved Payables or Receivables accounting event (processing or accounting error, accounting not final, not transferred to GL, or unprocessed) is a close Blocker in its own module (AP-01 to AP-04, AR-01) and makes that module Red. Keep Payables and Receivables counts separate and preserve ledger and operating-unit counts. Use the accounting event date for earliest date, latest date and age. Age may order the investigation but never downgrades a Blocker. A report's own RED or AMBER severity label does not override this rule.",
+      "review_flag": "Excel wins; flagged for later review",
+      "chars": 574,
+      "est_tokens": 144
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "GL-01",
+        "GL-02",
+        "GL-03",
+        "GL-04",
+        "GL-R01"
+      ],
+      "conflict_ids": [
+        "C1",
+        "C3"
+      ],
+      "app120_item_id": 225,
+      "item_key": "UAI:GL_READINESS",
+      "title": "General Ledger readiness interpretation",
+      "module": "GL",
+      "knowledge_type": "CLASSIFICATION",
+      "source": "APP120_REVISED",
+      "text": "For the selected ledger and period, these are Blockers: subledger periods still open (GL-01), unposted journals for the period (GL-02), journals in error status, Journal Import errors and unbalanced batches due for posting (GL-03), and an out-of-balance trial balance or suspense balance (GL-04). Untranslated or unrevalued foreign-currency balances are Review (GL-R01). GL interface rows with no proven error and future-dated unposted journals are not Blockers. Preserve each returned category exactly, and never call an unverified batch unbalanced.",
+      "review_flag": "Excel wins; flagged for later review",
+      "chars": 550,
+      "est_tokens": 138
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [],
+      "conflict_ids": [],
+      "app120_item_id": 223,
+      "item_key": "UAI:TOOL_ROUTING",
+      "title": "Factual tool routing",
+      "module": "ALL",
+      "knowledge_type": "DECISION_POLICY",
+      "source": "APP120_REVISED",
+      "text": "Use the smallest set of tools that answers the question. One module's readiness uses that module's tools. A broad close question uses period status, GL readiness, AP and AR accounting exceptions, inventory, fixed assets, close-process and reconciliation tools, plus the module status result. Use an existing reconciliation snapshot or run for the period before starting a new one, and use exact summary totals for reconciliation totals. Current AP holds and AR unapplied receipts are used for the Review checks (AP-R02, AR-R01) or when asked. For rules and definitions, search the close knowledge. When no tool covers a check, report it as Not Assessed.",
+      "review_flag": "",
+      "chars": 653,
+      "est_tokens": 164
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "REC-01",
+        "REC-02",
+        "REC-03",
+        "REC-04"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": 228,
+      "item_key": "UAI:RECONCILIATION_TOTALS",
+      "title": "Authoritative reconciliation totals and formulas",
+      "module": "REC",
+      "knowledge_type": "MEASUREMENT",
+      "source": "APP120_REVISED",
+      "text": "For subledger-to-GL reconciliation totals, use the exact summary the reconciliation report shows. Never total rounded detail rows or substitute a broader snapshot total. AP variance = AP open accounted balance minus GL closing balance. AR: GL period net = Receivables + revaluation + non-Receivables activity; GL ending = GL beginning + period net; variance = AR open accounted balance minus GL ending. Amounts not transferred to GL are a timing diagnostic, not part of the variance. A missing GL balance is unknown, not zero. A variance above the agreed materiality is a Blocker (REC-01 to REC-04); default materiality is 0. A reconciliation with no snapshot or run for the period end is Not Assessed.",
+      "review_flag": "",
+      "chars": 702,
+      "est_tokens": 176
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [],
+      "conflict_ids": [],
+      "app120_item_id": 229,
+      "item_key": "UAI:CURRENCY",
+      "title": "Currency-safe amount interpretation",
+      "module": "ALL",
+      "knowledge_type": "MEASUREMENT",
+      "source": "APP120_KEPT",
+      "text": "\nNever total entered or receipt-currency amounts across different currencies. Ledger-functional accounted amounts may be aggregated only within the returned ledger and currency scope. Distinguish original entered amount, original accounted amount, and remaining accounted open balance. For AP holds, deduplicate invoices before totaling outstanding held amount. For AR unapplied receipts, keep receipt currency and ledger currency separately identified.\n",
+      "chars": 454,
+      "est_tokens": 114
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [],
+      "conflict_ids": [],
+      "app120_item_id": 221,
+      "item_key": "UAI:EVIDENCE_DISCIPLINE",
+      "title": "Universal factual evidence discipline",
+      "module": "ALL",
+      "knowledge_type": "RESPONSE_POLICY",
+      "source": "APP120_KEPT",
+      "text": "\nCurrent numeric evidence must come only from the approved factual tools for the selected database source, accounting period, ledger, and page scope. Always preserve returned source status and refresh timestamps. QUEUED, RUNNING, PARTIAL, FAILED, UNAVAILABLE, missing, and null values are not zero. Never invent a balance, count, classification, cause, priority, or recommendation that is not supported by factual evidence and applicable published guidance.\n",
+      "chars": 458,
+      "est_tokens": 115
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [],
+      "conflict_ids": [
+        "C1",
+        "C2",
+        "C4"
+      ],
+      "app120_item_id": 231,
+      "item_key": "UAI:EXECUTIVE_SUMMARY",
+      "title": "Executive close summary",
+      "module": "ALL",
+      "knowledge_type": "RESPONSE_POLICY",
+      "source": "APP120_REVISED",
+      "text": "A broad or executive close answer reports each module gate separately: AP, AR, Inventory/Costing (per organization), Fixed Assets (per book), Purchasing, Subledger-to-GL reconciliation, General Ledger and the close-process monitor. For each, give Red, Amber, Green or Not Assessed, the reason, and the ledger, period and data freshness. Lead with Blockers, then Review items, then Not Assessed checks. Never rank ledgers across modules or add counts from different modules. State that Cash Management is not part of the close assessment at present and that payroll is out of scope.",
+      "review_flag": "Excel wins; flagged for later review",
+      "chars": 581,
+      "est_tokens": 146
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "INV-01",
+        "INV-02",
+        "INV-03",
+        "INV-04",
+        "INV-NS"
+      ],
+      "conflict_ids": [
+        "C2"
+      ],
+      "app120_item_id": 226,
+      "item_key": "UAI:COST_BOUNDARY",
+      "title": "Inventory and Cost Management are part of the close",
+      "module": "INV",
+      "knowledge_type": "SCOPE_POLICY",
+      "source": "APP120_REVISED",
+      "text": "Inventory and Cost Management are part of the close. They are assessed per inventory organization and period, because each organization keeps its own period. An organization is Green only when it has no pending material or interface transactions, no missing WIP or receiving accounting and no pending cost adjustments (INV-01 to INV-04). An organization the user cannot access, or whose period status cannot be confirmed, is Not Assessed (INV-NS). Report the result per organization and do not roll organizations into one count unless asked.",
+      "review_flag": "Excel wins; flagged for later review",
+      "chars": 541,
+      "est_tokens": 136
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "AP-R02",
+        "AR-R01"
+      ],
+      "conflict_ids": [
+        "C4"
+      ],
+      "app120_item_id": 227,
+      "item_key": "UAI:REFERENCE_ONLY",
+      "title": "Current AP holds and AR unapplied receipts",
+      "module": "AP_AR",
+      "knowledge_type": "SCOPE_POLICY",
+      "source": "APP120_REVISED",
+      "text": "Current AP invoice holds and current AR unapplied or unidentified receipts are current-state data, not selected-period evidence, and they do not block the close by themselves. Two cases are Review items that can make the module Amber: holds that do not allow accounting on invoices dated on or before the period end (AP-R02), and unapplied or unidentified receipts (AR-R01). Other holds, such as payment-only holds, do not drive the close verdict. Always state that these figures are current state.",
+      "review_flag": "Excel wins; flagged for later review",
+      "chars": 498,
+      "est_tokens": 125
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [],
+      "conflict_ids": [],
+      "app120_item_id": 230,
+      "item_key": "UAI:SNAPSHOT_SCOPE",
+      "title": "Historical snapshot and missing-source interpretation",
+      "module": "ALL",
+      "knowledge_type": "SCOPE_POLICY",
+      "source": "APP120_KEPT",
+      "text": "\nAP and AR snapshot tools describe local historical snapshots, not live EBS results. Use only the exact database source, period or as-of date, ledger, company, and configured aging scope returned by the tool. A missing snapshot, stale cache, partial preparation, or unavailable source must be reported explicitly and must never be treated as a zero balance or successful reconciliation.\n",
+      "chars": 387,
+      "est_tokens": 97
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [],
+      "conflict_ids": [],
+      "app120_item_id": 232,
+      "item_key": "UAI:PLAIN_LANGUAGE",
+      "title": "Plain accounting language",
+      "module": "ALL",
+      "knowledge_type": "TERMINOLOGY",
+      "source": "APP120_KEPT",
+      "text": "\nUse concise, plain accounting language for end users. Explain what a returned fact means without exposing tool names, package names, table names, vector identifiers, hidden IDs, credentials, or implementation details. Clearly distinguish factual evidence from published policy guidance and from any suggested investigation step.\n",
+      "chars": 330,
+      "est_tokens": 83
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "N",
+      "excel_ids": [
+        "GL-02",
+        "GL-03"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "TOOL:GL_READINESS",
+      "title": "Gl readiness tool",
+      "module": "GL",
+      "knowledge_type": "TOOL_DESCRIPTION",
+      "source": "APP128_TOOL",
+      "text": "Returns one row per ledger (1003, 5001, 10001) for the period: GL period status, unposted journal count, error-status journal count, unbalanced batch count, GL interface row count, earliest and latest unposted date, the package readiness label and a refresh timestamp. The package labels unposted journals AMBER; under the close rules they are Blockers (GL-02). The interface count includes every row, not only errors. Future-dated and unverified counts are currently always 0. Tested NOV-2026: 2 s. Source: p10 GL Readiness — xxme_gl_summary_pkg.get_summary(period, db_link).",
+      "chars": 576,
+      "est_tokens": 144
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "N",
+      "excel_ids": [
+        "GL-02"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "TOOL:GL_UNPOSTED",
+      "title": "Gl unposted tool",
+      "module": "GL",
+      "knowledge_type": "TOOL_DESCRIPTION",
+      "source": "APP128_TOOL",
+      "text": "Returns one row per unposted journal for the period: ledger, batch, journal name, source, category, effective date, batch balance status, entered and accounted debits and credits, and severity. Use it for journal-level detail behind GL-02 and GL-03. Tested NOV-2026: 11 journals, 0.3 s. Source: p11 Unposted Journals — xxme_gl_unposted_pkg.get_journals(period, db_link).",
+      "chars": 370,
+      "est_tokens": 93
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "N",
+      "excel_ids": [
+        "GL-01",
+        "AP-NS",
+        "AR-NS",
+        "PO-R01",
+        "INV-NS"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "TOOL:PERIOD_STATUS",
+      "title": "Period status tool",
+      "module": "ALL",
+      "knowledge_type": "TOOL_DESCRIPTION",
+      "source": "APP128_TOOL",
+      "text": "Returns the period status (Open, Closed, Future, Never Opened, Permanently Closed) for General Ledger, Payables, Receivables and Purchasing per ledger, and per inventory organization with its pending transaction count. A month offset selects the period (0 = current month, -1 = previous). Use it for GL-01 (subledger periods still open) and for the period-status Not Assessed checks. The matrix function returns HTML for display, so read the structured functions. Fixed Assets periods come from the FA close tool. Tested NOV-2026: under 1 s for the matrix, 4 s for the org details. Source: p60 Period Status — xxme_period_status_pkg.get_statuses / get_period_matrix / get_inv_org_details.",
+      "chars": 688,
+      "est_tokens": 172
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "N",
+      "excel_ids": [
+        "AP-01",
+        "AP-02",
+        "AP-03",
+        "AP-04",
+        "AR-01"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "TOOL:APAR_EXCEPTIONS",
+      "title": "Apar exceptions tool",
+      "module": "AP_AR",
+      "knowledge_type": "TOOL_DESCRIPTION",
+      "source": "APP128_TOOL",
+      "text": "Returns Payables (200) or Receivables (222) accounting-event exceptions for the period, per ledger, operating unit and entity: exception type (Processing/Accounting Error, Accounting Not Final, Not Transferred to GL, Unprocessed Event), event count, transaction count, earliest and latest date, oldest age and the package severity. All four types are Blockers under the close rules. Transactions that never got an accounting event are not included. Pages 20 and 30 show a session-cached copy. Tested NOV-2026: AP 1 CH unprocessed event, AR 0, about 1 s each. Source: p20 / p30 Accounting Exceptions — xxme_ap_ar_detail_pkg.get_summary(application_id 200 or 222, period, db_link).",
+      "chars": 679,
+      "est_tokens": 170
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "N",
+      "excel_ids": [
+        "AP-R02"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "TOOL:AP_HOLDS",
+      "title": "Ap holds tool",
+      "module": "AP",
+      "knowledge_type": "TOOL_DESCRIPTION",
+      "source": "APP128_TOOL",
+      "text": "Current-state AP invoice holds: ledger, operating unit, invoice, supplier, dates, amounts, outstanding amount, hold code, reason, hold age and severity. Not tied to the selected period. It does not yet return whether the hold code allows accounting, so it can support AP-R02 only partly. Deduplicate invoices before totaling outstanding amounts. Tested: 346 hold rows on 281 invoices, 2.5 s. Source: p21 AP Active Holds — xxme_ap_holds_pkg.get_holds(db_link).",
+      "chars": 459,
+      "est_tokens": 115
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "N",
+      "excel_ids": [
+        "AR-R01"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "TOOL:AR_UNAPPLIED",
+      "title": "Ar unapplied tool",
+      "module": "AR",
+      "knowledge_type": "TOOL_DESCRIPTION",
+      "source": "APP128_TOOL",
+      "text": "Current-state open unapplied and unidentified receipts: ledger, operating unit, receipt, customer, receipt and ledger currency, original, applied and unapplied amounts, accounted unapplied amount, age and severity. Not tied to the selected period. Keep receipt currency and ledger currency separate. Tested: 962 rows, 1.7 s. Source: p31 AR Unapplied Receipts — xxme_ar_unapplied_pkg.get_receipts(db_link).",
+      "chars": 405,
+      "est_tokens": 102
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "N",
+      "excel_ids": [
+        "AP-R03",
+        "REC-01"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "TOOL:AP_SNAPSHOT",
+      "title": "Ap snapshot tool",
+      "module": "AP",
+      "knowledge_type": "TOOL_DESCRIPTION",
+      "source": "APP128_TOOL",
+      "text": "A stored AP open-balance snapshot per ledger, company segment and as-of date, at invoice and liability-account level, with open accounted and entered amounts. It is historical, not live. Use only the exact ledger, company and as-of date shown. Amounts are ledger-functional; never total entered amounts across currencies. A period with no snapshot is Not Assessed. Current snapshots: 5001/120 as of 20-NOV-26 and 30-SEP-26, 1003/010 as of 30-SEP-26, none for 10001. Source: p22 AP Trial Balance snapshot — xx_ap_trial_balance_snap (loaded by xx_ap_trial_balance_pkg.populate_snapshot).",
+      "chars": 585,
+      "est_tokens": 147
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "N",
+      "excel_ids": [],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "TOOL:AP_AGING",
+      "title": "Ap aging tool",
+      "module": "AP",
+      "knowledge_type": "TOOL_DESCRIPTION",
+      "source": "APP128_TOOL",
+      "text": "Supplier aging summary (current, 1 year, 2 years, 3+ years, unknown, total, invoice count) and invoice-level aging detail for a loaded AP snapshot. Analysis only; not a close event by itself. Source: p23 AP Snapshot Analysis — xx_ap_trial_balance_pkg.get_ap_aging_by_supplier / get_ap_aging_by_year.",
+      "chars": 299,
+      "est_tokens": 75
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "N",
+      "excel_ids": [
+        "AP-R03",
+        "REC-01"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "TOOL:AP_GL_RECON",
+      "title": "Ap gl recon tool",
+      "module": "AP",
+      "knowledge_type": "TOOL_DESCRIPTION",
+      "source": "APP128_TOOL",
+      "text": "One row per GL liability account for a loaded AP snapshot: AP open accounted amount, GL closing balance, period Payables, revaluation and non-Payables activity, YTD activity, variance (AP open minus GL closing) and AP not transferred to GL. A missing GL balance is unknown, not zero. A variance above materiality is a Blocker (REC-01). Needs a snapshot at the period end. Source: p24 GL AP Reconciliation — xx_ap_trial_balance_pkg.get_ap_gl_reconciliation.",
+      "chars": 456,
+      "est_tokens": 114
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "N",
+      "excel_ids": [
+        "AR-04",
+        "REC-02"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "TOOL:AR_SNAPSHOT",
+      "title": "Ar snapshot tool",
+      "module": "AR",
+      "knowledge_type": "TOOL_DESCRIPTION",
+      "source": "APP128_TOOL",
+      "text": "A stored AR open-item snapshot per ledger, company, period and aging definition, with accounted and entered balances as of the period end, receivable account and a control-account flag (6 receivable control accounts configured). Historical, not live. Aging headings come from the configured bucket. A period with no snapshot is Not Assessed. Current snapshots: 5001/120 OCT-2026 and SEP-2026, 1003/010 SEP-2026, none for 10001. Source: p32 AR Open Balance snapshot — xxme_ar_recon_v2_snap (loaded by xxme_ar_recon_v2_pkg.populate_snapshot).",
+      "chars": 540,
+      "est_tokens": 135
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "N",
+      "excel_ids": [],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "TOOL:AR_AGING",
+      "title": "Ar aging tool",
+      "module": "AR",
+      "knowledge_type": "TOOL_DESCRIPTION",
+      "source": "APP128_TOOL",
+      "text": "Customer aging by configured bucket and open-item detail for a loaded AR snapshot. Analysis only; not a close event by itself. Source: p33 AR Aging Analysis — xxme_ar_recon_v2_pkg.get_aging_by_customer / get_aging_detail.",
+      "chars": 221,
+      "est_tokens": 56
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "N",
+      "excel_ids": [
+        "AR-04",
+        "REC-02"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "TOOL:AR_GL_RECON",
+      "title": "Ar gl recon tool",
+      "module": "AR",
+      "knowledge_type": "TOOL_DESCRIPTION",
+      "source": "APP128_TOOL",
+      "text": "One row per receivable account with open AR for a loaded snapshot: AR open accounted amount, GL beginning balance, GL period net split into Receivables, revaluation and non-Receivables activity, GL ending balance, variance (AR open minus GL ending) and AR not transferred to GL (diagnostic only). Amounts are ledger-functional and debit-positive. A variance above materiality is a Blocker (REC-02, AR-04). Source: p34 GL AR Reconciliation — xxme_ar_recon_v2_pkg.get_gl_reconciliation.",
+      "chars": 484,
+      "est_tokens": 121
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "N",
+      "excel_ids": [
+        "INV-01"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "TOOL:INV_PENDING",
+      "title": "Inv pending tool",
+      "module": "INV",
+      "knowledge_type": "TOOL_DESCRIPTION",
+      "source": "APP128_TOOL",
+      "text": "Per inventory organization and period: period status and pending transaction count, with detail by category (unprocessed material, uncosted material/WSM, pending WIP costing, WSM and landed-cost interfaces, shipping, receiving, pending material, shop-floor moves, incomplete work orders) split into required and recommended. Any required pending transaction is a Blocker for that organization (INV-01). Tested NOV-2026: 0 pending in every organization. Source: p60 / p61 / p62 Inventory pending transactions — xxme_period_status_pkg.get_inv_org_details, xxme_inv_pending_ui_pkg_v2.",
+      "chars": 581,
+      "est_tokens": 146
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "N",
+      "excel_ids": [
+        "INV-02",
+        "INV-03"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "TOOL:COST_SLA",
+      "title": "Cost sla tool",
+      "module": "INV",
+      "knowledge_type": "TOOL_DESCRIPTION",
+      "source": "APP128_TOOL",
+      "text": "Cost Management (inventory, WIP and receiving) accounting-event exceptions for the period, by ledger and organization: processing or accounting errors, accounting not final, not transferred to GL and unprocessed events, with error-level drill-down. Supports INV-02 and INV-03 partly: transactions with no accounting event are not included. Built from an APEX session cache; not tested outside APEX yet. Source: p41 / p42 Cost Management SLA — xxme_exc_cache_pkg_v2, xxme_sla_summary_pkg_v2, xxme_sla_error_drill_pkg_v2.",
+      "chars": 519,
+      "est_tokens": 130
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "N",
+      "excel_ids": [
+        "INV-R02",
+        "REC-03"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "TOOL:INV_GL_RECON",
+      "title": "Inv gl recon tool",
+      "module": "INV",
+      "knowledge_type": "TOOL_DESCRIPTION",
+      "source": "APP128_TOOL",
+      "text": "Per ledger and period reconciliation run: subinventory and intransit value against GL inventory accounts, with GL/SLA variance bridge, per-organization close and data-health status (open period, close-summary difference, missing on-hand data) and run status. Package tolerance is 1.00. A period with no completed run is Not Assessed. Tested: NOV-2026 runs completed for all three ledgers on 06-DEC-26. Source: p73 Inventory Reconciliation — xxme_inv_recon_pkg (runs in xxme_inv_recon_run and snapshot tables).",
+      "chars": 509,
+      "est_tokens": 128
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "N",
+      "excel_ids": [
+        "FA-02",
+        "FA-03",
+        "FA-R01",
+        "REC-04"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "TOOL:FA_CLOSE",
+      "title": "Fa close tool",
+      "module": "FA",
+      "knowledge_type": "TOOL_DESCRIPTION",
+      "source": "APP128_TOOL",
+      "text": "One row per asset book (default CORPORATE books): book period status and close date, whether depreciation ran, depreciation amounts, unaccounted, not-final and not-transferred FA events, GL journals missing or unposted, FA vs GL expense difference, close status and reconciliation status. Use it for FA-02 (depreciation run) and the depreciation part of FA-03 / REC-04. It does not cover mass additions (FA-01) or cost and reserve balances. Tested NOV-2026: 5 books closed, depreciation run, matched, 3.4 s. Source: p71 Fixed Assets Close Status — xxme_fa_close_pkg.get_close_status(period, ledgers, book_class).",
+      "chars": 612,
+      "est_tokens": 153
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "N",
+      "excel_ids": [
+        "FA-03",
+        "REC-04"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "TOOL:FA_BRIDGE",
+      "title": "Fa bridge tool",
+      "module": "FA",
+      "knowledge_type": "TOOL_DESCRIPTION",
+      "source": "APP128_TOOL",
+      "text": "Asset-level depreciation compared with SLA expense lines and posted GL journal lines for one book and period, with mapping status per GL line. Use it to explain an FA-to-GL depreciation difference. Source: p72 Fixed Assets Accounting Bridge — xxme_fa_close_pkg.get_asset_details / get_gl_lines.",
+      "chars": 294,
+      "est_tokens": 74
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "N",
+      "excel_ids": [
+        "CP-01",
+        "CP-R01",
+        "CP-R02",
+        "GL-R01"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "TOOL:CLOSE_PROCESS",
+      "title": "Close process tool",
+      "module": "CP",
+      "knowledge_type": "TOOL_DESCRIPTION",
+      "source": "APP128_TOOL",
+      "text": "Create Accounting runs (Payables, Receivables, Cost Management, Receiving) with request ID, status (Normal, Warning, Error), start and end times, run minutes, mode and transfer/post flags, plus the most recent revaluation and reversal runs per ledger. Covers CP-01 and CP-R01 for Create Accounting only; other close programs and pending/no-manager requests (CP-02) are not covered yet. Tested: under 1 s. Source: p70 Month-End Process Monitor — xxme_process_monitor_pkg.get_ca_executions / get_revaluations / get_reversals.",
+      "chars": 523,
+      "est_tokens": 131
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "N",
+      "excel_ids": [],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "TOOL:DASHBOARD",
+      "title": "Dashboard tool",
+      "module": "ALL",
+      "knowledge_type": "TOOL_DESCRIPTION",
+      "source": "APP128_TOOL",
+      "text": "Overview cards with counts by ledger: General Ledger issues, Payables SLA exceptions, Receivables SLA exceptions, Inventory/Cost Management SLA (on demand). Supporting context only; use the module tools for close decisions. Tested NOV-2026: GL 12, Payables 1, Receivables 0. Source: p1 Month End Dashboard — xxme_dashboard_pkg.get_overview_cards(period, db_link, app_id).",
+      "chars": 371,
+      "est_tokens": 93
+    },
+    {
+      "status": "PLANNED",
+      "mandatory": "N",
+      "excel_ids": [],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "TOOL:CLOSE_KNOWLEDGE",
+      "title": "Close knowledge tool",
+      "module": "ALL",
+      "knowledge_type": "TOOL_DESCRIPTION",
+      "source": "APP128_TOOL",
+      "text": "Searches the published close knowledge (close events, steps, gates, policies and tool descriptions) and returns the matching rules in plain accounting language. Use it before answering readiness, classification or \"what should I do\" questions. It explains rules; it never supplies current numbers. Source: Planned (phase 4/5) — knowledge search over this corpus.",
+      "chars": 362,
+      "est_tokens": 91
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "AP-01",
+        "AP-02",
+        "AP-03",
+        "AP-04",
+        "AP-05",
+        "AP-06",
+        "AP-07",
+        "AP-R01",
+        "AP-R02",
+        "AP-R03",
+        "AP-NS"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "COVERAGE:AP",
+      "title": "App 128 coverage: Accounts Payable",
+      "module": "AP",
+      "knowledge_type": "COVERAGE_STATUS",
+      "source": "COVERAGE_MATRIX_V1",
+      "text": "What app 128 can check today for Accounts Payable (coverage matrix v1, 6 Dec 2026). Checked: AP-03, AP-04, AP-NS. Checked only when a period-end snapshot or run is loaded (otherwise Not Assessed): AP-R03. Partly checked: AP-01 (Finds invoices whose accounting events are unprocessed or in error. Distributions that never got an accounting event (for example, not validated) are not found); AP-02 (Same event-based logic for payments. Payments with no accounting event are not found); AP-07 (There is no catch-all: the status logic must treat any unrecognised exception as a Blocker); AP-R02 (Lists all current holds. It has no \"Accounting Allowed = No\" flag and no period-end date filter). Not checked yet, so Not Assessed: AP-05 invoices without distributions; AP-06 unconfirmed payment batches; AP-R01 future-dated payments. A module with any Not Assessed required check cannot be Green.",
+      "chars": 889,
+      "est_tokens": 223
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "AR-01",
+        "AR-02",
+        "AR-03",
+        "AR-04",
+        "AR-R01",
+        "AR-NS"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "COVERAGE:AR",
+      "title": "App 128 coverage: Accounts Receivable",
+      "module": "AR",
+      "knowledge_type": "COVERAGE_STATUS",
+      "source": "COVERAGE_MATRIX_V1",
+      "text": "What app 128 can check today for Accounts Receivable (coverage matrix v1, 6 Dec 2026). Checked: AR-R01, AR-NS. Checked only when a period-end snapshot or run is loaded (otherwise Not Assessed): AR-04. Partly checked: AR-01 (Event-based. Transactions with no accounting event are not found, and Reporting Level / Context is not used). Not checked yet, so Not Assessed: AR-02 autoinvoice interface errors; AR-03 incomplete transactions. A module with any Not Assessed required check cannot be Green.",
+      "chars": 497,
+      "est_tokens": 125
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "INV-01",
+        "INV-02",
+        "INV-03",
+        "INV-04",
+        "INV-05",
+        "INV-R01",
+        "INV-R02",
+        "INV-NS"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "COVERAGE:INV",
+      "title": "App 128 coverage: Inventory / Costing",
+      "module": "INV",
+      "knowledge_type": "COVERAGE_STATUS",
+      "source": "COVERAGE_MATRIX_V1",
+      "text": "What app 128 can check today for Inventory / Costing (coverage matrix v1, 6 Dec 2026). Checked: INV-01, INV-NS. Checked only when a period-end snapshot or run is loaded (otherwise Not Assessed): INV-R02. Partly checked: INV-02 (Finds WIP events in error or not transferred, and uncosted WIP. WIP transactions with no accounting at all are not found. Not tested live); INV-03 (Same limitation for receiving transactions. Not tested live). Not checked yet, so Not Assessed: INV-04 pending inventory cost adjustments; INV-R01 uninvoiced receipts / accrual reconciliation. N/A: INV-05. A module with any Not Assessed required check cannot be Green.",
+      "chars": 644,
+      "est_tokens": 161
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "FA-01",
+        "FA-02",
+        "FA-03",
+        "FA-R01",
+        "FA-NS"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "COVERAGE:FA",
+      "title": "App 128 coverage: Fixed Assets",
+      "module": "FA",
+      "knowledge_type": "COVERAGE_STATUS",
+      "source": "COVERAGE_MATRIX_V1",
+      "text": "What app 128 can check today for Fixed Assets (coverage matrix v1, 6 Dec 2026). Checked: FA-02. Partly checked: FA-03 (Compares depreciation expense (FA vs SLA vs GL). Cost and reserve balances are not compared to GL); FA-R01 (Finds unaccounted FA events. Pending additions, adjustments or retirements that are not yet processed are not found). Not checked yet, so Not Assessed: FA-01 unposted mass-additions backlog; FA-NS mass-additions source unconfirmed. A module with any Not Assessed required check cannot be Green.",
+      "chars": 521,
+      "est_tokens": 131
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "PO-01",
+        "PO-02",
+        "PO-03",
+        "PO-R01",
+        "PO-R02"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "COVERAGE:PO",
+      "title": "App 128 coverage: Purchasing",
+      "module": "PO",
+      "knowledge_type": "COVERAGE_STATUS",
+      "source": "COVERAGE_MATRIX_V1",
+      "text": "What app 128 can check today for Purchasing (coverage matrix v1, 6 Dec 2026). Checked: PO-R01. Not checked yet, so Not Assessed: PO-01 ap/po accrual reconciliation variance over materiality; PO-02 aged uninvoiced receipts above threshold; PO-03 accrual snapshot older than period end; PO-R02 open pos past need-by date. A module with any Not Assessed required check cannot be Green.",
+      "chars": 382,
+      "est_tokens": 96
+    },
+    {
+      "status": "OUT_OF_SCOPE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "CE-01",
+        "CE-02",
+        "CE-R01"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "COVERAGE:CE",
+      "title": "App 128 coverage: Cash Management",
+      "module": "CE",
+      "knowledge_type": "COVERAGE_STATUS",
+      "source": "COVERAGE_MATRIX_V1",
+      "text": "What app 128 can check today for Cash Management (coverage matrix v1, 6 Dec 2026). Cash Management is out of scope for now: CE-01, CE-02 and CE-R01 are reported as N/A.",
+      "chars": 168,
+      "est_tokens": 42
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "GL-01",
+        "GL-02",
+        "GL-03",
+        "GL-04",
+        "GL-R01"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "COVERAGE:GL",
+      "title": "App 128 coverage: General Ledger",
+      "module": "GL",
+      "knowledge_type": "COVERAGE_STATUS",
+      "source": "COVERAGE_MATRIX_V1",
+      "text": "What app 128 can check today for General Ledger (coverage matrix v1, 6 Dec 2026). Checked: GL-01, GL-02. Partly checked: GL-03 (Error journals and unbalanced batches are found. GL interface rows are counted without an error split, so Journal Import errors can't be told apart); GL-R01 (Revaluation runs are shown. Translation is not checked). Not checked yet, so Not Assessed: GL-04 trial balance out of balance / suspense balances. A module with any Not Assessed required check cannot be Green.",
+      "chars": 495,
+      "est_tokens": 124
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "REC-01",
+        "REC-02",
+        "REC-03",
+        "REC-04",
+        "REC-NS"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "COVERAGE:REC",
+      "title": "App 128 coverage: Subledger-to-GL Reconciliation",
+      "module": "REC",
+      "knowledge_type": "COVERAGE_STATUS",
+      "source": "COVERAGE_MATRIX_V1",
+      "text": "What app 128 can check today for Subledger-to-GL Reconciliation (coverage matrix v1, 6 Dec 2026). Checked only when a period-end snapshot or run is loaded (otherwise Not Assessed): REC-01, REC-02, REC-03. Partly checked: REC-04 (Cost and reserve balances are not tied to GL); REC-NS (There is no single governed control-account mapping or materiality setup across modules). A module with any Not Assessed required check cannot be Green.",
+      "chars": 436,
+      "est_tokens": 109
+    },
+    {
+      "status": "ACTIVE",
+      "mandatory": "Y",
+      "excel_ids": [
+        "CP-01",
+        "CP-02",
+        "CP-R01",
+        "CP-R02"
+      ],
+      "conflict_ids": [],
+      "app120_item_id": null,
+      "item_key": "COVERAGE:CP",
+      "title": "App 128 coverage: Close Process",
+      "module": "CP",
+      "knowledge_type": "COVERAGE_STATUS",
+      "source": "COVERAGE_MATRIX_V1",
+      "text": "What app 128 can check today for Close Process (coverage matrix v1, 6 Dec 2026). Partly checked: CP-01 (Errors are visible for Create Accounting programs only. Transfer to GL, Journal Import, Posting, Cost Manager, Depreciation and AutoInvoice are not covered); CP-R01 (Warnings are visible for Create Accounting programs only); CP-R02 (Run time is shown, but there is no \"abnormally long\" baseline and only Create Accounting is covered). Not checked yet, so Not Assessed: CP-02 pending/inactive request with no manager. A module with any Not Assessed required check cannot be Green.",
+      "chars": 583,
+      "est_tokens": 146
+    }
+  ]
+}

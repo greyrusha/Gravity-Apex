@@ -1,7 +1,7 @@
 page 90 (
-    name: About This App
+    name: Help & Guide
     alias: ABOUT
-    title: About This App — Complete Functional, Business & Technical Guide
+    title: Help & Guide — How to Use This Tool
     appearance {
         pageTemplate: @/standard
         templateOptions: #DEFAULT#
@@ -11,11 +11,11 @@ page 90 (
     }
 
     region about-hero (
-        name: About EBS Customer OU Rollout Workbench
-        title: About This App — EBS Customer OU Rollout Workbench
+        name: How to Use the Customer Rollout Tool
+        title: How to Use the Customer Rollout Tool
         type: staticContent
         source {
-            htmlCode: Complete onboarding guide, business rules, Oracle EBS R12 Public API coverage & scope boundaries, Connected 8-Tab Excel mechanics, deduplication logic, 4-stage validation rulebook, and APEX 26.2 technical architecture.
+            htmlCode: A simple, step-by-step guide to loading customer data, removing duplicates, editing in Excel, and getting Finance sign-off — without touching live Oracle EBS.
         }
         layout {
             sequence: 10
@@ -56,104 +56,133 @@ page 90 (
             type: sqlQuery
             sqlQuery:
                 ```sql
-                select 1 as seq_no, 'XXCR_PROJECTS' as table_name, 'Rollout Project Scope, Source OU & Optional Target OU/BSV' as purpose,
+                with ctx as (
+                  select xxcr_security_pkg.resolve_active_project(
+                           to_number(:P0_PROJECT_ID default null on conversion error),
+                           'Y'
+                         ) as pid
+                    from dual
+                )
+                select 1 as seq_no, 'XXCR_PROJECTS' as table_name, 'Authorized Rollout Projects (Source OU & Optional Target OU/BSV)' as purpose,
                        'HR_OPERATING_UNITS / GL_LEDGERS / XLE_ENTITY_PROFILES' as ebs_mapping,
-                       (select count(*) from xxcr_projects) as total_rows,
-                       (select count(*) from xxcr_projects) as included_rows,
+                       (select count(*) from xxcr_projects p where xxcr_security_pkg.effective_role(p.project_id) is not null) as total_rows,
+                       (select count(*) from xxcr_projects p where xxcr_security_pkg.effective_role(p.project_id) is not null) as included_rows,
                        0 as excluded_rows
-                  from dual
+                  from ctx
                 union all
                 select 2, 'XXCR_EBS_OU_CACHE', 'Cached EBS Operating Units, Legal Entities & Ledgers from @ADG',
                        'HR_OPERATING_UNITS@ADG',
                        (select count(*) from xxcr_ebs_ou_cache),
                        (select count(*) from xxcr_ebs_ou_cache),
                        0
-                  from dual
+                  from ctx
                 union all
                 select 3, 'XXCR_EBS_REF_LOVS', 'Cached EBS Reference LOVs (Terms, Collectors, Cycles, AutoCash, Grouping, Receipt Methods)',
                        'RA_TERMS / AR_COLLECTORS / AR_STATEMENT_CYCLES / AR_RECEIPT_METHODS@ADG',
                        (select count(*) from xxcr_ebs_ref_lovs),
                        (select count(*) from xxcr_ebs_ref_lovs where active_yn = 'Y'),
                        (select count(*) from xxcr_ebs_ref_lovs where active_yn <> 'Y')
-                  from dual
+                  from ctx
                 union all
-                select 4, 'XXCR_STG_CUSTOMERS', 'Tab 1: Staged Customer Accounts & Rolled-Up Credit Profiles',
+                select 4, 'XXCR_STG_CUSTOMERS', 'Tab 1: Staged Customer Accounts & Rolled-Up Credit Profiles (Active Project)',
                        'HZ_PARTIES / HZ_CUST_ACCOUNTS / HZ_CUSTOMER_PROFILES',
-                       (select count(*) from xxcr_stg_customers),
-                       (select count(*) from xxcr_stg_customers where include_yn = 'Y'),
-                       (select count(*) from xxcr_stg_customers where include_yn = 'N')
-                  from dual
+                       (select count(*) from xxcr_stg_customers where project_id = ctx.pid),
+                       (select count(*) from xxcr_stg_customers where project_id = ctx.pid and include_yn = 'Y'),
+                       (select count(*) from xxcr_stg_customers where project_id = ctx.pid and include_yn = 'N')
+                  from ctx
                 union all
-                select 5, 'XXCR_STG_SITES', 'Tab 2: Staged Locations, Account Sites & RA_ADDRESSES_HZ DFFs',
+                select 5, 'XXCR_STG_SITES', 'Tab 2: Staged Locations, Account Sites & RA_ADDRESSES_HZ DFFs (Active Project)',
                        'HZ_LOCATIONS / HZ_PARTY_SITES / HZ_CUST_ACCT_SITES_ALL',
-                       (select count(*) from xxcr_stg_sites),
-                       (select count(*) from xxcr_stg_sites where include_yn = 'Y'),
-                       (select count(*) from xxcr_stg_sites where include_yn = 'N')
-                  from dual
+                       (select count(*) from xxcr_stg_sites where project_id = ctx.pid),
+                       (select count(*) from xxcr_stg_sites where project_id = ctx.pid and include_yn = 'Y'),
+                       (select count(*) from xxcr_stg_sites where project_id = ctx.pid and include_yn = 'N')
+                  from ctx
                 union all
-                select 6, 'XXCR_STG_SITE_USES', 'Tab 3: Staged Site Uses, GL, Tax Reg, AWP-GENIE Rep & Bill-To AR Controls',
+                select 6, 'XXCR_STG_SITE_USES', 'Tab 3: Staged Site Uses, GL, Tax Reg, AWP-GENIE Rep & Bill-To AR Controls (Active Project)',
                        'HZ_CUST_SITE_USES_ALL / HZ_CUSTOMER_PROFILES / GL_CODE_COMBINATIONS',
-                       (select count(*) from xxcr_stg_site_uses),
-                       (select count(*) from xxcr_stg_site_uses where include_yn = 'Y'),
-                       (select count(*) from xxcr_stg_site_uses where include_yn = 'N')
-                  from dual
+                       (select count(*) from xxcr_stg_site_uses where project_id = ctx.pid),
+                       (select count(*) from xxcr_stg_site_uses where project_id = ctx.pid and include_yn = 'Y'),
+                       (select count(*) from xxcr_stg_site_uses where project_id = ctx.pid and include_yn = 'N')
+                  from ctx
                 union all
-                select 7, 'XXCR_STG_CONTACTS', 'Tab 4: Staged Customer & Site Contact Roles, Email, Phone, Mobile & Fax',
+                select 7, 'XXCR_STG_CONTACTS', 'Tab 4: Staged Customer & Site Contact Roles, Email, Phone, Mobile & Fax (Active Project)',
                        'HZ_CUST_ACCOUNT_ROLES / HZ_ORG_CONTACTS / HZ_CONTACT_POINTS',
-                       (select count(*) from xxcr_stg_contacts),
-                       (select count(*) from xxcr_stg_contacts where include_yn = 'Y'),
-                       (select count(*) from xxcr_stg_contacts where include_yn = 'N')
-                  from dual
+                       (select count(*) from xxcr_stg_contacts where project_id = ctx.pid),
+                       (select count(*) from xxcr_stg_contacts where project_id = ctx.pid and include_yn = 'Y'),
+                       (select count(*) from xxcr_stg_contacts where project_id = ctx.pid and include_yn = 'N')
+                  from ctx
                 union all
-                select 8, 'XXCR_STG_PROFILE_AMTS', 'Tab 5: Multi-Currency Bill-To Credit Limits (AUD, USD, NZD, EUR)',
+                select 8, 'XXCR_STG_PROFILE_AMTS', 'Tab 5: Multi-Currency Bill-To Credit Limits (AUD, USD, NZD, EUR) (Active Project)',
                        'HZ_CUST_PROFILE_AMTS (HZ_CUSTOMER_PROFILE_V2PUB)',
-                       (select count(*) from xxcr_stg_profile_amts),
-                       (select count(*) from xxcr_stg_profile_amts where include_yn = 'Y'),
-                       (select count(*) from xxcr_stg_profile_amts where include_yn = 'N')
-                  from dual
+                       (select count(*) from xxcr_stg_profile_amts where project_id = ctx.pid),
+                       (select count(*) from xxcr_stg_profile_amts where project_id = ctx.pid and include_yn = 'Y'),
+                       (select count(*) from xxcr_stg_profile_amts where project_id = ctx.pid and include_yn = 'N')
+                  from ctx
                 union all
-                select 9, 'XXCR_STG_ACCT_RELATES', 'Tab 6: OU-Striped Cross-Account Relationships (Bill-To / Ship-To / Reciprocal)',
+                select 9, 'XXCR_STG_ACCT_RELATES', 'Tab 6: OU-Striped Cross-Account Relationships (Active Project)',
                        'HZ_CUST_ACCT_RELATE_ALL (HZ_CUST_ACCOUNT_V2PUB)',
-                       (select count(*) from xxcr_stg_acct_relates),
-                       (select count(*) from xxcr_stg_acct_relates where include_yn = 'Y'),
-                       (select count(*) from xxcr_stg_acct_relates where include_yn = 'N')
-                  from dual
+                       (select count(*) from xxcr_stg_acct_relates where project_id = ctx.pid),
+                       (select count(*) from xxcr_stg_acct_relates where project_id = ctx.pid and include_yn = 'Y'),
+                       (select count(*) from xxcr_stg_acct_relates where project_id = ctx.pid and include_yn = 'N')
+                  from ctx
                 union all
-                select 10, 'XXCR_STG_PAYMENT_INSTR', 'Tab 7: OU Masked Payment Instruments & AR Receipt Methods (Zero Raw PII)',
+                select 10, 'XXCR_STG_PAYMENT_INSTR', 'Tab 7: OU Masked Payment Instruments & AR Receipt Methods (Active Project)',
                        'IBY_EXTERNAL_PAYERS_ALL / IBY_PMT_INSTR_USES_ALL / RA_CUST_RECEIPT_METHODS',
-                       (select count(*) from xxcr_stg_payment_instr),
-                       (select count(*) from xxcr_stg_payment_instr where include_yn = 'Y'),
-                       (select count(*) from xxcr_stg_payment_instr where include_yn = 'N')
-                  from dual
+                       (select count(*) from xxcr_stg_payment_instr where project_id = ctx.pid),
+                       (select count(*) from xxcr_stg_payment_instr where project_id = ctx.pid and include_yn = 'Y'),
+                       (select count(*) from xxcr_stg_payment_instr where project_id = ctx.pid and include_yn = 'N')
+                  from ctx
                 union all
-                select 11, 'XXCR_DUPLICATES', 'Activity-Ranked Duplicate Pairs (Customer, Site, Site Use & Contact)',
+                select 11, 'XXCR_DUPLICATES', 'Activity-Ranked Duplicate Pairs (Customer, Site, Site Use & Contact) (Active Project)',
                        'UTL_MATCH + AR_PAYMENT_SCHEDULES_ALL + OE_ORDER_LINES_ALL',
-                       (select count(*) from xxcr_duplicates),
-                       (select count(*) from xxcr_duplicates where resolution_action = 'OPEN'),
-                       (select count(*) from xxcr_duplicates where resolution_action <> 'OPEN')
-                  from dual
+                       (select count(*) from xxcr_duplicates where project_id = ctx.pid),
+                       (select count(*) from xxcr_duplicates where project_id = ctx.pid and resolution_action = 'OPEN'),
+                       (select count(*) from xxcr_duplicates where project_id = ctx.pid and resolution_action <> 'OPEN')
+                  from ctx
                 union all
-                select 12, 'XXCR_VAL_ERRORS', '4-Stage Pre-API Validation Errors & Warnings',
+                select 12, 'XXCR_VAL_ERRORS', '4-Stage Pre-API Validation Errors & Warnings (Active Project)',
                        'Stages 1..4 Structural, Hierarchy, Target BSV & TCA Guard',
-                       (select count(*) from xxcr_val_errors),
-                       (select count(*) from xxcr_val_errors where severity = 'ERROR'),
-                       (select count(*) from xxcr_val_errors where severity = 'WARNING')
-                  from dual
+                       (select count(*) from xxcr_val_errors where project_id = ctx.pid),
+                       (select count(*) from xxcr_val_errors where project_id = ctx.pid and severity = 'ERROR'),
+                       (select count(*) from xxcr_val_errors where project_id = ctx.pid and severity = 'WARNING')
+                  from ctx
                 union all
-                select 13, 'XXCR_XLS_IMPORTS', 'Connected 8-Tab Excel Upload Sessions & BLOB Archive',
-                       'APEX_DATA_PARSER Workbook Upload Audit',
-                       (select count(*) from xxcr_xls_imports),
-                       (select count(*) from xxcr_xls_imports where status = 'APPLIED'),
-                       0
-                  from dual
+                select 13, 'XXCR_XLS_IMPORTS', 'Workbook 2 (Master Data .xlsx) Upload Sessions & BLOB Archive (Active Project)',
+                       'APEX_DATA_PARSER Workbook 2 Upload Audit',
+                       (select count(*) from xxcr_xls_imports where project_id = ctx.pid),
+                       (select count(*) from xxcr_xls_imports where project_id = ctx.pid and status in ('APPLIED', 'APPLIED_WITH_ERRORS')),
+                       (select count(*) from xxcr_xls_imports where project_id = ctx.pid and status not in ('APPLIED', 'APPLIED_WITH_ERRORS'))
+                  from ctx
                 union all
-                select 14, 'XXCR_XLS_DELTAS', 'Cell-by-Cell Excel Edits & Cascaded Exclusion Audit Trail',
-                       'Old Value vs. New Value & CASCADE_EXCLUDE Log',
-                       (select count(*) from xxcr_xls_deltas),
-                       (select count(*) from xxcr_xls_deltas where applied_yn = 'Y'),
+                select 14, 'XXCR_XLS_DELTAS', 'Cell-by-Cell Master Excel Edits, Errors & Cascade Audit Trail (Active Project)',
+                       'Old Value vs. New Value, ERROR & CASCADE_EXCLUDE Log',
+                       (select count(*) from xxcr_xls_deltas where project_id = ctx.pid),
+                       (select count(*) from xxcr_xls_deltas where project_id = ctx.pid and applied_yn = 'Y'),
+                       (select count(*) from xxcr_xls_deltas where project_id = ctx.pid and applied_yn = 'N')
+                  from ctx
+                union all
+                select 15, 'XXCR_STG_EDIT_LOG', 'Append-Only User Edit History Across All 7 Entities (Maker-Checker SoD)',
+                       'Staging BIU Triggers -> Maker-Checker Row Lock',
+                       (select count(*) from xxcr_stg_edit_log where project_id = ctx.pid),
+                       (select count(*) from xxcr_stg_edit_log where project_id = ctx.pid),
                        0
-                  from dual
+                  from ctx
+                union all
+                select 16, 'XXCR_DUP_IMPORTS', 'Workbook 1 (Duplicate Review .xlsx) Upload & Reversible Merge Sessions',
+                       'APEX_DATA_PARSER Workbook 1 Reversible Merge Audit',
+                       (select count(*) from xxcr_dup_imports where project_id = ctx.pid),
+                       (select count(*) from xxcr_dup_imports where project_id = ctx.pid and status in ('MERGED', 'MERGED_WITH_ERRORS')),
+                       (select count(*) from xxcr_dup_imports where project_id = ctx.pid and status not in ('MERGED', 'MERGED_WITH_ERRORS'))
+                  from ctx
+                union all
+                select 17, 'XXCR_AI_DUP_SUGGESTIONS', 'Optional AWS Bedrock (Claude Opus 5.5) Advisory Duplicate Verdicts',
+                       'XXCR_AI_PKG Pass 2A (SQL+AI) & Pass 2B (AI_ONLY)',
+                       (select count(*) from xxcr_ai_dup_suggestions where project_id = ctx.pid),
+                       (select count(*) from xxcr_ai_dup_suggestions where project_id = ctx.pid and status in ('NEW', 'APPLIED', 'RULE')),
+                       (select count(*) from xxcr_ai_dup_suggestions where project_id = ctx.pid and status not in ('NEW', 'APPLIED', 'RULE'))
+                  from ctx
                 ```
+            pageItemsToSubmit: P0_PROJECT_ID
         }
         layout {
             sequence: 10
@@ -187,7 +216,7 @@ page 90 (
             visibility: primary
             view {
                 default: grid
-                rowsPerPage: 15
+                rowsPerPage: 20
             }
             singleRowView {
                 displayedColumns: true
@@ -371,83 +400,38 @@ page 90 (
     )
 
     region tab-dedup-guide (
-        name: 4. Deduplication & Survivor Engine
-        title: 4. Deduplication & Survivor Engine
+        name: 4. How Duplicate Checks Work
+        title: 4. How Duplicate Checks Work
         type: staticContent
         source {
             htmlCode:
                 ```html
                 <div class="xxcr-doc">
-                  <h2>How Duplicate Detection &amp; Activity-Ranked Survivorship Work</h2>
+                  <h2>How We Find &amp; Clean Up Duplicates</h2>
                   <p>
-                    In Oracle EBS, most real-world master data duplication is <strong>not</strong> at the Customer Account header — it is concentrated in <strong>Addresses/Sites</strong>, <strong>Site Uses (<span class="xxcr-code">BILL_TO</span> / <span class="xxcr-code">SHIP_TO</span>)</strong>, and <strong>Site Contacts</strong>. Every staging row on Tabs 1, 2, 3, and 4 is stamped with an explicit <strong><span class="xxcr-code">Dup Role</span></strong> so reviewers can see the Golden record immediately:
+                    Most duplicate records happen in <strong>Addresses</strong>, <strong>Billing/Shipping Sites</strong>, and <strong>Contacts</strong> rather than customer headers. The tool automatically compares activity and marks the best record to keep:
                   </p>
                   <ul>
-                    <li><span class="xxcr-badge xxcr-b-green">UNIQUE</span> — No open duplicate exists for this record.</li>
-                    <li><span class="xxcr-badge xxcr-b-blue">SURVIVOR (N dup)</span> — Ranked #1 active "Golden" record in a duplicate cluster (keep <span class="xxcr-code">Include = Y</span>).</li>
-                    <li><span class="xxcr-badge xxcr-b-amber">DUPLICATE -&gt; SITE-xxxxx</span> — Redundant record pointing directly to its Golden Survivor (candidate for <span class="xxcr-code">Include = N</span>).</li>
+                    <li><span class="xxcr-badge xxcr-b-green">UNIQUE</span> — No duplicate found.</li>
+                    <li><span class="xxcr-badge xxcr-b-blue">SURVIVOR</span> — The main record with the most recent activity or open balance (keep <span class="xxcr-code">Include = Y</span>).</li>
+                    <li><span class="xxcr-badge xxcr-b-amber">DUPLICATE</span> — A possible repeat of the main record (candidate to remove).</li>
                   </ul>
+                  <p><strong>Important Protection:</strong> <strong>MACHINES</strong> and <strong>AFTERMARKET</strong> accounts are kept separate and are <strong>never</strong> treated as duplicates of each other.</p>
                 
-                  <h3>Mandatory Business Rule: <span class="xxcr-code">MACHINES</span> vs. <span class="xxcr-code">AFTERMARKET</span> Split Protection</h3>
-                  <p>
-                    In Terex Australia, customers frequently have two separate Customer Accounts — one with <span class="xxcr-code">ACCOUNT_NAME = 'MACHINES'</span> (Capital Equipment sales) and one with <span class="xxcr-code">ACCOUNT_NAME = 'AFTERMARKET'</span> (Parts &amp; Service), sometimes even under separate <span class="xxcr-code">PARTY_ID</span>s. The deduplication engine enforces <span class="xxcr-code">UPPER(TRIM(c1.TGT_ACCOUNT_NAME)) = UPPER(TRIM(c2.TGT_ACCOUNT_NAME))</span> so <strong><span class="xxcr-code">MACHINES</span> and <span class="xxcr-code">AFTERMARKET</span> accounts are NEVER flagged or collapsed as duplicates</strong>.
-                  </p>
-                
-                  <h3>Mathematical Survivor Ranking Priority (Highest Priority Wins <span class="xxcr-code">SURVIVOR</span>)</h3>
-                  <table class="xxcr-tbl">
-                    <thead>
-                      <tr>
-                        <th>Entity Level</th>
-                        <th>Matching Criteria</th>
-                        <th>Survivor Ranking Order (<span class="xxcr-code">#1 = SURVIVOR</span>)</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr>
-                        <td><strong>1. Address / Site</strong><br><span class="xxcr-code">ADDRESS_SITE</span></td>
-                        <td>Same Customer Account + same Country, City &amp; Postcode + exact normalized street key OR Jaro-Winkler street similarity &ge; 92%.</td>
-                        <td>
-                          1) Highest absolute <strong>Site Open AR</strong> (<span class="xxcr-code">SRC_OPEN_AR_AMT</span>)<br>
-                          2) Highest <strong>36m AR Invoices + Open Sales Orders</strong> (<span class="xxcr-code">SRC_TRX_CNT_RECENT + SRC_OPEN_SO_CNT</span>)<br>
-                          3) Has <span class="xxcr-code">Primary = Y</span> child Site Use<br>
-                          4) Most recent <strong>Last Activity Date</strong> (<span class="xxcr-code">SRC_LAST_TRX_DATE</span>)
-                        </td>
-                      </tr>
-                      <tr>
-                        <td><strong>2. Site Use</strong><br><span class="xxcr-code">SITE_USE</span></td>
-                        <td>Same Customer Account + same <span class="xxcr-code">SITE_USE_CODE</span> (<span class="xxcr-code">BILL_TO</span> or <span class="xxcr-code">SHIP_TO</span>) on the same Site OR across duplicate Sites at the same physical address.</td>
-                        <td>
-                          1) Highest absolute <strong>Site-Use Open AR</strong><br>
-                          2) Highest <strong>36m Invoices + Open Sales Orders</strong> on that Site Use<br>
-                          3) <span class="xxcr-code">TGT_PRIMARY_FLAG = 'Y'</span><br>
-                          4) Highest <strong>Overall Credit Limit</strong> &amp; latest Activity Date
-                        </td>
-                      </tr>
-                      <tr>
-                        <td><strong>3. Contact on Site</strong><br><span class="xxcr-code">CONTACT</span></td>
-                        <td>Same Customer Account + same Site + identical normalized Email Address or First/Last Name.</td>
-                        <td>
-                          1) <span class="xxcr-code">TGT_PRIMARY_FLAG = 'Y'</span><br>
-                          2) Has Email Address populated<br>
-                          3) Has Phone Number populated
-                        </td>
-                      </tr>
-                      <tr>
-                        <td><strong>4. Customer Account</strong><br><span class="xxcr-code">CUSTOMER</span></td>
-                        <td>Same <span class="xxcr-code">TGT_ACCOUNT_NAME</span> business stream + exact Tax Reference OR Jaro-Winkler normalized Party Name similarity &ge; 88%.</td>
-                        <td>
-                          1) Highest absolute <strong>Account Open AR</strong><br>
-                          2) Highest <strong>36m AR Invoice Count</strong><br>
-                          3) Highest <strong>Overall Credit Limit</strong> &amp; latest Invoice Date
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                
-                  <h3>How the 1-Click <span class="xxcr-code">Auto-Exclude $0-AR / 0-Open-SO Duplicates</span> Button Works</h3>
-                  <p>
-                    Available on both <strong>Page 10</strong> and <strong>Page 40</strong>, this action safely auto-excludes open <span class="xxcr-code">ADDRESS_SITE</span>, <span class="xxcr-code">SITE_USE</span>, and <span class="xxcr-code">CONTACT</span> duplicates <strong>only when <span class="xxcr-code">Open AR = $0.00</span> AND <span class="xxcr-code">Open Sales Orders = 0</span></strong>, cascading site exclusions automatically. Any duplicate carrying non-zero Open AR or an open in-flight Sales Order (and all Customer-level duplicates) remains untouched for manual business decision (<span class="xxcr-code">EXCLUDE_DUPLICATE</span>, <span class="xxcr-code">REUSE_EXISTING</span>, or <span class="xxcr-code">KEEP_BOTH_OVERRIDE</span>).
-                  </p>
+                  <h3>4 Simple Steps on "2. Find Duplicates"</h3>
+                  <ol>
+                    <li><strong>Click "1. Scan for Duplicates":</strong> Finds exact and similar customer names, addresses, billing/shipping sites, and contacts.</li>
+                    <li><strong>Optional — Click "2. Run Optional AI Check (Background)":</strong> Asks AI for a second opinion and to catch tricky look-alike matches. AI only gives advice — it never changes your data on its own, and personal contacts or bank/payment info are never sent to AI.</li>
+                    <li><strong>Click "3. Download Duplicate Excel (.xlsx)":</strong> Open Tabs 1–3 and review the yellow <strong>Final_User_Decision</strong> column. Unresolved pairs start as <span class="xxcr-code">OPEN</span>. Recommendations appear only in <strong>Recommended_Decision</strong>. To apply a recommendation, change the row from <span class="xxcr-code">OPEN</span> to that choice in <strong>Final_User_Decision</strong>, then upload the workbook.
+                      <ul>
+                        <li><span class="xxcr-code">EXCLUDE_DUPLICATE</span> — Remove the duplicate record.</li>
+                        <li><span class="xxcr-code">REUSE_SURVIVOR_ADDRESS</span> — (Tab 2 addresses only) Keep the site using the main address instead.</li>
+                        <li><span class="xxcr-code">KEEP_BOTH</span> — They are not duplicates; keep both.</li>
+                        <li><span class="xxcr-code">OPEN</span> — Undecided (or undo an earlier choice).</li>
+                      </ul>
+                    </li>
+                    <li><strong>Upload Your Excel File:</strong> Drop the saved file into Step 4 and click <strong>Upload &amp; Apply My Choices</strong>. Only changed rows are updated, and any choice can be undone later by switching it back to <span class="xxcr-code">OPEN</span> and uploading again.</li>
+                  </ol>
                 </div>
                 ```
         }
@@ -467,8 +451,8 @@ page 90 (
     )
 
     region tab-ebs-tca (
-        name: 2. EBS R12 TCA & Extract Scope
-        title: 2. EBS R12 TCA & Extract Scope
+        name: 2. How EBS Data Is Copied (Reference)
+        title: 2. How EBS Data Is Copied (Reference)
         type: staticContent
         source {
             htmlCode:
@@ -592,9 +576,9 @@ page 90 (
                     </ul>
                   </div>
                 
-                  <h2>How the AWP (<span class="xxcr-code">Segment 7</span>) Scope Discovery Works</h2>
+                  <h2>How the AWP (<span class="xxcr-code">Segment 7</span>) Scope Discovery &amp; Dynamic BSV Resolution Work</h2>
                   <p>
-                    During extraction (<span class="xxcr-code">XXCR_ROLLOUT_PKG.EXTRACT_PROJECT_DATA</span>), a single remote <span class="xxcr-code">/*+ DRIVING_SITE(su) */</span> query executes directly on <span class="xxcr-code">@ADG</span> to discover every Customer, Site, and Site Use in the Source OU with activity matching the Product Line Segment 7 regex (default <span class="xxcr-code">^1[0-9]{3}$</span> for AWP / Aerials <span class="xxcr-code">1000–1999</span>) across <strong>three live EBS transaction streams</strong>:
+                    <strong>Chart of Accounts Scope Note:</strong> Terex's 9-segment COA uses <span class="xxcr-code">SEGMENT7</span> for Product Line (default regex <span class="xxcr-code">^1[0-9]{3}$</span> for AWP / Aerials <span class="xxcr-code">1000–1999</span>; use <span class="xxcr-code">.*</span> for all product lines), whereas the Balancing Segment (<span class="xxcr-code">GL_BALANCING</span>) position is resolved dynamically per Chart of Accounts from <span class="xxcr-code">FND_SEGMENT_ATTRIBUTE_VALUES@ADG</span> (fail-closed <span class="xxcr-code">ORA-20540</span> if unresolvable). During extraction (<span class="xxcr-code">XXCR_ROLLOUT_PKG.EXTRACT_PROJECT_DATA</span>), a single remote <span class="xxcr-code">/*+ DRIVING_SITE(su) */</span> query executes directly on <span class="xxcr-code">@ADG</span> across <strong>three live EBS transaction streams</strong>:
                   </p>
                   <div class="xxcr-grid">
                     <div class="xxcr-card">
@@ -635,85 +619,55 @@ page 90 (
     )
 
     region tab-excel-guide (
-        name: 3. Connected Excel & Cascading
-        title: 3. Connected Excel & Cascading
+        name: 3. How Excel Editing Works
+        title: 3. How Excel Editing Works
         type: staticContent
         source {
             htmlCode:
                 ```html
                 <div class="xxcr-doc">
-                  <h2>Why There Is Only ONE Connected 8-Tab Excel Workbook</h2>
+                  <h2>Editing in Excel — Simple Rules</h2>
                   <p>
-                    Individual single-grid Excel downloads are intentionally disabled across all Interactive Grids so business reviewers never circulate disconnected single-table spreadsheets. Instead, clicking <strong>Download Connected 8-Tab Workbook (.xlsx)</strong> streams a native ECMA-376 OpenXML workbook containing an Executive Summary plus all 7 customer master &amp; API child hierarchy levels linked together by live Excel formulas and validated EBS dropdowns (backed by hidden sheet <span class="xxcr-code">9_EBS_LOVs</span>).
+                    All customer tables inside the app are <strong>View-Only</strong> so your Excel spreadsheet and the app never get out of sync. Make duplicate choices in the <strong>Duplicate Excel File</strong> (on <strong>2. Find Duplicates</strong>) and edit customer details in the <strong>Customer Excel File</strong> (on <strong>4. Customer List &amp; Excel</strong>).
+                  </p>
+                  <p>
+                    <strong>Multi-User Safety Notice:</strong> Both pages show a live status banner if another editor recently downloaded the Excel and has not uploaded it yet, and pop up a heads-up warning before a second editor downloads. View-Only downloads never trigger this notice, and the notice clears automatically when the file is uploaded (or when the editor or an Admin clicks <strong>Clear Editing Notice</strong>).
                   </p>
                 
+                  <div class="xxcr-grid">
+                    <div class="xxcr-card">
+                      <h4><span class="xxcr-badge xxcr-b-gold">Yellow Cells</span> — Include (Y / N)</h4>
+                      <p>Change <strong>Y</strong> to <strong>N</strong> on Tab 1 (Customers) to remove a customer. Excel automatically crosses out all of that customer's addresses, billing/shipping sites, and contacts on the other tabs.</p>
+                    </div>
+                    <div class="xxcr-card">
+                      <h4>White Cells — Editable Fields</h4>
+                      <p>Type your updates or pick from the dropdowns. Leaving a cell blank keeps its existing value. To wipe a cell completely blank, type <span class="xxcr-code">#CLEAR#</span>.</p>
+                    </div>
+                    <div class="xxcr-card">
+                      <h4><span class="xxcr-badge xxcr-b-blue">Blue Cells</span> — Auto-Calculated</h4>
+                      <p>These are automatic Excel formulas (names, totals, crossed-out status). Do not type over blue cells, and do not edit cells <strong>B1</strong> or <strong>B2</strong> on the first summary tab.</p>
+                    </div>
+                  </div>
+                
+                  <h3>What Each Tab Contains</h3>
                   <table class="xxcr-tbl">
                     <thead>
                       <tr>
-                        <th>Worksheet Tab</th>
-                        <th>Contents &amp; Purpose</th>
-                        <th>Live Formula &amp; Dropdown Connections</th>
+                        <th>Tab</th>
+                        <th>What You Will See</th>
                       </tr>
                     </thead>
                     <tbody>
-                      <tr>
-                        <td><strong><span class="xxcr-code">0_Rollout_Summary</span></strong></td>
-                        <td>Executive KPI scorecard &amp; instructions showing Total Extracted, Effective Included (<span class="xxcr-code">Y</span>), Effective Excluded (<span class="xxcr-code">N</span>), and % Included across all 7 entities.</td>
-                        <td>Live <span class="xxcr-code">COUNTA</span> / <span class="xxcr-code">COUNTIF</span> formulas recalculate instantly as you exclude rows on Tabs 1–7.</td>
-                      </tr>
-                      <tr>
-                        <td><strong><span class="xxcr-code">1_Customers</span></strong></td>
-                        <td>Customer Accounts, Party/Account Names (<span class="xxcr-code">MACHINES</span> / <span class="xxcr-code">AFTERMARKET</span>), Tax ID, Collector, Payment Term, Credit Currency, Overall &amp; Order Credit Limits, Open AR, 36m Trx Count, and Dup Role.</td>
-                        <td>Master parent sheet. Setting <span class="xxcr-code">Include (Y/N) = N</span> in Column B cascades to all 6 child sheets below.</td>
-                      </tr>
-                      <tr>
-                        <td><strong><span class="xxcr-code">2_Addresses_Sites</span></strong></td>
-                        <td>Physical Addresses &amp; Account Sites, Dup Role (<span class="xxcr-code">SURVIVOR</span> vs. <span class="xxcr-code">DUPLICATE</span>), Site Activity, Country, Street, City, State, Postcode, plus DFFs (<strong>Sales Currency</strong>, <strong>Denied Party Hold</strong>, <strong>3rd Party Name</strong>).</td>
-                        <td><span class="xxcr-code">INDEX/MATCH</span> pulls parent Customer <span class="xxcr-code">Include (Y/N)</span> &amp; Party Name from <span class="xxcr-code">1_Customers</span>. Setting <span class="xxcr-code">Site Include = N</span> cascades to Tabs 3, 4, 5 &amp; 7.</td>
-                      </tr>
-                      <tr>
-                        <td><strong><span class="xxcr-code">3_Site_Uses_GL</span></strong></td>
-                        <td>Primary &amp; secondary Site Uses, Location Codes, Primary Flag, Credit Limits, Order Type, Price List, Warehouse, 9-segment GL Accounts, <strong>Site Tax Reg</strong>, <strong>AWP - GENIE Rep</strong>, <span class="xxcr-code">Ship Via</span>, and Bill-To Statement/AutoCash/Grouping controls.</td>
-                        <td><span class="xxcr-code">INDEX/MATCH</span> links to both <span class="xxcr-code">1_Customers</span> and <span class="xxcr-code">2_Addresses_Sites</span>; EBS LOV dropdowns validate Terms, Warehouses, Price Lists, Cycles &amp; Rules.</td>
-                      </tr>
-                      <tr>
-                        <td><strong><span class="xxcr-code">4_Contacts</span></strong></td>
-                        <td>Customer &amp; Site Contact Persons, First/Last Name, Job Title, Department, Primary Flag, Email Address, Phone Number, <strong>Mobile Number</strong>, and <strong>Fax Number</strong>.</td>
-                        <td><span class="xxcr-code">INDEX/MATCH</span> links to parent Customer and optional parent Site so excluded accounts/sites automatically exclude their contacts.</td>
-                      </tr>
-                      <tr>
-                        <td><strong><span class="xxcr-code">5_Multi_Curr_Credit</span></strong></td>
-                        <td>Multi-Currency Bill-To Credit Limits (<span class="xxcr-code">HZ_CUST_PROFILE_AMTS</span>) per Currency (<span class="xxcr-code">AUD</span>, <span class="xxcr-code">USD</span>, <span class="xxcr-code">NZD</span>, <span class="xxcr-code">EUR</span>), Overall Limit &amp; Order Limit.</td>
-                        <td><span class="xxcr-code">INDEX/MATCH</span> cascades exclusion from parent Customer and parent <span class="xxcr-code">BILL_TO</span> Site Use (<span class="xxcr-code">3_Site_Uses_GL</span>).</td>
-                      </tr>
-                      <tr>
-                        <td><strong><span class="xxcr-code">6_Acct_Relationships</span></strong></td>
-                        <td>OU-Striped Cross-Account Relationships (<span class="xxcr-code">HZ_CUST_ACCT_RELATE_ALL</span>) with <span class="xxcr-code">Bill-To Y/N</span>, <span class="xxcr-code">Ship-To Y/N</span>, and <span class="xxcr-code">Reciprocal Y/N</span> flags.</td>
-                        <td><span class="xxcr-code">INDEX/MATCH</span> links to <span class="xxcr-code">1_Customers</span>; flags whether the Related Account is also in rollout scope.</td>
-                      </tr>
-                      <tr>
-                        <td><strong><span class="xxcr-code">7_Payment_Instr</span></strong></td>
-                        <td>OU Payment Instruments &amp; Receipt Methods (<span class="xxcr-code">IBY</span> masked bank/card assignments &amp; <span class="xxcr-code">RA_CUST_RECEIPT_METHODS</span>), Primary Flag, Preference Order &amp; Target Receipt Method.</td>
-                        <td><span class="xxcr-code">INDEX/MATCH</span> cascades exclusion from parent Customer and optional Bill-To Site Use; dropdown validates Target Receipt Method.</td>
-                      </tr>
+                      <tr><td><strong>0_Rollout_Summary</strong></td><td>Quick instructions and live counts of how many rows you are keeping vs. removing.</td></tr>
+                      <tr><td><strong>1_Customers</strong></td><td>Customer names, account numbers, tax IDs, payment terms, and credit limits.</td></tr>
+                      <tr><td><strong>2_Addresses_Sites</strong></td><td>Street addresses, cities, countries, and site-level flags.</td></tr>
+                      <tr><td><strong>3_Site_Uses_GL</strong></td><td>Billing &amp; shipping locations, warehouses, price lists, tax codes, and GL accounts.</td></tr>
+                      <tr><td><strong>4_Contacts</strong></td><td>Contact names, emails, phone numbers, mobile numbers, and fax numbers.</td></tr>
+                      <tr><td><strong>5_Multi_Curr_Credit</strong></td><td>Extra currency credit limits (for customers billed in more than one currency).</td></tr>
+                      <tr><td><strong>6_Acct_Relationships</strong></td><td>Links between related customer accounts (for example, Head Office paying for branches).</td></tr>
+                      <tr><td><strong>7_Payment_Instr</strong></td><td>Receipt methods and masked payment references (no sensitive full bank/card numbers).</td></tr>
                     </tbody>
                   </table>
-                
-                  <h2>Visual Cell Color Legend &amp; Cascading Rules</h2>
-                  <div class="xxcr-grid">
-                    <div class="xxcr-card">
-                      <h4><span class="xxcr-badge xxcr-b-gold">Soft Gold Cells (Col B)</span></h4>
-                      <p><strong>Editable <span class="xxcr-code">Include (Y/N)</span> Dropdowns:</strong> Change from <span class="xxcr-code">Y</span> to <span class="xxcr-code">N</span> to exclude an Account, Site, Site Use, or Contact. Conditional formatting automatically turns excluded rows <span class="xxcr-badge xxcr-b-red" style="text-decoration:line-through;">Soft Rose + Strikethrough</span> across all connected worksheets.</p>
-                    </div>
-                    <div class="xxcr-card">
-                      <h4><span class="xxcr-badge xxcr-b-blue">Ice Blue Cells</span></h4>
-                      <p><strong>Live Formula Columns (<span class="xxcr-code">Effective Include</span>, <span class="xxcr-code">Rollout Status</span>, Linked Names):</strong> Calculated automatically by Excel. Do not type over formula columns; on upload, the server recomputes cascading state cleanly.</p>
-                    </div>
-                    <div class="xxcr-card">
-                      <h4>Reversible Auto-Exclusion Tags</h4>
-                      <p>When you upload an edited workbook (or save inline in APEX), <span class="xxcr-code">CASCADE_EXCLUSIONS</span> tags cascaded child rows with <span class="xxcr-code">[AUTO-EXCLUDED: Account]</span> or <span class="xxcr-code">[AUTO-EXCLUDED: Site]</span>. If you later flip the parent back to <span class="xxcr-code">Y</span>, auto-excluded children restore to <span class="xxcr-code">Y</span> while manually excluded children stay <span class="xxcr-code">N</span>!</p>
-                    </div>
-                  </div>
                 </div>
                 ```
         }
@@ -733,8 +687,8 @@ page 90 (
     )
 
     region tab-overview (
-        name: 1. Overview & Step-by-Step Guide
-        title: 1. Overview & Step-by-Step Guide
+        name: 1. Quick Start Guide
+        title: 1. Quick Start Guide
         type: staticContent
         source {
             htmlCode:
@@ -765,117 +719,59 @@ page 90 (
                 </style>
                 
                 <div class="xxcr-doc">
-                  <h2>What Is This Application &amp; Why Does It Exist?</h2>
+                  <h2>What Does This Tool Do?</h2>
                   <p>
-                    When Terex stands up a <strong>new Legal Entity, Ledger, or Operating Unit (OU)</strong> in Oracle E-Business Suite (EBS R12), simply cloning historical customer master records copies years of duplicate shipping addresses, obsolete contacts, outdated payment terms, and inactive accounts into the new OU.
+                    When Terex opens a <strong>new Business Unit</strong> in Oracle EBS, we do not want to copy over years of duplicate addresses, old contacts, or outdated settings. This tool gives your team a safe place to clean up customer data in Excel before moving it into the new Business Unit.
                   </p>
                   <div class="xxcr-grid">
                     <div class="xxcr-card green">
-                      <h4>100% Safe Sandbox (Zero Production Risk)</h4>
-                      <p>Extracts customer master data from EBS Production Data Guard (<span class="xxcr-code">@ADG</span>) in strictly <strong>read-only</strong> mode into local staging tables. Nothing you edit, exclude, or test in this workbench alters live Oracle EBS.</p>
+                      <h4>100% Safe — Never Touches Live EBS</h4>
+                      <p>All customer data is copied into a private workspace. Nothing you change, remove, or test here changes live Oracle EBS.</p>
                     </div>
                     <div class="xxcr-card blue">
-                      <h4>Work Online or in One Connected Excel</h4>
-                      <p>Business teams can either edit directly in APEX grids or download a <strong>single Connected 8-Tab Excel Workbook (.xlsx)</strong> where excluding an Account or Site automatically cascades across all child tabs.</p>
+                      <h4>Edit in Excel, Inspect Online</h4>
+                      <p>Online lists are View-Only so changes never get out of sync. Use the <strong>Duplicate Excel</strong> (Step 2) and the <strong>Customer Excel</strong> (Step 4) to make all edits.</p>
                     </div>
                     <div class="xxcr-card amber">
-                      <h4>Flexible Early Start (TBD Target OU &amp; BSV)</h4>
-                      <p>Business can extract, deduplicate, and scrub customer master data <strong>months before IT creates the new Operating Unit or BSV in EBS</strong>, then bind the Target OU / BSV later without losing any edits.</p>
-                    </div>
-                    <div class="xxcr-card">
-                      <h4>Multi-Project &amp; EBS SoD Governance</h4>
-                      <p>Run <strong>multiple Source OU conversions concurrently</strong> via the Global Project Switcher, authenticated live against Oracle EBS credentials with strict <strong>Maker-Checker Segregation of Duties</strong>.</p>
+                      <h4>Start Early &amp; Catch Up Anytime Before Go-Live</h4>
+                      <p>You can start cleaning up customers months before IT creates the new Business Unit or Company Code, plug in the new Business Unit later on Step 3, and click <strong>Pull New Customers from EBS (Keep Saved Work)</strong> on Step 1 anytime before go-live to bring in newly added EBS customers, addresses, and contacts without losing any of your earlier cleanup. If live EBS changed an existing record, it shows up as a Step 5 warning instead of overwriting your edits.</p>
                     </div>
                   </div>
                 
-                  <h2>Step-by-Step User Journey (For First-Time Users)</h2>
+                  <h2>Follow These 5 Simple Steps (In Order)</h2>
                   <table class="xxcr-tbl">
                     <thead>
                       <tr>
-                        <th style="width:18%">Menu Step</th>
-                        <th style="width:16%">Primary Owner</th>
-                        <th style="width:42%">What You Do</th>
-                        <th style="width:24%">Outcome</th>
+                        <th style="width:22%">Menu Step</th>
+                        <th style="width:18%">Who Does It</th>
+                        <th style="width:60%">What To Do</th>
                       </tr>
                     </thead>
                     <tbody>
                       <tr>
-                        <td><strong>1. Scope, Extract &amp; Remap</strong><br><span class="xxcr-code">Page 1</span></td>
-                        <td>Project Lead / Finance / IT</td>
-                        <td>
-                          Select the <strong>Source Operating Unit</strong> (e.g., <em>Terex Australia Pty Ltd, OU 14474 / Ledger 17001</em>) and product-line filter (e.g., AWP Segment 7 <span class="xxcr-code">^1[0-9]{3}$</span>). Leave <strong>Target OU</strong> and <strong>Target BSV</strong> empty (<span class="xxcr-code">TBD</span>) if not yet set up in EBS, and click <strong>Extract Customers from @ADG</strong>.
-                        </td>
-                        <td>Active customers, addresses, site uses, credit limits, GL accounts, and contacts are staged locally.</td>
+                        <td><strong>1. Projects &amp; Load Data</strong></td>
+                        <td>Administrator</td>
+                        <td>Create or switch projects, then click <strong>Load Customers from EBS</strong> for the first load (runs in the background — click <strong>Check Status</strong> to see when it is ready). Later before go-live, click <strong>Pull New Customers from EBS (Keep Saved Work)</strong> anytime to bring in newly created EBS customers without losing your earlier edits, exclusions, duplicate choices, or approvals.</td>
                       </tr>
                       <tr>
-                        <td><strong>3. Find Duplicates</strong><br><span class="xxcr-code">Page 40</span><br><em>(Recommended 2nd!)</em></td>
-                        <td>AR / Master Data Lead</td>
-                        <td>
-                          Clean up historical address, site-use, and contact bloat <em>before</em> distributing Excel sheets to reviewers:
-                          <ul style="margin:4px 0 0 18px;padding:0;">
-                            <li>Click <strong>Auto-Exclude $0-AR / 0-Open-SO Duplicates</strong> to automatically exclude dead duplicate sites, site uses, and contacts while protecting the #1 active <strong>SURVIVOR</strong>.</li>
-                            <li>Review the small remaining set of duplicates that carry Open AR or Open Sales Orders and pick <span class="xxcr-code">EXCLUDE_DUPLICATE</span>, <span class="xxcr-code">REUSE_EXISTING</span>, or <span class="xxcr-code">KEEP_BOTH_OVERRIDE</span>.</li>
-                          </ul>
-                        </td>
-                        <td>Hundreds of redundant addresses and thousands of duplicate contact rows are cleanly excluded up front.</td>
+                        <td><strong>2. Find Duplicates</strong></td>
+                        <td>Data Editor / Admin</td>
+                        <td>Scan for duplicates (and optionally run the AI check), download the <strong>Duplicate Excel</strong>, pick your choices in the yellow column, and upload it back.</td>
                       </tr>
                       <tr>
-                        <td><strong>2. Customer Master Workbench</strong><br><span class="xxcr-code">Page 10 (Tabs 1–8)</span></td>
-                        <td>Credit, AR, Sales Ops &amp; Finance</td>
-                        <td>
-                          <strong>Option A (Connected Excel):</strong> Click <strong>Download Connected 8-Tab Workbook (.xlsx)</strong>. Read-only system columns are shaded grey, and editable columns include native Excel dropdowns backed by cached EBS reference lookups (<span class="xxcr-code">9_EBS_LOVs</span>). Flip <span class="xxcr-code">Include (Y/N) = N</span> on any Customer or Site you do not want in the new OU (child rows strike out automatically). Save and drop the file onto <strong>Tab 8</strong>.<br>
-                          <strong>Option B (Guided Edit Form Drawer):</strong> Click <strong>Edit Form</strong> on any Customer, Site, Site Use, or Contact row to open the slide-out drawer (<span class="xxcr-code">Page 15</span>) with a frozen EBS source banner and searchable EBS Popup LOVs.<br>
-                          <strong>Option C (Validated Inline Grid):</strong> Edit allowed cells directly on Tabs 1–7 using Select Lists &amp; EBS Popup LOVs (all system/source columns are hard-locked as <span class="xxcr-code">displayOnly</span>, with pre-save PL/SQL &amp; DB <span class="xxcr-code">CHECK</span> validation).
-                        </td>
-                        <td>All target attributes, credit limits, and cascading exclusions are saved with a full cell-by-cell audit trail.</td>
+                        <td><strong>3. Bulk Updates</strong></td>
+                        <td>Finance / Data Editor</td>
+                        <td>Set the new Business Unit / Company Code (BSV), update all GL accounts at once, or set default Payment Terms, Warehouses, Price Lists, and Tax Codes across all active customers.</td>
                       </tr>
                       <tr>
-                        <td><strong>4. Validation &amp; Triage</strong><br><span class="xxcr-code">Page 50</span></td>
-                        <td>Master Data &amp; Finance</td>
-                        <td>
-                          Click <strong>Run 4-Stage Validation Engine</strong>. Fix any <span class="xxcr-badge xxcr-b-red">ERROR</span> blockers (e.g., an included customer with zero included sites, or two Primary Bill-Tos) and review or acknowledge <span class="xxcr-badge xxcr-b-amber">WARNING</span> advisories.
-                        </td>
-                        <td>Zero Red Errors (<span class="xxcr-badge xxcr-b-green">VALID</span> readiness across all included records).</td>
+                        <td><strong>4. Customer List &amp; Excel</strong></td>
+                        <td>Everyone / Data Editor</td>
+                        <td>Browse all customers, addresses, billing/shipping sites, and contacts online, or download the <strong>Customer Excel File</strong>, make your edits, and upload it back on <strong>Tab 8</strong>.</td>
                       </tr>
                       <tr>
-                        <td><strong>Final Target Binding</strong><br><span class="xxcr-code">Page 1</span></td>
-                        <td>Finance / IT Cutover Lead</td>
-                        <td>
-                          Once the new Operating Unit and/or BSV are defined, return to <strong>Page 1</strong>, populate <strong>Target OU</strong> and/or <strong>Target BSV</strong>, and click <strong>Save Target OU / BSV Scope (Keep Staged Data)</strong> <em>(do NOT re-extract)</em>.
-                        </td>
-                        <td>GL Company BSV segments remap automatically and Stage 3 Target Ledger/BSV rules validate without losing any business edits.</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                
-                  <h2>How Flexible Target OU &amp; Target BSV Modes Work</h2>
-                  <table class="xxcr-tbl">
-                    <thead>
-                      <tr>
-                        <th>Rollout Phase</th>
-                        <th>Target OU Setting</th>
-                        <th>Target BSV Setting</th>
-                        <th>Exact System Behavior</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr>
-                        <td><strong>Phase A: Early Data Cleansing</strong></td>
-                        <td><span class="xxcr-code">— TBD — (Empty)</span></td>
-                        <td><span class="xxcr-code">Empty</span></td>
-                        <td>Staged Site Uses keep original Source GL accounts (e.g., <span class="xxcr-code">010</span> / <span class="xxcr-code">310</span>) and Source Warehouses. Target BSV check (<span class="xxcr-code">VAL-302</span>) is paused while structural, hierarchy, and duplicate rules run normally.</td>
-                      </tr>
-                      <tr>
-                        <td><strong>Phase B: BSV Known Before EBS OU</strong></td>
-                        <td><span class="xxcr-code">— TBD — (Empty)</span></td>
-                        <td><span class="xxcr-code">Set (e.g. 175)</span></td>
-                        <td>Even without an EBS Target OU, Segment 1 (Company BSV) of Receivable, Revenue, Tax, and Freight GL accounts remaps immediately across all staged Site Uses, and <span class="xxcr-code">VAL-302</span> enforces the new BSV.</td>
-                      </tr>
-                      <tr>
-                        <td><strong>Phase C: EBS Target OU Ready</strong></td>
-                        <td><span class="xxcr-code">Selected from LOV</span></td>
-                        <td><span class="xxcr-code">Empty or Set</span></td>
-                        <td>Clicking <strong>Save Target OU / BSV Scope (Keep Staged Data)</strong> binds the Target OU, Legal Entity, and Ledger onto staged records while preserving 100% of business edits and duplicate exclusions.</td>
+                        <td><strong>5. Check Errors &amp; Approve</strong></td>
+                        <td>Data Editor &amp; Finance</td>
+                        <td>Fix any <span class="xxcr-badge xxcr-b-red">ERROR</span> items in Excel, then have Finance approve any <span class="xxcr-badge xxcr-b-amber">WARNING</span> items before go-live.</td>
                       </tr>
                     </tbody>
                   </table>
@@ -898,81 +794,45 @@ page 90 (
     )
 
     region tab-security-sod (
-        name: 7. Multi-Project, EBS Auth & SoD
-        title: 7. Multi-Project, EBS Auth & SoD
+        name: 7. Roles & Permissions
+        title: 7. Roles & Permissions
         type: staticContent
         source {
             htmlCode:
                 ```html
                 <div class="xxcr-doc">
-                  <h2>1. Running Multiple Concurrent Conversion Projects (Multiple Source OUs)</h2>
+                  <h2>Who Can Do What?</h2>
                   <p>
-                    App 600 supports running <strong>multiple Customer OU conversion projects simultaneously</strong> — for example, keeping <strong>AU_AWP_17001_ROLLOUT</strong> (Terex Australia OU 14474 / Ledger 17001) intact while running conversions for North America, UK, or Germany Source OUs in parallel:
-                  </p>
-                  <div class="xxcr-grid">
-                    <div class="xxcr-card blue">
-                      <h4>Global Active Project Switcher (Page 0)</h4>
-                      <p>At the top of Pages <strong>1, 10, 40, and 50</strong>, the Global Context Bar displays your <strong>Active Conversion Project</strong>, its Source OU &rarr; Target OU / BSV, and your effective Segregation of Duties role. Selecting another project switches all grids, duplicate queues, validations, and Excel downloads immediately.</p>
-                    </div>
-                    <div class="xxcr-card green">
-                      <h4>Adding Another Source OU (Page 1)</h4>
-                      <p>Rollout Administrators expand <strong>+ Add Concurrent Conversion Project (Extract Another Source Operating Unit)</strong> on Page 1, pick any Source OU from <span class="xxcr-code">XXCR_EBS_OU_CACHE</span>, choose AWP (<span class="xxcr-code">^1[0-9]{3}$</span>) or All Product Lines (<span class="xxcr-code">.*</span>), and extract without touching any other project.</p>
-                    </div>
-                    <div class="xxcr-card amber">
-                      <h4>Cross-Project Excel Upload Guard</h4>
-                      <p>Every Connected 8-Tab <span class="xxcr-code">.xlsx</span> workbook stamps its <span class="xxcr-code">PROJECT_CODE</span> in <span class="xxcr-code">0_Rollout_Summary!B1</span>. If a user accidentally uploads a workbook exported from Project A while viewing Project B, <span class="xxcr-code">XXCR_ROLLOUT_PKG.PROCESS_EXCEL_UPLOAD</span> blocks the upload with error <span class="xxcr-code">ORA-20401</span>.</p>
-                    </div>
-                  </div>
-                
-                  <h2>2. Oracle EBS URL Authentication (Zero Stored Credentials)</h2>
-                  <p>
-                    App 600 authenticates users with their live <strong>Oracle E-Business Suite username and password</strong> using standalone package <span class="xxcr-code">XXCR_SECURITY_PKG.AUTHENTICATE</span> (modeled on the App 500 EBS authentication pattern):
-                  </p>
-                  <ol>
-                    <li><strong>Pre-Check Admission:</strong> Verifies the user is provisioned and <span class="xxcr-code">ENABLED_YN = 'Y'</span> in <span class="xxcr-code">XXCR_APP_USERS</span> before contacting EBS.</li>
-                    <li><strong>Live HTTPS Verification:</strong> Sends an HTTPS <span class="xxcr-code">POST</span> over TLS with header <span class="xxcr-code">X-Service: AuthenticateUser</span> to <span class="xxcr-code">&lt;EBS_LOGIN_URL&gt;</span> (configured in <span class="xxcr-code">XXCR_SEC_CONFIG</span>, default <span class="xxcr-code">https://erpdev4tex.terex.com/OA_HTML/AppsLocalLogin.jsp</span>, with <span class="xxcr-code">mLogin</span> fallback for bare hosts).</li>
-                    <li><strong>Status &amp; Identity Validation:</strong> Confirms HTTP <span class="xxcr-code">200</span>, verifies <span class="xxcr-code">status='success'</span>, numeric <span class="xxcr-code">userid</span>, matching <span class="xxcr-code">username</span>, and a valid session token/cookie.</li>
-                    <li><strong>Immediate EBS Logout &amp; Wipe:</strong> Immediately issues <span class="xxcr-code">POST</span> with <span class="xxcr-code">X-Service: logout</span> and wipes all <span class="xxcr-code">APEX_WEB_SERVICE</span> headers/cookies — <strong>zero passwords, hashes, or EBS session tokens are ever stored in APEX</strong>.</li>
-                    <li><strong>Autonomous Audit Log:</strong> Every login attempt (<span class="xxcr-code">LOGIN_OK</span>, <span class="xxcr-code">LOGIN_FAILED</span>, <span class="xxcr-code">LOGIN_DENIED</span>) is recorded in <span class="xxcr-code">XXCR_ACCESS_AUDIT</span>.</li>
-                  </ol>
-                
-                  <h2>3. 4-Role Maker-Checker Segregation of Duties (SoD)</h2>
-                  <p>
-                    Inside App 600, <span class="xxcr-code">XXCR_APP_USERS</span> (global role) and <span class="xxcr-code">XXCR_PROJECT_ACCESS</span> (optional per-Source-OU overrides) enforce strict separation between <strong>Master Data Preparation (Maker)</strong> and <strong>Financial Scope &amp; Exception Sign-Off (Checker)</strong>:
+                    To keep customer changes properly reviewed, the app separates who <strong>edits</strong> data from who <strong>approves</strong> Finance settings and warnings:
                   </p>
                   <table class="xxcr-tbl">
                     <thead>
                       <tr>
-                        <th style="width:20%">Role Code</th>
-                        <th style="width:20%">Typical Persona</th>
-                        <th style="width:32%">Authorized Actions</th>
-                        <th style="width:28%">SoD Restrictions (Blocked)</th>
+                        <th style="width:22%">Role</th>
+                        <th style="width:43%">What They Can Do</th>
+                        <th style="width:35%">What They Cannot Do</th>
                       </tr>
                     </thead>
                     <tbody>
                       <tr>
-                        <td><span class="xxcr-badge xxcr-b-blue">ROLLOUT_ADMIN</span></td>
-                        <td>IT / Conversion Lead</td>
-                        <td>Create concurrent conversion projects, run <span class="xxcr-code">@ADG</span> extracts, provision EBS users &amp; per-project roles (Page 80), configure EBS Origin, full workbench administration.</td>
-                        <td>Anti-lockout guard prevents disabling or demoting the last active administrator.</td>
+                        <td><span class="xxcr-badge xxcr-b-blue">Administrator</span></td>
+                        <td>Create/delete projects, load or clear EBS data, run optional AI duplicate checks, manage user roles, and use all pages.</td>
+                        <td>Cannot delete the last remaining admin or the last remaining project.</td>
                       </tr>
                       <tr>
-                        <td><span class="xxcr-badge xxcr-b-green">DATA_STEWARD</span><br><em>(Maker)</em></td>
-                        <td>AR / Credit / Sales Ops Master Data Analyst</td>
-                        <td>Edit Customer Accounts, Credit Limits, Addresses, Site Uses &amp; Contacts inline (Page 10), Download &amp; Upload Connected 8-Tab <span class="xxcr-code">.xlsx</span>, scan &amp; resolve Duplicates (Page 40), run 4-Stage Validation (Page 50).</td>
-                        <td><strong>Cannot</strong> change Target OU / Target BSV Ledger scope, <strong>cannot</strong> sign off / waive Amber Validation Warnings (<span class="xxcr-code">ACK_YN</span>), cannot run <span class="xxcr-code">@ADG</span> re-extracts or manage users.</td>
+                        <td><span class="xxcr-badge xxcr-b-green">Data Editor</span></td>
+                        <td>Scan for duplicates, upload Duplicate &amp; Customer Excel files, apply bulk operational defaults (Step 3), and re-check errors.</td>
+                        <td>Cannot change Target Business Unit / GL Company Code, approve warnings, load/clear EBS data, or manage users.</td>
                       </tr>
                       <tr>
-                        <td><span class="xxcr-badge xxcr-b-amber">FINANCE_APPROVER</span><br><em>(Checker)</em></td>
-                        <td>Finance Controller / Credit &amp; GL Approver</td>
-                        <td>Set or update <strong>Target OU &amp; Target BSV</strong> (Page 1), apply Bulk GL BSV / Payment Term remapping, review Delta Audit Trail, and <strong>Sign Off / Acknowledge Validation Warnings (<span class="xxcr-code">ACK_YN = Y</span>)</strong> on Page 50.</td>
-                        <td><strong>Cannot</strong> edit individual customer names, credit limits, addresses, or upload modified Excel workbooks on Pages 10/40 (strict Maker-Checker separation).</td>
+                        <td><span class="xxcr-badge xxcr-b-amber">Finance Approver</span></td>
+                        <td>Set Target Business Unit / Company Code, bulk-update GL Company Codes (Step 3), and approve warnings on Step 5.</td>
+                        <td>Cannot edit individual customers in Excel or approve warnings on rows they edited themselves.</td>
                       </tr>
                       <tr>
-                        <td><span class="xxcr-badge xxcr-b-gold">VIEWER</span></td>
-                        <td>Business Stakeholder / Internal Audit</td>
-                        <td>View KPIs, inspect all staging grids, duplicate clusters, delta audit logs, and validation findings on authorized projects; download Connected 8-Tab <span class="xxcr-code">.xlsx</span> workbooks.</td>
-                        <td>100% Read-Only across all pages and grids.</td>
+                        <td><span class="xxcr-badge xxcr-b-gold">View-Only</span></td>
+                        <td>View all customer tables, duplicates, errors, and download Excel files for assigned projects.</td>
+                        <td>Cannot make or upload any changes.</td>
                       </tr>
                     </tbody>
                   </table>
@@ -995,8 +855,8 @@ page 90 (
     )
 
     region tab-tech-arch (
-        name: 6. Technical Architecture & Live Dictionary
-        title: 6. Technical Architecture & Live Dictionary
+        name: 6. Technical Reference & Live Table Counts
+        title: 6. Technical Reference & Live Table Counts
         type: staticContent
         source {
             htmlCode:
@@ -1022,13 +882,13 @@ page 90 (
                       <tr>
                         <td><strong>Core PL/SQL Engine</strong></td>
                         <td>
-                          <strong><span class="xxcr-code">XXCR_ROLLOUT_PKG</span></strong> encapsulates 100% of business logic:<br>
-                          <span class="xxcr-code">refresh_ou_cache</span> &bull; <span class="xxcr-code">sync_project_metadata</span> &bull; <span class="xxcr-code">update_target_scope</span> &bull; <span class="xxcr-code">extract_project_data</span> &bull; <span class="xxcr-code">refresh_site_activity</span> &bull; <span class="xxcr-code">apply_mapping_rules</span> &bull; <span class="xxcr-code">bulk_manipulate_data</span> &bull; <span class="xxcr-code">cascade_exclusions</span> &bull; <span class="xxcr-code">sync_deltas</span> &bull; <span class="xxcr-code">find_duplicates</span> &bull; <span class="xxcr-code">resolve_duplicate</span> &bull; <span class="xxcr-code">auto_exclude_dormant_duplicates</span> &bull; <span class="xxcr-code">validate_project</span> &bull; <span class="xxcr-code">generate_connected_xlsx</span> &bull; <span class="xxcr-code">process_excel_upload</span>.
+                          <strong><span class="xxcr-code">XXCR_ROLLOUT_PKG</span></strong>, <strong><span class="xxcr-code">XXCR_SECURITY_PKG</span></strong>, <strong><span class="xxcr-code">XXCR_AI_PKG</span></strong> &amp; <strong><span class="xxcr-code">XXCR_CTX_PKG</span></strong>:<br>
+                          <span class="xxcr-code">refresh_ou_cache</span> &bull; <span class="xxcr-code">refresh_ebs_ref_lovs</span> &bull; <span class="xxcr-code">update_target_scope</span> &bull; <span class="xxcr-code">extract_project_data</span> &bull; <span class="xxcr-code">catchup_project_data</span> &bull; <span class="xxcr-code">start_catchup_job</span> &bull; <span class="xxcr-code">clear_project_extract</span> &bull; <span class="xxcr-code">delete_project</span> &bull; <span class="xxcr-code">enrich_project_api_data</span> &bull; <span class="xxcr-code">apply_mapping_rules</span> &bull; <span class="xxcr-code">bulk_manipulate_data</span> &bull; <span class="xxcr-code">cascade_exclusions</span> &bull; <span class="xxcr-code">sync_deltas</span> &bull; <span class="xxcr-code">find_duplicates</span> &bull; <span class="xxcr-code">generate_dup_review_xlsx</span> &bull; <span class="xxcr-code">process_dup_review_upload</span> &bull; <span class="xxcr-code">validate_project</span> &bull; <span class="xxcr-code">generate_connected_xlsx</span> &bull; <span class="xxcr-code">process_excel_upload</span>.
                         </td>
                       </tr>
                       <tr>
-                        <td><strong>Connected Excel Engine</strong></td>
-                        <td>Custom streaming ECMA-376 OpenXML generator (<span class="xxcr-code">APEX_ZIP</span> + UTF-8 XML worksheet parts + <span class="xxcr-code">_xlnm._FilterDatabase</span> + <span class="xxcr-code">fullCalcOnLoad="1"</span>) paired with a 45-column header-name-driven <span class="xxcr-code">APEX_DATA_PARSER</span> round-trip importer and cell-level delta logger (<span class="xxcr-code">XXCR_XLS_DELTAS</span>).</td>
+                        <td><strong>Two-Workbook OpenXML Engine</strong></td>
+                        <td>Custom streaming ECMA-376 OpenXML generators (<span class="xxcr-code">APEX_ZIP</span> + UTF-8 XML parts + dynamic OU-scoped <span class="xxcr-code">9_EBS_LOVs</span> / <span class="xxcr-code">_Dup_LOVs</span> dropdowns with <span class="xxcr-code">showErrorMessage="1"</span>) paired with header-driven <span class="xxcr-code">APEX_DATA_PARSER</span> importers, row-level validation savepoints, and <span class="xxcr-code">SNAPSHOT_REVISION</span> concurrency guards.</td>
                       </tr>
                       <tr>
                         <td><strong>Phase 2 EBS API Target Map</strong><br><em>(Deferred until Validation Sign-off)</em></td>
@@ -1058,126 +918,46 @@ page 90 (
     )
 
     region tab-validation-rules (
-        name: 5. 4-Stage Validation Rulebook
-        title: 5. 4-Stage Validation Rulebook
+        name: 5. Common Errors & How to Fix Them
+        title: 5. Common Errors & How to Fix Them
         type: staticContent
         source {
             htmlCode:
                 ```html
                 <div class="xxcr-doc">
-                  <h2>Complete 4-Stage Pre-API Validation Rulebook</h2>
+                  <h2>Errors vs. Warnings — What To Do</h2>
                   <p>
-                    Every save, Excel upload, bulk remap, or duplicate resolution automatically runs <span class="xxcr-code">XXCR_ROLLOUT_PKG.VALIDATE_PROJECT</span>. Validation status rolls up <strong>bottom-up (All-or-Nothing)</strong> from <span class="xxcr-code">SITE_USE -&gt; SITE -&gt; CUSTOMER</span>: a Customer is only marked <span class="xxcr-badge xxcr-b-green">VALID</span> when the Customer header and every included Site and Site Use underneath it has zero unacknowledged issues.
+                    Every time you upload an Excel file or run a bulk update, the tool checks your data automatically:
+                    <span class="xxcr-badge xxcr-b-red">ERROR</span> items <strong>must be fixed in Excel</strong> before go-live.
+                    <span class="xxcr-badge xxcr-b-amber">WARNING</span> items are heads-up checks that Finance can review and approve on <strong>5. Check Errors &amp; Approve</strong>.
                   </p>
                 
                   <table class="xxcr-tbl">
                     <thead>
                       <tr>
-                        <th style="width:16%">Stage</th>
-                        <th style="width:10%">Code</th>
-                        <th style="width:11%">Severity</th>
-                        <th style="width:13%">Entity</th>
-                        <th style="width:27%">Condition Checked</th>
-                        <th style="width:23%">How to Resolve</th>
+                        <th style="width:12%">Code</th>
+                        <th style="width:12%">Type</th>
+                        <th style="width:36%">What It Means</th>
+                        <th style="width:40%">How To Fix It</th>
                       </tr>
                     </thead>
                     <tbody>
-                      <tr>
-                        <td><strong>Stage 1: Structural</strong><br><span class="xxcr-code">1_STRUCTURAL</span></td>
-                        <td><span class="xxcr-code">VAL-101</span></td>
-                        <td><span class="xxcr-badge xxcr-b-red">ERROR</span></td>
-                        <td><span class="xxcr-code">CUSTOMER</span></td>
-                        <td>Included customer is missing <span class="xxcr-code">TGT_PARTY_NAME</span>.</td>
-                        <td>Populate Target Party Name on Tab 1 or exclude the customer.</td>
-                      </tr>
-                      <tr>
-                        <td><strong>Stage 1: Structural</strong><br><span class="xxcr-code">1_STRUCTURAL</span></td>
-                        <td><span class="xxcr-code">VAL-102</span></td>
-                        <td><span class="xxcr-badge xxcr-b-red">ERROR</span></td>
-                        <td><span class="xxcr-code">SITE</span></td>
-                        <td>Included site is missing 2-character ISO <span class="xxcr-code">TGT_COUNTRY</span> or <span class="xxcr-code">TGT_ADDRESS1</span>.</td>
-                        <td>Enter a valid 2-letter Country code (e.g. <span class="xxcr-code">AU</span>, <span class="xxcr-code">NZ</span>) and Address Line 1 on Tab 2.</td>
-                      </tr>
-                      <tr>
-                        <td><strong>Stage 2: Hierarchy</strong><br><span class="xxcr-code">2_HIERARCHY</span></td>
-                        <td><span class="xxcr-code">VAL-201</span></td>
-                        <td><span class="xxcr-badge xxcr-b-red">ERROR</span></td>
-                        <td><span class="xxcr-code">CUSTOMER</span></td>
-                        <td>Customer has <span class="xxcr-code">Include = Y</span>, but <strong>0</strong> child Sites have <span class="xxcr-code">Include = Y</span>.</td>
-                        <td>Either re-include at least one Site on Tab 2 or set <span class="xxcr-code">Include = N</span> on the Customer on Tab 1.</td>
-                      </tr>
-                      <tr>
-                        <td><strong>Stage 2: Hierarchy</strong><br><span class="xxcr-code">2_HIERARCHY</span></td>
-                        <td><span class="xxcr-code">VAL-202</span></td>
-                        <td><span class="xxcr-badge xxcr-b-red">ERROR</span></td>
-                        <td><span class="xxcr-code">SITE_USE</span></td>
-                        <td>More than one included Site Use of the same <span class="xxcr-code">TGT_SITE_USE_CODE</span> (<span class="xxcr-code">BILL_TO</span> or <span class="xxcr-code">SHIP_TO</span>) has <span class="xxcr-code">Primary = Y</span> under the same Customer.</td>
-                        <td>Keep <span class="xxcr-code">TGT_PRIMARY_FLAG = Y</span> on only one active <span class="xxcr-code">BILL_TO</span> (and one <span class="xxcr-code">SHIP_TO</span>) per customer on Tab 3.</td>
-                      </tr>
-                      <tr>
-                        <td><strong>Stage 2: Hierarchy</strong><br><span class="xxcr-code">2_HIERARCHY</span></td>
-                        <td><span class="xxcr-code">VAL-203</span></td>
-                        <td><span class="xxcr-badge xxcr-b-amber">WARNING</span></td>
-                        <td><span class="xxcr-code">SITE_USE</span></td>
-                        <td>Included <span class="xxcr-code">SHIP_TO</span> points to a <span class="xxcr-code">TGT_BILL_TO_LOCATION_CODE</span> whose <span class="xxcr-code">BILL_TO</span> row was excluded or is missing.</td>
-                        <td>Re-point <span class="xxcr-code">Bill-To Location Ref</span> to the customer's survivor <span class="xxcr-code">BILL_TO</span> location, clear it, or re-include the referenced <span class="xxcr-code">BILL_TO</span>.</td>
-                      </tr>
-                      <tr>
-                        <td><strong>Stage 3: Target EBS</strong><br><span class="xxcr-code">3_EBS_TARGET_RULES</span></td>
-                        <td><span class="xxcr-code">VAL-301</span></td>
-                        <td><span class="xxcr-badge xxcr-b-red">ERROR</span></td>
-                        <td><span class="xxcr-code">SITE_USE</span></td>
-                        <td>Included <span class="xxcr-code">BILL_TO</span> site use has a blank Receivable GL Account (<span class="xxcr-code">TGT_GL_REC_CONCAT</span>).</td>
-                        <td>Populate a valid 9-segment Receivable GL account on Tab 3.</td>
-                      </tr>
-                      <tr>
-                        <td><strong>Stage 3: Target EBS</strong><br><span class="xxcr-code">3_EBS_TARGET_RULES</span></td>
-                        <td><span class="xxcr-code">VAL-302</span></td>
-                        <td><span class="xxcr-badge xxcr-b-red">ERROR</span></td>
-                        <td><span class="xxcr-code">SITE_USE</span></td>
-                        <td><em>(Active only when Target BSV is set)</em> Receivable GL Account Segment 1 does not match the project's <span class="xxcr-code">Target BSV</span>.</td>
-                        <td>Click <strong>Save Target OU / BSV Scope</strong> or run Bulk BSV Remap on Page 1.</td>
-                      </tr>
-                      <tr>
-                        <td><strong>Stage 3: Target EBS</strong><br><span class="xxcr-code">3_EBS_TARGET_RULES</span></td>
-                        <td><span class="xxcr-code">VAL-303</span></td>
-                        <td><span class="xxcr-badge xxcr-b-amber">WARNING</span></td>
-                        <td><span class="xxcr-code">SITE_USE</span></td>
-                        <td>Included <span class="xxcr-code">BILL_TO</span> site use has no <span class="xxcr-code">TGT_PAYMENT_TERM_NAME</span> (will inherit from Customer Profile).</td>
-                        <td>Populate Payment Term on Tab 3 or acknowledge if profile inheritance is intended.</td>
-                      </tr>
-                      <tr>
-                        <td><strong>Stage 3: Target EBS</strong><br><span class="xxcr-code">3_EBS_TARGET_RULES</span></td>
-                        <td><span class="xxcr-code">VAL-305</span></td>
-                        <td><span class="xxcr-badge xxcr-b-red">ERROR</span></td>
-                        <td><span class="xxcr-code">SITE_USE</span></td>
-                        <td>Included Multi-Currency Credit Limit row on Tab 5 has negative limits or <span class="xxcr-code">Order Credit Limit &gt; Overall Credit Limit</span>.</td>
-                        <td>Correct the Multi-Currency Credit Limit amounts on Tab 5 so Overall Limit &ge; Order Limit.</td>
-                      </tr>
-                      <tr>
-                        <td><strong>Stage 4: TCA Guard</strong><br><span class="xxcr-code">4_SHARED_OBJECT_GUARD</span></td>
-                        <td><span class="xxcr-code">VAL-401</span></td>
-                        <td><span class="xxcr-badge xxcr-b-amber">WARNING</span></td>
-                        <td><span class="xxcr-code">SITE</span></td>
-                        <td>Physical address was edited compared to Source Party Site; mode auto-switched to <span class="xxcr-code">NEW_ADDRESS</span> to protect the legacy OU.</td>
-                        <td>Verify the new address is intentional and click <strong>Acknowledge</strong> on Page 50.</td>
-                      </tr>
-                      <tr>
-                        <td><strong>Stage 4: TCA Guard</strong><br><span class="xxcr-code">4_SHARED_OBJECT_GUARD</span></td>
-                        <td><span class="xxcr-code">VAL-402</span></td>
-                        <td><span class="xxcr-badge xxcr-b-amber">WARNING</span></td>
-                        <td><span class="xxcr-code">ALL</span></td>
-                        <td>Record still has an unresolved <span class="xxcr-code">OPEN</span> duplicate candidate on Page 40.</td>
-                        <td>Resolve the duplicate on <strong>3. Find Duplicates</strong> (Page 40) or acknowledge.</td>
-                      </tr>
-                      <tr>
-                        <td><strong>Stage 4: TCA Guard</strong><br><span class="xxcr-code">4_SHARED_OBJECT_GUARD</span></td>
-                        <td><span class="xxcr-code">VAL-403</span></td>
-                        <td><span class="xxcr-badge xxcr-b-amber">WARNING</span></td>
-                        <td><span class="xxcr-code">SITE</span></td>
-                        <td>Included Site carries <span class="xxcr-code">Denied Party Hold (TREX_RP_SCREENING = Y)</span> from Source OU.</td>
-                        <td>Confirm with Trade Compliance before extending to Target OU, exclude the site, or click <strong>Acknowledge</strong> on Page 50.</td>
-                      </tr>
+                      <tr><td><span class="xxcr-code">VAL-101</span></td><td><span class="xxcr-badge xxcr-b-red">ERROR</span></td><td>Customer is missing a name.</td><td>Enter a name on Tab 1 in Excel, or change Include to <strong>N</strong>.</td></tr>
+                      <tr><td><span class="xxcr-code">VAL-102</span></td><td><span class="xxcr-badge xxcr-b-red">ERROR</span></td><td>Address is missing a 2-letter Country code or Street Address.</td><td>Fill in Country (e.g. AU, US) and Address Line 1 on Tab 2 in Excel.</td></tr>
+                      <tr><td><span class="xxcr-code">VAL-201</span></td><td><span class="xxcr-badge xxcr-b-red">ERROR</span></td><td>Customer is active (Y), but all of its addresses were removed (N).</td><td>Keep at least one address on Tab 2, or change the customer to <strong>N</strong> on Tab 1.</td></tr>
+                      <tr><td><span class="xxcr-code">VAL-202</span></td><td><span class="xxcr-badge xxcr-b-red">ERROR</span></td><td>Customer has more than one Primary Bill-To (or Primary Ship-To).</td><td>Set Primary = <strong>Y</strong> on only one Bill-To and one Ship-To per customer on Tab 3.</td></tr>
+                      <tr><td><span class="xxcr-code">VAL-203</span></td><td><span class="xxcr-badge xxcr-b-amber">WARNING</span></td><td>A Ship-To points to a Bill-To that was removed.</td><td>Update the Bill-To link on Tab 3, or have Finance approve the warning.</td></tr>
+                      <tr><td><span class="xxcr-code">VAL-301</span></td><td><span class="xxcr-badge xxcr-b-red">ERROR</span></td><td>Active Bill-To is missing a Receivable GL Account.</td><td>Enter a valid 9-part GL account on Tab 3 in Excel.</td></tr>
+                      <tr><td><span class="xxcr-code">VAL-302</span></td><td><span class="xxcr-badge xxcr-b-red">ERROR</span></td><td>A GL Account still uses the old Company Code (BSV).</td><td>Run <strong>Update All GL Accounts</strong> on <strong>3. Bulk Updates</strong>, or fix in Excel Tab 3.</td></tr>
+                      <tr><td><span class="xxcr-code">VAL-303</span></td><td><span class="xxcr-badge xxcr-b-amber">WARNING</span></td><td>Bill-To has no Payment Term (will inherit the customer's default).</td><td>Pick a Payment Term in Excel Tab 3, or have Finance approve.</td></tr>
+                      <tr><td><span class="xxcr-code">VAL-304</span></td><td><span class="xxcr-badge xxcr-b-red">ERROR</span></td><td>Warehouse, Order Type, Tax Code, or Receipt Method is not valid for this Business Unit.</td><td>Pick a valid option from the Excel dropdown and re-upload.</td></tr>
+                      <tr><td><span class="xxcr-code">VAL-305</span></td><td><span class="xxcr-badge xxcr-b-red">ERROR</span></td><td>Order Credit Limit is higher than Overall Credit Limit (or negative).</td><td>Fix the credit limit amounts in Excel Tab 5.</td></tr>
+                      <tr><td><span class="xxcr-code">VAL-306</span></td><td><span class="xxcr-badge xxcr-b-red">ERROR</span></td><td>GL account combination is invalid or disabled in Oracle EBS.</td><td>Replace it with an active GL account in Excel Tab 3.</td></tr>
+                      <tr><td><span class="xxcr-code">VAL-401</span></td><td><span class="xxcr-badge xxcr-b-amber">WARNING</span></td><td>A street address was edited (will create a brand-new address so the old Business Unit stays untouched).</td><td>Confirm the edit is intentional and approve on Step 5.</td></tr>
+                      <tr><td><span class="xxcr-code">VAL-402</span></td><td><span class="xxcr-badge xxcr-b-amber">WARNING</span></td><td>Record still has an open possible duplicate on Step 2.</td><td>Review it in the Duplicate Excel on <strong>2. Find Duplicates</strong>, or approve on Step 5.</td></tr>
+                      <tr><td><span class="xxcr-code">VAL-403</span></td><td><span class="xxcr-badge xxcr-b-amber">WARNING</span></td><td>Site has a Denied Party / Trade Compliance Hold.</td><td>Check with Trade Compliance, remove the site, or approve on Step 5.</td></tr>
+                      <tr><td><span class="xxcr-code">VAL-404</span></td><td><span class="xxcr-badge xxcr-b-blue">INFO</span></td><td>Duplicate contact note (informational only — does not block go-live).</td><td>Optional: review Tab 3 of the Duplicate Excel. Unresolved pairs start as <span class="xxcr-code">OPEN</span> in the yellow <strong>Final_User_Decision</strong> column. Recommendations appear only in <strong>Recommended_Decision</strong>. To apply a recommendation, change the row from <span class="xxcr-code">OPEN</span> to that choice and upload the workbook.</td></tr>
+                      <tr><td><span class="xxcr-code">VAL-405</span></td><td><span class="xxcr-badge xxcr-b-amber">WARNING</span></td><td>Live EBS changed this customer's name, Tax ID, or street address after your initial load (detected during a Catch-Up load; your saved work was not overwritten).</td><td>Update the row in Excel if you want the newer EBS value, or have Finance approve this warning on Step 5 to keep your current value.</td></tr>
                     </tbody>
                   </table>
                 </div>
@@ -1198,9 +978,81 @@ page 90 (
         }
     )
 
+    pageItem P90_DUP_XLS_WARN (
+        type: hidden
+        layout {
+            sequence: 10
+            region: @quick-actions
+            slot: regionBody
+        }
+        advanced {
+            warnOnUnsavedChanges: ignore
+        }
+    )
+
+    pageItem P90_DUP_DL_URL (
+        type: hidden
+        layout {
+            sequence: 20
+            region: @quick-actions
+            slot: regionBody
+        }
+        advanced {
+            warnOnUnsavedChanges: ignore
+        }
+    )
+
+    pageItem P90_CUST_XLS_WARN (
+        type: hidden
+        layout {
+            sequence: 30
+            region: @quick-actions
+            slot: regionBody
+        }
+        advanced {
+            warnOnUnsavedChanges: ignore
+        }
+    )
+
+    pageItem P90_CUST_DL_URL (
+        type: hidden
+        layout {
+            sequence: 40
+            region: @quick-actions
+            slot: regionBody
+        }
+        advanced {
+            warnOnUnsavedChanges: ignore
+        }
+    )
+
+    button btn-download-dup-about (
+        buttonName: DOWNLOAD_DUP_ABOUT
+        label: Download Duplicate Excel (.xlsx)
+        layout {
+            sequence: 25
+            region: @quick-actions
+            slot: edit
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-files-o
+        }
+        behavior {
+            action: definedByDynamicAction
+        }
+        security {
+            authorizationScheme: @can-view-project
+        }
+    )
+
     button btn-download-xlsx-about (
         buttonName: DOWNLOAD_XLSX_ABOUT
-        label: Download Connected 8-Tab Workbook (.xlsx)
+        label: Download Customer Excel (.xlsx)
         layout {
             sequence: 30
             region: @quick-actions
@@ -1215,18 +1067,16 @@ page 90 (
             icon: fa-file-excel-o
         }
         behavior {
-            action: redirectThisApp
-            target: {
-                page: 10
-                request: DOWNLOAD_CONNECTED_XLSX
-            }
-            warnOnUnsavedChanges: doNotCheck
+            action: definedByDynamicAction
+        }
+        security {
+            authorizationScheme: @can-view-project
         }
     )
 
     button btn-go-step1 (
         buttonName: GO_STEP1
-        label: Go to 1. Scope, Extract & Remap
+        label: Go to 1. Projects & Load Data
         layout {
             sequence: 10
             region: @quick-actions
@@ -1251,7 +1101,7 @@ page 90 (
 
     button btn-go-step2 (
         buttonName: GO_STEP2
-        label: Go to 2. Customer Master Workbench
+        label: Go to 4. Customer List & Excel
         layout {
             sequence: 20
             region: @quick-actions
@@ -1272,6 +1122,112 @@ page 90 (
                 page: 10
             }
             warnOnUnsavedChanges: doNotCheck
+        }
+    )
+
+    dynamicAction da-download-dup-about (
+        name: Warn If Another User Has Duplicate Excel Downloaded
+        execution {
+            sequence: 10
+        }
+        when {
+            event: click
+            selectionType: button
+            button: @btn-download-dup-about
+        }
+
+        action act-download-dup-about (
+            name: Confirm Or Download Duplicate Excel
+            action: executeJsCode
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+            settings {
+                jsCode:
+                    ```javascript
+                    var warnMsg = apex.item("P90_DUP_XLS_WARN").getValue();
+                    var dlUrl   = apex.item("P90_DUP_DL_URL").getValue();
+                    if (warnMsg) {
+                      apex.message.confirm(warnMsg, function(ok) {
+                        if (ok && dlUrl) { apex.navigation.redirect(dlUrl); }
+                      });
+                    } else if (dlUrl) {
+                      apex.navigation.redirect(dlUrl);
+                    }
+                    ```
+            }
+        )
+
+    )
+
+    dynamicAction da-download-xlsx-about (
+        name: Warn If Another User Has Customer Excel Downloaded
+        execution {
+            sequence: 20
+        }
+        when {
+            event: click
+            selectionType: button
+            button: @btn-download-xlsx-about
+        }
+
+        action act-download-xlsx-about (
+            name: Confirm Or Download Customer Excel
+            action: executeJsCode
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+            settings {
+                jsCode:
+                    ```javascript
+                    var warnMsg = apex.item("P90_CUST_XLS_WARN").getValue();
+                    var dlUrl   = apex.item("P90_CUST_DL_URL").getValue();
+                    if (warnMsg) {
+                      apex.message.confirm(warnMsg, function(ok) {
+                        if (ok && dlUrl) { apex.navigation.redirect(dlUrl); }
+                      });
+                    } else if (dlUrl) {
+                      apex.navigation.redirect(dlUrl);
+                    }
+                    ```
+            }
+        )
+
+    )
+
+    process init-active-project-p90 (
+        name: Resolve Active Conversion Project
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                declare
+                  l_proj_id number;
+                begin
+                  l_proj_id := xxcr_security_pkg.resolve_active_project(
+                    to_number(:P0_PROJECT_ID default null on conversion error),
+                    'Y'
+                  );
+                  :P0_PROJECT_ID := l_proj_id;
+                  if l_proj_id is not null then
+                    :P90_DUP_XLS_WARN  := xxcr_rollout_pkg.workbook_other_user_warning(l_proj_id, 'DUP');
+                    :P90_DUP_DL_URL    := apex_page.get_url(p_page => 40, p_request => 'DOWNLOAD_DUP_XLSX');
+                    :P90_CUST_XLS_WARN := xxcr_rollout_pkg.workbook_other_user_warning(l_proj_id, 'CUST');
+                    :P90_CUST_DL_URL   := apex_page.get_url(p_page => 10, p_request => 'DOWNLOAD_CONNECTED_XLSX');
+                  else
+                    :P90_DUP_XLS_WARN  := null;
+                    :P90_DUP_DL_URL    := null;
+                    :P90_CUST_XLS_WARN := null;
+                    :P90_CUST_DL_URL   := null;
+                  end if;
+                end;
+                ```
+        }
+        execution {
+            sequence: 1
+            point: beforeHeader
         }
     )
 

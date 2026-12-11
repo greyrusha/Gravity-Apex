@@ -1,0 +1,19 @@
+genAIService aws-bedrock-gpt-6-1-sol (
+    name: AWS Bedrock GPT-6.1 Sol
+    provider: genericOpenaiApiCompatible
+    endpointUrl {
+        url: https://bedrock-runtime.us-east-1.amazonaws.com/openai/v1
+    }
+    authentication {
+        credentials: @AWS_BEDROCK_API_KEY
+    }
+    appBuilder {
+        usedByAppBuilder: true
+        defaultForNewApps: true
+    }
+    advanced {
+        modelName: us.openai.gpt-6.1-sol
+        providerApi: responses
+    }
+)
+

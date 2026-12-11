@@ -12,7 +12,7 @@ lov lov-dup-resolution (
 
     entry res-keep (
         sequence: 40
-        display: KEEP_BOTH_OVERRIDE — Intentional Keep Both
+        display: KEEP_BOTH — Intentional Keep Both
         return: KEEP_BOTH_OVERRIDE
     )
 
@@ -24,7 +24,7 @@ lov lov-dup-resolution (
 
     entry res-reuse (
         sequence: 30
-        display: REUSE_EXISTING — Map to Existing Party / Site
+        display: REUSE_SURVIVOR_ADDRESS — Map to Survivor Party Site (Address Sites Only)
         return: REUSE_EXISTING
     )
 

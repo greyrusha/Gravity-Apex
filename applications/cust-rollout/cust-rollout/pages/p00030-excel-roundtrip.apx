@@ -6,6 +6,9 @@ page 30 (
         pageTemplate: @/standard
         templateOptions: #DEFAULT#
     }
+    navigation {
+        warnOnUnsavedChanges: false
+    }
 
     branch (
         name: Redirect Legacy Page 30 to Unified Workbench Page 10

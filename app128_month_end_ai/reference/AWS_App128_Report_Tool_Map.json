@@ -1,0 +1,501 @@
+{
+  "id": "APP128_TOOL_MAP",
+  "title": "AWS App 128 Report / Tool Map",
+  "description": "Canonical app-128 evidence sources for the combined knowledge corpus. Coverage status describes verification against Excel, not simply existence of a page.",
+  "tools": [
+    {
+      "id": "APP128:TOOL:get_gl_readiness",
+      "name": "get_gl_readiness",
+      "page": 10,
+      "region": "GL Readiness",
+      "source": "TABLE(xxme_gl_summary_pkg.get_summary(:P10_PERIOD_NAME, :P10_DB_LINK))",
+      "params": [
+        "period_name",
+        "db_link"
+      ],
+      "scope": "Ledger + period",
+      "freshness": "refresh_timestamp returned by tool",
+      "coverage": "SUPPORTED",
+      "excel": [
+        "GL-01",
+        "GL-02",
+        "GL-03"
+      ],
+      "notes": "Returns period status, unposted due headers, error headers, unbalanced batches and interface backlog."
+    },
+    {
+      "id": "APP128:TOOL:get_gl_unposted_journals",
+      "name": "get_gl_unposted_journals",
+      "page": 11,
+      "region": "Unposted Journals",
+      "source": "TABLE(xxme_gl_unposted_pkg.get_journals(...))",
+      "params": [
+        "period_name",
+        "db_link"
+      ],
+      "scope": "Ledger + period",
+      "freshness": "refresh_timestamp returned by tool",
+      "coverage": "SUPPORTED",
+      "excel": [
+        "GL-02",
+        "GL-03"
+      ],
+      "notes": "Journal/batch/header detail, balance status and severity."
+    },
+    {
+      "id": "APP128:TOOL:get_ap_accounting_exceptions",
+      "name": "get_ap_accounting_exceptions",
+      "page": 20,
+      "region": "Payables Exceptions",
+      "source": "APEX collection P20_AP_EXC populated by xxme_exc_cache_pkg",
+      "params": [
+        "period_name",
+        "db_link",
+        "run_period",
+        "has_cache"
+      ],
+      "scope": "OU/ledger + period",
+      "freshness": "d003 / refresh timestamp and cache status",
+      "coverage": "PARTIAL_VERIFY",
+      "excel": [
+        "AP-01",
+        "AP-02",
+        "AP-03",
+        "AP-04",
+        "AP-05",
+        "AP-06",
+        "AP-07",
+        "AP-R01"
+      ],
+      "notes": "Equivalent app surface exists, but each Blitz AP Period Close Exceptions exception type must be validated before claiming full coverage."
+    },
+    {
+      "id": "APP128:TOOL:get_current_ap_holds",
+      "name": "get_current_ap_holds",
+      "page": 21,
+      "region": "AP Active Holds",
+      "source": "TABLE(xxme_ap_holds_pkg.get_holds(:P21_DB_LINK))",
+      "params": [
+        "db_link"
+      ],
+      "scope": "Current-state operating-unit holds",
+      "freshness": "refresh_timestamp returned by tool",
+      "coverage": "SUPPORTED",
+      "excel": [
+        "AP-R02"
+      ],
+      "notes": "Current reference information; not a close blocker by itself."
+    },
+    {
+      "id": "APP128:TOOL:get_ap_trial_balance",
+      "name": "get_ap_trial_balance",
+      "page": 22,
+      "region": "AP Trial Balance",
+      "source": "xx_ap_trial_balance_snap; loaded by xx_ap_trial_balance_pkg.populate_snapshot",
+      "params": [
+        "as_of_date",
+        "ledger_id",
+        "company_segment",
+        "db_link"
+      ],
+      "scope": "Ledger + company + as-of date",
+      "freshness": "snapshot loaded_on / loaded_by / as_of_date",
+      "coverage": "SUPPORTED",
+      "excel": [
+        "AP-R03",
+        "REC-01"
+      ],
+      "notes": "Historical snapshot, not current operational state."
+    },
+    {
+      "id": "APP128:TOOL:get_ap_aging_summary",
+      "name": "get_ap_aging_summary",
+      "page": 23,
+      "region": "Supplier Aging Summary / Invoice Aging Detail",
+      "source": "xx_ap_trial_balance_pkg.get_ap_aging_by_supplier / get_ap_aging_by_year",
+      "params": [
+        "ledger_id",
+        "as_of_date",
+        "company_segment",
+        "db_link",
+        "aging_as_of_date",
+        "selected_vendor_id"
+      ],
+      "scope": "AP snapshot + supplier",
+      "freshness": "selected AP snapshot",
+      "coverage": "SUPPORTED",
+      "excel": [
+        "AP-R03"
+      ],
+      "notes": "Supplier and invoice aging for a loaded snapshot."
+    },
+    {
+      "id": "APP128:TOOL:get_ap_gl_reconciliation",
+      "name": "get_ap_gl_reconciliation",
+      "page": 24,
+      "region": "GL AP Reconciliation Report / Reconciliation Invoice Detail",
+      "source": "xx_ap_trial_balance_pkg.get_ap_gl_reconciliation",
+      "params": [
+        "ledger_id",
+        "snapshot_date",
+        "company_segment",
+        "db_link",
+        "gl_as_of_date"
+      ],
+      "scope": "AP snapshot to GL period + company",
+      "freshness": "AP snapshot and GL as-of period",
+      "coverage": "SUPPORTED",
+      "excel": [
+        "AP-R03",
+        "REC-01"
+      ],
+      "notes": "Use the exact reconciliation summary; do not sum detail rows for totals."
+    },
+    {
+      "id": "APP128:TOOL:get_ar_accounting_exceptions",
+      "name": "get_ar_accounting_exceptions",
+      "page": 30,
+      "region": "Receivables Exceptions",
+      "source": "APEX collection P30_AR_EXC populated by xxme_exc_cache_pkg",
+      "params": [
+        "period_name",
+        "db_link",
+        "run_period",
+        "has_cache"
+      ],
+      "scope": "OU/ledger + period",
+      "freshness": "d003 / refresh timestamp and cache status",
+      "coverage": "PARTIAL_VERIFY",
+      "excel": [
+        "AR-01",
+        "AR-02",
+        "AR-03"
+      ],
+      "notes": "App exception cache exists; the Blitz Unaccounted Transaction Sweep and AutoInvoice error semantics must be verified."
+    },
+    {
+      "id": "APP128:TOOL:get_current_ar_unapplied",
+      "name": "get_current_ar_unapplied",
+      "page": 31,
+      "region": "AR Unapplied Receipts",
+      "source": "TABLE(xxme_ar_unapplied_pkg.get_receipts(:P31_DB_LINK))",
+      "params": [
+        "db_link"
+      ],
+      "scope": "Current-state receipts",
+      "freshness": "refresh_timestamp returned by tool",
+      "coverage": "SUPPORTED",
+      "excel": [
+        "AR-R01"
+      ],
+      "notes": "Review/reference only; not a close blocker by itself."
+    },
+    {
+      "id": "APP128:TOOL:get_ar_open_balance",
+      "name": "get_ar_open_balance",
+      "page": 32,
+      "region": "AR Open Balance",
+      "source": "xxme_ar_recon_v2_snap; loaded by xxme_ar_recon_v2_pkg.populate_snapshot",
+      "params": [
+        "db_link",
+        "ledger_id",
+        "company_segment",
+        "period_name",
+        "aging_bucket_id"
+      ],
+      "scope": "AR snapshot + customer/control account",
+      "freshness": "snapshot as_of_date / loaded metadata",
+      "coverage": "SUPPORTED",
+      "excel": [
+        "AR-R01",
+        "REC-02"
+      ],
+      "notes": "Historical open-item snapshot."
+    },
+    {
+      "id": "APP128:TOOL:get_ar_aging_summary",
+      "name": "get_ar_aging_summary",
+      "page": 33,
+      "region": "Customer Aging Summary / Customer Aging Detail",
+      "source": "xxme_ar_recon_v2_pkg.get_aging_by_customer / get_aging_detail",
+      "params": [
+        "db_link",
+        "ledger_id",
+        "company_segment",
+        "period_name",
+        "aging_bucket_id",
+        "customer_id",
+        "bucket_sequence"
+      ],
+      "scope": "AR snapshot + customer + bucket",
+      "freshness": "selected AR snapshot",
+      "coverage": "SUPPORTED",
+      "excel": [
+        "AR-R01"
+      ],
+      "notes": "Customer and transaction aging."
+    },
+    {
+      "id": "APP128:TOOL:get_ar_gl_reconciliation",
+      "name": "get_ar_gl_reconciliation",
+      "page": 34,
+      "region": "GL AR Reconciliation Report / Receivable Account Detail",
+      "source": "xxme_ar_recon_v2_pkg.get_gl_reconciliation",
+      "params": [
+        "db_link",
+        "ledger_id",
+        "company_segment",
+        "period_name",
+        "aging_bucket_id"
+      ],
+      "scope": "AR snapshot to GL + company + aging bucket",
+      "freshness": "selected AR snapshot and GL period",
+      "coverage": "SUPPORTED",
+      "excel": [
+        "AR-04",
+        "REC-02"
+      ],
+      "notes": "Exact reconciliation summary and account/customer detail."
+    },
+    {
+      "id": "APP128:TOOL:get_sla_accounting_exceptions",
+      "name": "get_sla_accounting_exceptions",
+      "page": 41,
+      "region": "Subledger Accounting",
+      "source": "xxme_exc_cache_pkg_v2.refresh_cm_sla_summary and APEX collection",
+      "params": [
+        "period_name",
+        "db_link",
+        "run_period",
+        "run_sla"
+      ],
+      "scope": "Ledger + subledger + period",
+      "freshness": "run period/SLA and cache timestamp",
+      "coverage": "SUPPORTED",
+      "excel": [
+        "INV-02",
+        "INV-03",
+        "PO-01"
+      ],
+      "notes": "SLA accounting exception summary; not automatically equivalent to every CAC exception report."
+    },
+    {
+      "id": "APP128:TOOL:get_sla_accounting_errors",
+      "name": "get_sla_accounting_errors",
+      "page": 42,
+      "region": "SLA Accounting Errors",
+      "source": "xxme_exc_cache_pkg_v2.load_sla_errors",
+      "params": [
+        "period_name",
+        "application_id",
+        "ledger_id",
+        "org_id",
+        "entity_code",
+        "exception_type",
+        "db_link",
+        "force_refresh"
+      ],
+      "scope": "SLA source transaction/accounting error",
+      "freshness": "cache timestamp",
+      "coverage": "SUPPORTED",
+      "excel": [
+        "AP-04",
+        "AR-01",
+        "INV-02",
+        "INV-03"
+      ],
+      "notes": "Detailed accounting errors."
+    },
+    {
+      "id": "APP128:TOOL:get_period_close_status",
+      "name": "get_period_close_status",
+      "page": 60,
+      "region": "Period Status Matrix / Inventory Organization Details",
+      "source": "xxme_period_status_pkg.get_period_matrix / get_inv_org_details",
+      "params": [
+        "month_offset",
+        "db_link",
+        "ledger_id"
+      ],
+      "scope": "Ledger + period + inventory organization",
+      "freshness": "period status query time / period dates",
+      "coverage": "SUPPORTED",
+      "excel": [
+        "AP-NS",
+        "AR-NS",
+        "INV-NS",
+        "PO-R01",
+        "GL-01"
+      ],
+      "notes": "Period and org access status must be checked before Green."
+    },
+    {
+      "id": "APP128:TOOL:get_inventory_pending_transactions",
+      "name": "get_inventory_pending_transactions",
+      "page": 61,
+      "region": "Pending Transactions by Inventory Organization",
+      "source": "xxme_inv_pending_ui_pkg_v2.summary_sql",
+      "params": [
+        "period_name",
+        "db_link",
+        "resolution"
+      ],
+      "scope": "Inventory organization + period",
+      "freshness": "analysis/snapshot timestamp",
+      "coverage": "SUPPORTED",
+      "excel": [
+        "INV-01",
+        "INV-NS"
+      ],
+      "notes": "Per-organization pending transaction assessment."
+    },
+    {
+      "id": "APP128:TOOL:get_inventory_pending_details",
+      "name": "get_inventory_pending_details",
+      "page": 62,
+      "region": "Required Pending Transaction Details",
+      "source": "APEX collection populated by xxme_inv_pending_ui_pkg_v2.capture_p62_snapshot",
+      "params": [
+        "snapshot_id",
+        "period_name",
+        "org_id",
+        "org_name",
+        "month_offset",
+        "ledger_id"
+      ],
+      "scope": "Selected inventory organization + period",
+      "freshness": "captured snapshot",
+      "coverage": "SUPPORTED",
+      "excel": [
+        "INV-01"
+      ],
+      "notes": "Detail rows for a selected pending-transaction summary."
+    },
+    {
+      "id": "APP128:TOOL:get_inventory_gl_reconciliation",
+      "name": "get_inventory_gl_reconciliation",
+      "page": 73,
+      "region": "Org & Subinventory Breakdown / GL & SLA Variance Bridge / Account Reconciliation / Org Close & Data Health",
+      "source": "xxme_inv_recon_pkg and reconciliation snapshot tables",
+      "params": [
+        "ledger_id",
+        "period_name",
+        "run_id",
+        "ou_id",
+        "org_id",
+        "ccid"
+      ],
+      "scope": "Inventory organization/subinventory/account + period",
+      "freshness": "reconciliation run_id and run status",
+      "coverage": "SUPPORTED",
+      "excel": [
+        "INV-R02",
+        "REC-03"
+      ],
+      "notes": "On-hand + WIP + in-transit valuation to GL/SLA reconciliation."
+    },
+    {
+      "id": "APP128:TOOL:get_fa_close_status",
+      "name": "get_fa_close_status",
+      "page": 71,
+      "region": "Fixed Assets Close Status",
+      "source": "TABLE(xxme_fa_close_pkg.get_close_status(:P71_PERIOD_NAME,:P71_LEDGER_IDS,:P71_BOOK_CLASS))",
+      "params": [
+        "period_name",
+        "ledger_ids",
+        "book_class",
+        "book_type_code",
+        "db_link"
+      ],
+      "scope": "Ledger + asset book + period",
+      "freshness": "close status query time",
+      "coverage": "PARTIAL_VERIFY",
+      "excel": [
+        "FA-01",
+        "FA-02",
+        "FA-03",
+        "FA-R01"
+      ],
+      "notes": "FA close/bridge exists; explicit mass-additions backlog and depreciation-run gates must be validated."
+    },
+    {
+      "id": "APP128:TOOL:get_fa_gl_bridge",
+      "name": "get_fa_gl_bridge",
+      "page": 72,
+      "region": "FA to SLA to GL Bridge / Asset Details / Actual GL Journal Lines",
+      "source": "xxme_fa_close_pkg.render_bridge / get_asset_details / get_gl_lines",
+      "params": [
+        "ledger_id",
+        "book_type_code",
+        "period_name",
+        "db_link"
+      ],
+      "scope": "Asset book + period + asset/CCID",
+      "freshness": "selected FA period",
+      "coverage": "SUPPORTED",
+      "excel": [
+        "FA-03",
+        "REC-04"
+      ],
+      "notes": "FA-to-SLA-to-GL bridge, asset details and GL journal lines."
+    },
+    {
+      "id": "APP128:TOOL:get_process_monitor",
+      "name": "get_process_monitor",
+      "page": 70,
+      "region": "Create Accounting Executions / Most Recent Revaluations / Most Recent Reversals",
+      "source": "xxme_process_monitor_pkg.get_ca_executions / get_revaluations / get_reversals",
+      "params": [
+        "ledgers",
+        "applications",
+        "view",
+        "period_name",
+        "db_link"
+      ],
+      "scope": "Ledger + process family",
+      "freshness": "execution timestamps returned by tool",
+      "coverage": "PARTIAL_VERIFY",
+      "excel": [
+        "CP-01",
+        "CP-02",
+        "CP-R01",
+        "CP-R02",
+        "GL-R01"
+      ],
+      "notes": "Only Create Accounting, revaluation and reversal families are confirmed; a close-family concurrent-request monitor is still needed."
+    },
+    {
+      "id": "APP128:TOOL:get_dashboard_overview",
+      "name": "get_dashboard_overview",
+      "page": 1,
+      "region": "MONTH_END_OVERVIEW",
+      "source": "TABLE(xxme_dashboard_pkg.get_overview_cards(:P1_PERIOD_NAME,:P1_DB_LINK,:APP_ID))",
+      "params": [
+        "period_name",
+        "db_link",
+        "application_id"
+      ],
+      "scope": "Approved application scope",
+      "freshness": "dashboard query time",
+      "coverage": "SUPPORTED",
+      "excel": [],
+      "notes": "High-level navigation/context only; detailed factual tools remain authoritative."
+    },
+    {
+      "id": "APP128:TOOL:get_ai_usage",
+      "name": "get_ai_usage",
+      "page": 75,
+      "region": "Usage by Page & User / AI Call History",
+      "source": "xxme_ai_usage_log and xxme_ai_usage_pkg",
+      "params": [
+        "days",
+        "application_id"
+      ],
+      "scope": "AI operational monitoring",
+      "freshness": "archived AI web-service log timestamps",
+      "coverage": "SUPPORTED",
+      "excel": [],
+      "notes": "Operational AI usage, not financial close evidence."
+    }
+  ]
+}

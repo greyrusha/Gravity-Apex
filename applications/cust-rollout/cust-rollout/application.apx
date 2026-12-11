@@ -2,6 +2,7 @@ app CUST-ROLLOUT (
     name: EBS Customer OU Rollout Workbench
     genAI {
         service: @aws-bedrock-gpt-6-1-sol
+        aiConsentMessage: Optional AI Duplicate Review sends customer account names, addresses, tax references, and credit metadata (excluding personal contacts and payment instruments) to AWS Bedrock (us-east-1, Claude Opus 5.5) for advisory duplicate suggestions only. AI never writes directly to EBS or staging tables; all decisions are reviewed and reversibly merged via Workbook 1.
     }
     logo {
         type: text

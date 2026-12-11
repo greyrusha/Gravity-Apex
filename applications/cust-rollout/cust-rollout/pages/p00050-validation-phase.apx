@@ -1,15 +1,15 @@
 page 50 (
-    name: Validation & Triage
+    name: Check Errors & Approve
     alias: VALIDATION-PHASE
-    title: 4. Validation Phase & Exception Triage
+    title: 5. Check Errors & Approve
     appearance {
         pageTemplate: @/standard
         templateOptions: #DEFAULT#
     }
 
     region buttons (
-        name: Validation Phase Controls
-        title: 4-Stage Pre-API Validation Gatekeeper
+        name: Error Checks & Finance Sign-Off
+        title: Error Checks & Finance Sign-Off
         type: staticContent
         layout {
             sequence: 10
@@ -26,13 +26,13 @@ page 50 (
     )
 
     region val-errors-ig (
-        name: 4-Stage Validation Exceptions & Warnings (XXCR_VAL_ERRORS)
-        title: 4-Stage Validation Exceptions & Warnings (Stage 1 Structural, Stage 2 Hierarchy, Stage 3 Target OU/Ledger, Stage 4 Shared-Object Guard)
+        name: Errors & Warnings
+        title: Errors (Must Fix in Excel) & Warnings (Finance Can Approve Below)
         type: interactiveGrid
         source {
             location: localDatabase
             tableName: XXCR_VAL_ERRORS
-            whereClause: project_id = :P0_PROJECT_ID
+            whereClause: project_id = xxcr_security_pkg.resolve_active_project(to_number(:P0_PROJECT_ID default null on conversion error))
             pageItemsToSubmit: [
                 P0_PROJECT_ID
                 P50_ADMIN_OVERRIDE_YN
@@ -48,6 +48,9 @@ page 50 (
                 #DEFAULT#
                 t-Region--noPadding
             ]
+        }
+        security {
+            authorizationScheme: @can-view-project
         }
         edit {
             enabled: true
@@ -210,6 +213,11 @@ page 50 (
             source {
                 databaseColumn: ACK_YN
                 dataType: varchar2
+            }
+            readOnly {
+                type: expression
+                plsqlExpression: :SEVERITY <> 'WARNING'
+                execute: forEachRow
             }
         )
 
@@ -380,14 +388,16 @@ page 50 (
     )
 
     pageItem P50_ADMIN_OVERRIDE_YN (
-        type: checkbox
+        type: switch
         label {
-            label: Admin Break-Glass Override (Bypass Maker-Checker for Self-Edited Rows — Audited)
+            label: Admin Override: Also Approve Warnings on Rows I Edited Myself (Logged)
         }
         settings {
             useDefaults: false
-            checkedValue: Y
-            uncheckedValue: N
+            onValue: Y
+            onLabel: Yes
+            offValue: N
+            offLabel: No
         }
         layout {
             sequence: 10
@@ -396,12 +406,15 @@ page 50 (
             columnSpan: 6
         }
         appearance {
-            template: @/optional-floating
+            template: @/optional-above
             templateOptions: #DEFAULT#
         }
         default {
             type: static
             staticValue: N
+        }
+        advanced {
+            warnOnUnsavedChanges: ignore
         }
         security {
             authorizationScheme: @rollout-admin
@@ -410,7 +423,7 @@ page 50 (
 
     button btn-ack-warnings (
         buttonName: ACK_ALL_WARNINGS
-        label: Sign Off / Acknowledge All Amber Warnings (Finance Checker)
+        label: Approve All Warnings (Finance)
         layout {
             sequence: 20
             region: @buttons
@@ -434,7 +447,7 @@ page 50 (
 
     button btn-revalidate (
         buttonName: REVALIDATE
-        label: Run 4-Stage Validation Engine
+        label: Re-Check All Data for Errors
         layout {
             sequence: 10
             region: @buttons
@@ -509,14 +522,21 @@ page 50 (
                       :P50_ADMIN_OVERRIDE_YN := 'N';
                       if l_skipped > 0 then
                         apex_application.g_print_success_message :=
-                          'Acknowledged ' || l_acked || ' warning(s); skipped ' || l_skipped
-                          || ' row(s) you edited (Maker-Checker SoD).';
+                          'Approved ' || l_acked || ' warning(s); skipped ' || l_skipped
+                          || ' row(s) that you edited yourself (someone else must approve those).';
+                      else
+                        apex_application.g_print_success_message :=
+                          'Approved all ' || l_acked || ' warning(s) for this project.';
                       end if;
                     elsif :REQUEST = 'REVALIDATE' and xxcr_security_pkg.can_edit_or_approve(l_proj_id) then
                       xxcr_rollout_pkg.validate_project(l_proj_id);
+                      apex_application.g_print_success_message :=
+                        'All error and warning checks finished and the list below is up to date.';
                     elsif xxcr_security_pkg.can_approve_finance(l_proj_id) then
                       xxcr_rollout_pkg.refresh_val_rollup(l_proj_id);
                       :P50_ADMIN_OVERRIDE_YN := 'N';
+                      apex_application.g_print_success_message :=
+                        'Your warning approvals have been saved.';
                     end if;
                   end if;
                 end;
@@ -524,9 +544,6 @@ page 50 (
         }
         execution {
             sequence: 20
-        }
-        successMessage {
-            successMessage: 4-Stage Validation & Finance Sign-Off refreshed for active project!
         }
         advanced {
             executionMappingIdentifier: 60005012

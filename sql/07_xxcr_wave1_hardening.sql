@@ -77,10 +77,12 @@ begin
 end;
 /
 
--- 3. Update all 7 BIU triggers to stamp user_updated_by/user_updated_at ONLY outside system updates
+-- 3. Update all 7 BIU triggers to stamp user_updated_by/user_updated_at and log XXCR_STG_EDIT_LOG ONLY when a business column actually changes outside system updates (Wave 1 C1)
 create or replace trigger xxcr_stg_cust_biu_trg
 before insert or update on xxcr_stg_customers
 for each row
+declare
+  l_biz_changed boolean := false;
 begin
   :new.include_yn              := upper(trim(nvl(:new.include_yn, 'Y')));
   :new.action_code             := upper(trim(nvl(:new.action_code, 'EXTEND_OU')));
@@ -104,8 +106,30 @@ begin
   if updating then
     :new.scope_class := :old.scope_class;
     if not xxcr_ctx_pkg.is_system_update then
-      :new.user_updated_by := upper(trim(coalesce(sys_context('APEX$SESSION','APP_USER'), user)));
-      :new.user_updated_at := systimestamp;
+      l_biz_changed :=
+           nvl(:new.include_yn, '~')                   <> nvl(:old.include_yn, '~')
+        or nvl(:new.action_code, '~')                  <> nvl(:old.action_code, '~')
+        or nvl(:new.tgt_account_number, '~')           <> nvl(:old.tgt_account_number, '~')
+        or nvl(:new.tgt_party_name, '~')               <> nvl(:old.tgt_party_name, '~')
+        or nvl(:new.tgt_account_name, '~')             <> nvl(:old.tgt_account_name, '~')
+        or nvl(:new.tgt_tax_reference, '~')            <> nvl(:old.tgt_tax_reference, '~')
+        or nvl(:new.tgt_customer_class_code, '~')      <> nvl(:old.tgt_customer_class_code, '~')
+        or nvl(:new.tgt_sales_channel_code, '~')       <> nvl(:old.tgt_sales_channel_code, '~')
+        or nvl(:new.tgt_profile_class_name, '~')       <> nvl(:old.tgt_profile_class_name, '~')
+        or nvl(:new.tgt_payment_term_name, '~')        <> nvl(:old.tgt_payment_term_name, '~')
+        or nvl(:new.tgt_credit_checking, '~')          <> nvl(:old.tgt_credit_checking, '~')
+        or nvl(:new.tgt_credit_hold, '~')              <> nvl(:old.tgt_credit_hold, '~')
+        or nvl(:new.tgt_collector_name, '~')           <> nvl(:old.tgt_collector_name, '~')
+        or nvl(:new.tgt_credit_currency, '~')          <> nvl(:old.tgt_credit_currency, '~')
+        or nvl(:new.tgt_overall_credit_limit, -999999999.9999) <> nvl(:old.tgt_overall_credit_limit, -999999999.9999)
+        or nvl(:new.tgt_trx_credit_limit, -999999999.9999)     <> nvl(:old.tgt_trx_credit_limit, -999999999.9999)
+        or nvl(:new.user_notes, '~')                   <> nvl(:old.user_notes, '~');
+      if l_biz_changed then
+        :new.user_updated_by := upper(trim(coalesce(sys_context('APEX$SESSION','APP_USER'), user)));
+        :new.user_updated_at := systimestamp;
+        insert into xxcr_stg_edit_log (project_id, entity_level, stg_row_id, edited_by)
+        values (:new.project_id, 'CUSTOMER', :new.stg_cust_id, :new.user_updated_by);
+      end if;
     end if;
   end if;
 end;
@@ -114,6 +138,8 @@ end;
 create or replace trigger xxcr_stg_sites_biu_trg
 before insert or update on xxcr_stg_sites
 for each row
+declare
+  l_biz_changed boolean := false;
 begin
   :new.include_yn           := upper(trim(nvl(:new.include_yn, 'Y')));
   :new.tgt_country          := upper(trim(:new.tgt_country));
@@ -130,8 +156,41 @@ begin
     :new.site_ref_code      := :old.site_ref_code;
     :new.tgt_account_number := nvl(:new.tgt_account_number, :old.tgt_account_number);
     if not xxcr_ctx_pkg.is_system_update then
-      :new.user_updated_by := upper(trim(coalesce(sys_context('APEX$SESSION','APP_USER'), user)));
-      :new.user_updated_at := systimestamp;
+      l_biz_changed :=
+           nvl(:new.include_yn, '~')               <> nvl(:old.include_yn, '~')
+        or nvl(:new.tgt_org_id, -1)                <> nvl(:old.tgt_org_id, -1)
+        or nvl(:new.tgt_party_site_number, '~')    <> nvl(:old.tgt_party_site_number, '~')
+        or nvl(:new.tgt_party_site_name, '~')      <> nvl(:old.tgt_party_site_name, '~')
+        or nvl(:new.tgt_country, '~')              <> nvl(:old.tgt_country, '~')
+        or nvl(:new.tgt_address1, '~')             <> nvl(:old.tgt_address1, '~')
+        or nvl(:new.tgt_address2, '~')             <> nvl(:old.tgt_address2, '~')
+        or nvl(:new.tgt_address3, '~')             <> nvl(:old.tgt_address3, '~')
+        or nvl(:new.tgt_address4, '~')             <> nvl(:old.tgt_address4, '~')
+        or nvl(:new.tgt_city, '~')                 <> nvl(:old.tgt_city, '~')
+        or nvl(:new.tgt_state, '~')                <> nvl(:old.tgt_state, '~')
+        or nvl(:new.tgt_province, '~')             <> nvl(:old.tgt_province, '~')
+        or nvl(:new.tgt_county, '~')               <> nvl(:old.tgt_county, '~')
+        or nvl(:new.tgt_postal_code, '~')          <> nvl(:old.tgt_postal_code, '~')
+        or nvl(:new.tgt_ece_tp_location_code, '~') <> nvl(:old.tgt_ece_tp_location_code, '~')
+        or nvl(:new.tgt_customer_category, '~')    <> nvl(:old.tgt_customer_category, '~')
+        or nvl(:new.tgt_dff_context, '~')          <> nvl(:old.tgt_dff_context, '~')
+        or nvl(:new.tgt_sales_currency, '~')       <> nvl(:old.tgt_sales_currency, '~')
+        or nvl(:new.tgt_rps_hold_flag, '~')        <> nvl(:old.tgt_rps_hold_flag, '~')
+        or nvl(:new.tgt_third_party_name, '~')     <> nvl(:old.tgt_third_party_name, '~')
+        or nvl(:new.tgt_pricing_cust_cat, '~')     <> nvl(:old.tgt_pricing_cust_cat, '~')
+        or nvl(:new.tgt_vertex_geocode, '~')       <> nvl(:old.tgt_vertex_geocode, '~')
+        or nvl(:new.tgt_ups_acct_num, '~')         <> nvl(:old.tgt_ups_acct_num, '~')
+        or nvl(:new.tgt_fedex_acct_num, '~')       <> nvl(:old.tgt_fedex_acct_num, '~')
+        or nvl(:new.tgt_frt_pay_term, '~')         <> nvl(:old.tgt_frt_pay_term, '~')
+        or nvl(:new.tgt_reuse_party_site_id, -1)   <> nvl(:old.tgt_reuse_party_site_id, -1)
+        or nvl(:new.tgt_reuse_location_id, -1)     <> nvl(:old.tgt_reuse_location_id, -1)
+        or nvl(:new.user_notes, '~')               <> nvl(:old.user_notes, '~');
+      if l_biz_changed then
+        :new.user_updated_by := upper(trim(coalesce(sys_context('APEX$SESSION','APP_USER'), user)));
+        :new.user_updated_at := systimestamp;
+        insert into xxcr_stg_edit_log (project_id, entity_level, stg_row_id, edited_by)
+        values (:new.project_id, 'SITE', :new.stg_site_id, :new.user_updated_by);
+      end if;
     end if;
   end if;
 end;
@@ -140,6 +199,8 @@ end;
 create or replace trigger xxcr_stg_su_biu_trg
 before insert or update on xxcr_stg_site_uses
 for each row
+declare
+  l_biz_changed boolean := false;
 begin
   :new.include_yn               := upper(trim(nvl(:new.include_yn, 'Y')));
   :new.tgt_primary_flag         := upper(trim(nvl(:new.tgt_primary_flag, 'N')));
@@ -167,10 +228,10 @@ begin
   :new.tgt_dunning_letter_set   := trim(:new.tgt_dunning_letter_set);
   :new.tgt_autocash_rule_name   := trim(:new.tgt_autocash_rule_name);
   :new.tgt_grouping_rule_name   := trim(:new.tgt_grouping_rule_name);
-  :new.tgt_gl_rec_concat        := trim(:new.tgt_gl_rec_concat);
-  :new.tgt_gl_rev_concat        := trim(:new.tgt_gl_rev_concat);
-  :new.tgt_gl_tax_concat        := trim(:new.tgt_gl_tax_concat);
-  :new.tgt_gl_freight_concat    := trim(:new.tgt_gl_freight_concat);
+  :new.tgt_gl_rec_concat        := upper(trim(:new.tgt_gl_rec_concat));
+  :new.tgt_gl_rev_concat        := upper(trim(:new.tgt_gl_rev_concat));
+  :new.tgt_gl_tax_concat        := upper(trim(:new.tgt_gl_tax_concat));
+  :new.tgt_gl_freight_concat    := upper(trim(:new.tgt_gl_freight_concat));
 
   if updating then
     :new.scope_class        := :old.scope_class;
@@ -178,8 +239,59 @@ begin
     :new.tgt_site_use_code  := :old.tgt_site_use_code;
     :new.tgt_account_number := :old.tgt_account_number;
     if not xxcr_ctx_pkg.is_system_update then
-      :new.user_updated_by := upper(trim(coalesce(sys_context('APEX$SESSION','APP_USER'), user)));
-      :new.user_updated_at := systimestamp;
+      l_biz_changed :=
+           nvl(:new.include_yn, '~')                 <> nvl(:old.include_yn, '~')
+        or nvl(:new.tgt_location_code, '~')          <> nvl(:old.tgt_location_code, '~')
+        or nvl(:new.tgt_primary_flag, '~')           <> nvl(:old.tgt_primary_flag, '~')
+        or nvl(:new.tgt_bill_to_location_code, '~')  <> nvl(:old.tgt_bill_to_location_code, '~')
+        or nvl(:new.tgt_payment_term_name, '~')      <> nvl(:old.tgt_payment_term_name, '~')
+        or nvl(:new.tgt_salesrep_name, '~')          <> nvl(:old.tgt_salesrep_name, '~')
+        or nvl(:new.tgt_order_type_name, '~')        <> nvl(:old.tgt_order_type_name, '~')
+        or nvl(:new.tgt_price_list_name, '~')        <> nvl(:old.tgt_price_list_name, '~')
+        or nvl(:new.tgt_warehouse_code, '~')         <> nvl(:old.tgt_warehouse_code, '~')
+        or nvl(:new.tgt_fob_point, '~')              <> nvl(:old.tgt_fob_point, '~')
+        or nvl(:new.tgt_freight_term, '~')           <> nvl(:old.tgt_freight_term, '~')
+        or nvl(:new.tgt_tax_code, '~')               <> nvl(:old.tgt_tax_code, '~')
+        or nvl(:new.tgt_tax_rounding_rule, '~')      <> nvl(:old.tgt_tax_rounding_rule, '~')
+        or nvl(:new.tgt_tax_header_level_flag, '~')  <> nvl(:old.tgt_tax_header_level_flag, '~')
+        or nvl(:new.tgt_gl_rec_concat, '~')          <> nvl(:old.tgt_gl_rec_concat, '~')
+        or nvl(:new.tgt_gl_rev_concat, '~')          <> nvl(:old.tgt_gl_rev_concat, '~')
+        or nvl(:new.tgt_gl_tax_concat, '~')          <> nvl(:old.tgt_gl_tax_concat, '~')
+        or nvl(:new.tgt_gl_freight_concat, '~')      <> nvl(:old.tgt_gl_freight_concat, '~')
+        or nvl(:new.tgt_profile_class_name, '~')     <> nvl(:old.tgt_profile_class_name, '~')
+        or nvl(:new.tgt_collector_name, '~')         <> nvl(:old.tgt_collector_name, '~')
+        or nvl(:new.tgt_credit_checking, '~')        <> nvl(:old.tgt_credit_checking, '~')
+        or nvl(:new.tgt_credit_hold, '~')            <> nvl(:old.tgt_credit_hold, '~')
+        or nvl(:new.tgt_credit_currency, '~')        <> nvl(:old.tgt_credit_currency, '~')
+        or nvl(:new.tgt_overall_credit_limit, -999999999.9999) <> nvl(:old.tgt_overall_credit_limit, -999999999.9999)
+        or nvl(:new.tgt_trx_credit_limit, -999999999.9999)     <> nvl(:old.tgt_trx_credit_limit, -999999999.9999)
+        or nvl(:new.tgt_tax_reference, '~')          <> nvl(:old.tgt_tax_reference, '~')
+        or nvl(:new.tgt_dff_context, '~')            <> nvl(:old.tgt_dff_context, '~')
+        or nvl(:new.tgt_awp_genie_rep, '~')          <> nvl(:old.tgt_awp_genie_rep, '~')
+        or nvl(:new.tgt_awp_util_rep, '~')           <> nvl(:old.tgt_awp_util_rep, '~')
+        or nvl(:new.tgt_eu_vat_val, '~')             <> nvl(:old.tgt_eu_vat_val, '~')
+        or nvl(:new.tgt_legacy_cust_num, '~')        <> nvl(:old.tgt_legacy_cust_num, '~')
+        or nvl(:new.tgt_repository_id, '~')          <> nvl(:old.tgt_repository_id, '~')
+        or nvl(:new.tgt_ship_via, '~')               <> nvl(:old.tgt_ship_via, '~')
+        or nvl(:new.tgt_gsa_indicator, '~')          <> nvl(:old.tgt_gsa_indicator, '~')
+        or nvl(:new.tgt_send_statements, '~')        <> nvl(:old.tgt_send_statements, '~')
+        or nvl(:new.tgt_statement_cycle_name, '~')   <> nvl(:old.tgt_statement_cycle_name, '~')
+        or nvl(:new.tgt_discount_terms, '~')         <> nvl(:old.tgt_discount_terms, '~')
+        or nvl(:new.tgt_override_terms, '~')         <> nvl(:old.tgt_override_terms, '~')
+        or nvl(:new.tgt_dunning_letters, '~')        <> nvl(:old.tgt_dunning_letters, '~')
+        or nvl(:new.tgt_dunning_letter_set, '~')     <> nvl(:old.tgt_dunning_letter_set, '~')
+        or nvl(:new.tgt_autocash_rule_name, '~')     <> nvl(:old.tgt_autocash_rule_name, '~')
+        or nvl(:new.tgt_grouping_rule_name, '~')     <> nvl(:old.tgt_grouping_rule_name, '~')
+        or nvl(:new.tgt_credit_rating, '~')          <> nvl(:old.tgt_credit_rating, '~')
+        or nvl(:new.tgt_risk_code, '~')              <> nvl(:old.tgt_risk_code, '~')
+        or nvl(:new.tgt_tolerance, -999999999.9999)  <> nvl(:old.tgt_tolerance, -999999999.9999)
+        or nvl(:new.user_notes, '~')                 <> nvl(:old.user_notes, '~');
+      if l_biz_changed then
+        :new.user_updated_by := upper(trim(coalesce(sys_context('APEX$SESSION','APP_USER'), user)));
+        :new.user_updated_at := systimestamp;
+        insert into xxcr_stg_edit_log (project_id, entity_level, stg_row_id, edited_by)
+        values (:new.project_id, 'SITE_USE', :new.stg_site_use_id, :new.user_updated_by);
+      end if;
     end if;
   end if;
 end;
@@ -188,6 +300,8 @@ end;
 create or replace trigger xxcr_stg_cnt_biu_trg
 before insert or update on xxcr_stg_contacts
 for each row
+declare
+  l_biz_changed boolean := false;
 begin
   :new.include_yn             := upper(trim(nvl(:new.include_yn, 'Y')));
   :new.tgt_primary_flag       := upper(trim(nvl(:new.tgt_primary_flag, 'N')));
@@ -207,8 +321,28 @@ begin
     :new.site_ref_code      := :old.site_ref_code;
     :new.tgt_account_number := :old.tgt_account_number;
     if not xxcr_ctx_pkg.is_system_update then
-      :new.user_updated_by := upper(trim(coalesce(sys_context('APEX$SESSION','APP_USER'), user)));
-      :new.user_updated_at := systimestamp;
+      l_biz_changed :=
+           nvl(:new.include_yn, '~')             <> nvl(:old.include_yn, '~')
+        or nvl(:new.tgt_first_name, '~')         <> nvl(:old.tgt_first_name, '~')
+        or nvl(:new.tgt_last_name, '~')          <> nvl(:old.tgt_last_name, '~')
+        or nvl(:new.tgt_job_title, '~')          <> nvl(:old.tgt_job_title, '~')
+        or nvl(:new.tgt_department, '~')         <> nvl(:old.tgt_department, '~')
+        or nvl(:new.tgt_primary_flag, '~')       <> nvl(:old.tgt_primary_flag, '~')
+        or nvl(:new.tgt_responsibilities, '~')   <> nvl(:old.tgt_responsibilities, '~')
+        or nvl(:new.tgt_email_address, '~')      <> nvl(:old.tgt_email_address, '~')
+        or nvl(:new.tgt_phone_country_code, '~') <> nvl(:old.tgt_phone_country_code, '~')
+        or nvl(:new.tgt_phone_area_code, '~')    <> nvl(:old.tgt_phone_area_code, '~')
+        or nvl(:new.tgt_phone_number, '~')       <> nvl(:old.tgt_phone_number, '~')
+        or nvl(:new.tgt_phone_extension, '~')    <> nvl(:old.tgt_phone_extension, '~')
+        or nvl(:new.tgt_mobile_number, '~')      <> nvl(:old.tgt_mobile_number, '~')
+        or nvl(:new.tgt_fax_number, '~')         <> nvl(:old.tgt_fax_number, '~')
+        or nvl(:new.user_notes, '~')             <> nvl(:old.user_notes, '~');
+      if l_biz_changed then
+        :new.user_updated_by := upper(trim(coalesce(sys_context('APEX$SESSION','APP_USER'), user)));
+        :new.user_updated_at := systimestamp;
+        insert into xxcr_stg_edit_log (project_id, entity_level, stg_row_id, edited_by)
+        values (:new.project_id, 'CONTACT', :new.stg_contact_id, :new.user_updated_by);
+      end if;
     end if;
   end if;
 end;
@@ -217,6 +351,8 @@ end;
 create or replace trigger xxcr_stg_pa_biu_trg
 before insert or update on xxcr_stg_profile_amts
 for each row
+declare
+  l_biz_changed boolean := false;
 begin
   :new.include_yn        := upper(trim(nvl(:new.include_yn, 'Y')));
   :new.tgt_currency_code := upper(trim(:new.tgt_currency_code));
@@ -225,17 +361,25 @@ begin
     :new.site_ref_code      := :old.site_ref_code;
     :new.src_currency_code  := :old.src_currency_code;
     :new.tgt_account_number := :old.tgt_account_number;
-    if nvl(:new.tgt_overall_credit_limit, -1) != nvl(:old.tgt_overall_credit_limit, -1)
-       or nvl(:new.tgt_trx_credit_limit, -1) != nvl(:old.tgt_trx_credit_limit, -1)
-       or nvl(:new.tgt_currency_code, '~') != nvl(:old.tgt_currency_code, '~')
-       or :new.include_yn != :old.include_yn then
+    l_biz_changed :=
+         nvl(:new.tgt_overall_credit_limit, -999999999.9999) <> nvl(:old.tgt_overall_credit_limit, -999999999.9999)
+      or nvl(:new.tgt_trx_credit_limit, -999999999.9999)     <> nvl(:old.tgt_trx_credit_limit, -999999999.9999)
+      or nvl(:new.tgt_currency_code, '~')                    <> nvl(:old.tgt_currency_code, '~')
+      or nvl(:new.tgt_exchange_rate_type, '~')               <> nvl(:old.tgt_exchange_rate_type, '~')
+      or nvl(:new.tgt_min_stmt_amt, -999999999.9999)         <> nvl(:old.tgt_min_stmt_amt, -999999999.9999)
+      or nvl(:new.tgt_min_dunning_amt, -999999999.9999)      <> nvl(:old.tgt_min_dunning_amt, -999999999.9999)
+      or nvl(:new.include_yn, '~')                           <> nvl(:old.include_yn, '~')
+      or nvl(:new.user_notes, '~')                           <> nvl(:old.user_notes, '~');
+    if l_biz_changed then
       :new.modified_yn := 'Y';
     end if;
     :new.updated_by := coalesce(sys_context('APEX$SESSION','APP_USER'), user);
     :new.updated_at := systimestamp;
-    if not xxcr_ctx_pkg.is_system_update then
+    if not xxcr_ctx_pkg.is_system_update and l_biz_changed then
       :new.user_updated_by := upper(trim(coalesce(sys_context('APEX$SESSION','APP_USER'), user)));
       :new.user_updated_at := systimestamp;
+      insert into xxcr_stg_edit_log (project_id, entity_level, stg_row_id, edited_by)
+      values (:new.project_id, 'PROFILE_AMT', :new.stg_prof_amt_id, :new.user_updated_by);
     end if;
   end if;
 end;
@@ -244,6 +388,8 @@ end;
 create or replace trigger xxcr_stg_rel_biu_trg
 before insert or update on xxcr_stg_acct_relates
 for each row
+declare
+  l_biz_changed boolean := false;
 begin
   :new.include_yn          := upper(trim(nvl(:new.include_yn, 'Y')));
   :new.tgt_bill_to_flag    := upper(trim(nvl(:new.tgt_bill_to_flag, 'N')));
@@ -252,17 +398,24 @@ begin
   if updating then
     :new.src_account_number      := :old.src_account_number;
     :new.src_related_account_num := :old.src_related_account_num;
-    if :new.tgt_bill_to_flag != :old.tgt_bill_to_flag
-       or :new.tgt_ship_to_flag != :old.tgt_ship_to_flag
-       or :new.tgt_reciprocal_flag != :old.tgt_reciprocal_flag
-       or :new.include_yn != :old.include_yn then
+    l_biz_changed :=
+         nvl(:new.tgt_bill_to_flag, '~')      <> nvl(:old.tgt_bill_to_flag, '~')
+      or nvl(:new.tgt_ship_to_flag, '~')      <> nvl(:old.tgt_ship_to_flag, '~')
+      or nvl(:new.tgt_reciprocal_flag, '~')   <> nvl(:old.tgt_reciprocal_flag, '~')
+      or nvl(:new.tgt_relationship_type, '~') <> nvl(:old.tgt_relationship_type, '~')
+      or nvl(:new.tgt_comments, '~')          <> nvl(:old.tgt_comments, '~')
+      or nvl(:new.include_yn, '~')            <> nvl(:old.include_yn, '~')
+      or nvl(:new.user_notes, '~')            <> nvl(:old.user_notes, '~');
+    if l_biz_changed then
       :new.modified_yn := 'Y';
     end if;
     :new.updated_by := coalesce(sys_context('APEX$SESSION','APP_USER'), user);
     :new.updated_at := systimestamp;
-    if not xxcr_ctx_pkg.is_system_update then
+    if not xxcr_ctx_pkg.is_system_update and l_biz_changed then
       :new.user_updated_by := upper(trim(coalesce(sys_context('APEX$SESSION','APP_USER'), user)));
       :new.user_updated_at := systimestamp;
+      insert into xxcr_stg_edit_log (project_id, entity_level, stg_row_id, edited_by)
+      values (:new.project_id, 'ACCT_RELATE', :new.stg_relate_id, :new.user_updated_by);
     end if;
   end if;
 end;
@@ -271,6 +424,8 @@ end;
 create or replace trigger xxcr_stg_pmt_biu_trg
 before insert or update on xxcr_stg_payment_instr
 for each row
+declare
+  l_biz_changed boolean := false;
 begin
   :new.include_yn       := upper(trim(nvl(:new.include_yn, 'Y')));
   :new.tgt_primary_flag := upper(trim(:new.tgt_primary_flag));
@@ -278,17 +433,22 @@ begin
     :new.assignment_source        := :old.assignment_source;
     :new.instrument_type          := :old.instrument_type;
     :new.masked_account_or_method := :old.masked_account_or_method;
-    if nvl(:new.tgt_primary_flag, '~') != nvl(:old.tgt_primary_flag, '~')
-       or nvl(:new.tgt_order_of_pref, -1) != nvl(:old.tgt_order_of_pref, -1)
-       or nvl(:new.tgt_receipt_method_name, '~') != nvl(:old.tgt_receipt_method_name, '~')
-       or :new.include_yn != :old.include_yn then
+    l_biz_changed :=
+         nvl(:new.tgt_primary_flag, '~')        <> nvl(:old.tgt_primary_flag, '~')
+      or nvl(:new.tgt_order_of_pref, -1)        <> nvl(:old.tgt_order_of_pref, -1)
+      or nvl(:new.tgt_receipt_method_name, '~') <> nvl(:old.tgt_receipt_method_name, '~')
+      or nvl(:new.include_yn, '~')              <> nvl(:old.include_yn, '~')
+      or nvl(:new.user_notes, '~')              <> nvl(:old.user_notes, '~');
+    if l_biz_changed then
       :new.modified_yn := 'Y';
     end if;
     :new.updated_by := coalesce(sys_context('APEX$SESSION','APP_USER'), user);
     :new.updated_at := systimestamp;
-    if not xxcr_ctx_pkg.is_system_update then
+    if not xxcr_ctx_pkg.is_system_update and l_biz_changed then
       :new.user_updated_by := upper(trim(coalesce(sys_context('APEX$SESSION','APP_USER'), user)));
       :new.user_updated_at := systimestamp;
+      insert into xxcr_stg_edit_log (project_id, entity_level, stg_row_id, edited_by)
+      values (:new.project_id, 'PAYMENT_INSTR', :new.stg_pmt_id, :new.user_updated_by);
     end if;
   end if;
 end;

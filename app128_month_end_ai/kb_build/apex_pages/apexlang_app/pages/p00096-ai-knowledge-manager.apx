@@ -1,0 +1,660 @@
+page 96 (
+    name: AI Knowledge Manager
+    alias: AI-KNOWLEDGE-MANAGER
+    title: AI Knowledge Manager
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    navigation {
+        warnOnUnsavedChanges: false
+    }
+    css {
+        inline:
+            ```css
+            .kb-kpis {
+                display: grid;
+                grid-template-columns: repeat(4, minmax(0, 1fr));
+                gap: 12px;
+                margin-bottom: 12px;
+            }
+            .kb-kpi {
+                border: 1px solid var(--ut-component-border-color, #d9dce1);
+                border-radius: 6px;
+                padding: 12px 14px;
+                background: var(--ut-component-background-color, #fff);
+            }
+            .kb-kpi-label {
+                font-size: 11px;
+                text-transform: uppercase;
+                letter-spacing: 0.04em;
+                opacity: 0.75;
+            }
+            .kb-kpi-value {
+                font-size: 22px;
+                font-weight: 700;
+                font-variant-numeric: tabular-nums;
+                margin-top: 4px;
+            }
+            .kb-kpi-sub {
+                font-size: 12px;
+                opacity: 0.82;
+                margin-top: 6px;
+                line-height: 1.4;
+            }
+            .kb-badge {
+                display: inline-block;
+                padding: 2px 7px;
+                border-radius: 999px;
+                font-size: 11px;
+                font-weight: 600;
+                margin-right: 4px;
+                margin-top: 2px;
+            }
+            .kb-badge--ok { background: #e6f4eb; color: #185c37; }
+            .kb-badge--warn { background: #fff1d6; color: #704500; }
+            .kb-badge--bad { background: #fde5e7; color: #9d1521; }
+            .kb-badge--muted { background: #eef0f3; color: #4a5568; }
+            @media (max-width: 1100px) {
+                .kb-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            }
+            @media (max-width: 640px) {
+                .kb-kpis { grid-template-columns: 1fr; }
+            }
+            ```
+    }
+    security {
+        authorizationScheme: @tms-application-access
+    }
+    config {
+        buildOption: @feature-ai
+    }
+
+    region kb-overview-actions (
+        name: Knowledge Base Overview
+        title: Month-End Close Knowledge Base
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="t-Alert t-Alert--info t-Alert--horizontal">
+                  <div class="t-Alert-wrap">
+                    <div class="t-Alert-icon"><span class="t-Icon fa fa-book" aria-hidden="true"></span></div>
+                    <div class="t-Alert-content">
+                      Manage curated month-end close knowledge items for App 128 (embedded locally with <strong>BGE_LARGE_EN_V15</strong>, 1024-dim FLOAT32).
+                      Edits create new versions and re-embed immediately in <strong>CANDIDATE</strong> scope; live <strong>PUBLISHED</strong> retrieval only updates when you publish from Page 98.
+                    </div>
+                  </div>
+                </div>
+                ```
+        }
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--scrollBody
+            ]
+        }
+    )
+
+    region kb-summary-cards (
+        name: Knowledge Base Summary
+        title: Knowledge Base Summary
+        type: dynamicContent
+        source {
+            plsqlFunctionBody:
+                ```plsql
+                declare
+                  l_total           number := 0;
+                  l_active          number := 0;
+                  l_out_of_scope    number := 0;
+                  l_not_applicable  number := 0;
+                  l_planned         number := 0;
+                  l_retired         number := 0;
+                  l_draft           number := 0;
+                  l_in_review       number := 0;
+                  l_approved        number := 0;
+                  l_changes_req     number := 0;
+                  l_rejected        number := 0;
+                  l_embedded        number := 0;
+                  l_pending         number := 0;
+                  l_published       number := 0;
+                  l_pub_at          timestamp with time zone;
+                  l_pub_by          varchar2(255);
+                  l_pub_items       number;
+                  l_batch_id        number;
+                  l_batch_at        timestamp with time zone;
+                  l_req_passed      number := 0;
+                  l_req_total       number := 0;
+                  l_html            clob;
+                begin
+                  select count(*),
+                         nvl(sum(case when r.item_status='ACTIVE' then 1 else 0 end),0),
+                         nvl(sum(case when r.item_status='OUT_OF_SCOPE' then 1 else 0 end),0),
+                         nvl(sum(case when r.item_status='NOT_APPLICABLE' then 1 else 0 end),0),
+                         nvl(sum(case when r.item_status='PLANNED' then 1 else 0 end),0),
+                         nvl(sum(case when r.item_status='RETIRED' then 1 else 0 end),0),
+                         nvl(sum(case when r.review_status='DRAFT' then 1 else 0 end),0),
+                         nvl(sum(case when r.review_status='IN_REVIEW' then 1 else 0 end),0),
+                         nvl(sum(case when r.review_status='APPROVED' then 1 else 0 end),0),
+                         nvl(sum(case when r.review_status='CHANGES_REQUESTED' then 1 else 0 end),0),
+                         nvl(sum(case when r.review_status='REJECTED' then 1 else 0 end),0),
+                         nvl(sum(case when r.embedding_status='EMBEDDED' then 1 else 0 end),0),
+                         nvl(sum(case when r.embedding_status='PENDING' then 1 else 0 end),0),
+                         nvl(sum(case when r.is_published='Y' then 1 else 0 end),0)
+                    into l_total,l_active,l_out_of_scope,l_not_applicable,l_planned,l_retired,
+                         l_draft,l_in_review,l_approved,l_changes_req,l_rejected,
+                         l_embedded,l_pending,l_published
+                    from xxme_kb_review_v r;
+
+                  begin
+                    select pl.published_at,pl.published_by,pl.items_published
+                      into l_pub_at,l_pub_by,l_pub_items
+                      from xxme_kb_publish_log pl
+                     order by pl.published_at desc,pl.publish_id desc
+                     fetch first 1 row only;
+                  exception
+                    when no_data_found then
+                      l_pub_at := null;
+                  end;
+
+                  begin
+                    select max(tr.run_batch_id)
+                      into l_batch_id
+                      from xxme_kb_test_run tr
+                     where tr.scope='CANDIDATE';
+
+                    if l_batch_id is not null then
+                      select max(tr.run_at),
+                             nvl(sum(case when kt.is_required='Y' and tr.passed='Y' then 1 else 0 end),0),
+                             nvl(sum(case when kt.is_required='Y' then 1 else 0 end),0)
+                        into l_batch_at,l_req_passed,l_req_total
+                        from xxme_kb_test_run tr
+                        join xxme_kb_test kt
+                          on kt.test_id=tr.test_id
+                       where tr.run_batch_id=l_batch_id;
+                    end if;
+                  exception
+                    when no_data_found then
+                      l_batch_id := null;
+                  end;
+
+                  l_html := '<div class="kb-kpis">';
+
+                  -- Card 1: Current Items & Item Statuses
+                  l_html := l_html
+                    || '<div class="kb-kpi">'
+                    || '<div class="kb-kpi-label">Current Knowledge Items</div>'
+                    || '<div class="kb-kpi-value">' || to_char(l_total) || '</div>'
+                    || '<div class="kb-kpi-sub">'
+                    || '<span class="kb-badge kb-badge--ok">ACTIVE ' || to_char(l_active) || '</span>'
+                    || '<span class="kb-badge kb-badge--muted">OUT_OF_SCOPE ' || to_char(l_out_of_scope) || '</span>'
+                    || '<span class="kb-badge kb-badge--muted">N/A ' || to_char(l_not_applicable) || '</span>'
+                    || '<span class="kb-badge kb-badge--muted">PLANNED ' || to_char(l_planned) || '</span>'
+                    || '<span class="kb-badge kb-badge--muted">RETIRED ' || to_char(l_retired) || '</span>'
+                    || '</div></div>';
+
+                  -- Card 2: Review Status
+                  l_html := l_html
+                    || '<div class="kb-kpi">'
+                    || '<div class="kb-kpi-label">Review Workflow</div>'
+                    || '<div class="kb-kpi-value">' || to_char(l_approved) || ' Approved</div>'
+                    || '<div class="kb-kpi-sub">'
+                    || '<span class="kb-badge kb-badge--muted">DRAFT ' || to_char(l_draft) || '</span>'
+                    || '<span class="kb-badge kb-badge--warn">IN_REVIEW ' || to_char(l_in_review) || '</span>'
+                    || '<span class="kb-badge kb-badge--warn">CHANGES_REQ ' || to_char(l_changes_req) || '</span>'
+                    || '<span class="kb-badge kb-badge--bad">REJECTED ' || to_char(l_rejected) || '</span>'
+                    || '</div></div>';
+
+                  -- Card 3: Embeddings & Published
+                  l_html := l_html
+                    || '<div class="kb-kpi">'
+                    || '<div class="kb-kpi-label">Embeddings &amp; Live Publish</div>'
+                    || '<div class="kb-kpi-value">' || to_char(l_embedded) || ' Embedded</div>'
+                    || '<div class="kb-kpi-sub">'
+                    || '<span class="kb-badge ' || case when l_pending=0 then 'kb-badge--ok' else 'kb-badge--warn' end || '">PENDING ' || to_char(l_pending) || '</span>'
+                    || '<span class="kb-badge ' || case when l_published>0 then 'kb-badge--ok' else 'kb-badge--muted' end || '">PUBLISHED ' || to_char(l_published) || '</span>'
+                    || '<br>Last publish: '
+                    || case
+                         when l_pub_at is null then '<strong>Never published</strong>'
+                         else apex_escape.html(to_char(l_pub_at,'YYYY-MM-DD HH24:MI') || ' by ' || l_pub_by || ' (' || l_pub_items || ' items)')
+                       end
+                    || '</div></div>';
+
+                  -- Card 4: Last Test Batch
+                  l_html := l_html
+                    || '<div class="kb-kpi">'
+                    || '<div class="kb-kpi-label">Last Candidate Test Batch</div>'
+                    || '<div class="kb-kpi-value">'
+                    || case
+                         when l_batch_id is null then 'Not Run'
+                         else to_char(l_req_passed) || ' / ' || to_char(l_req_total)
+                       end
+                    || '</div>'
+                    || '<div class="kb-kpi-sub">'
+                    || case
+                         when l_batch_id is null then 'Run the saved retrieval suite on Page 98.'
+                         else '<span class="kb-badge '
+                              || case when l_req_total>0 and l_req_passed=l_req_total then 'kb-badge--ok' else 'kb-badge--warn' end
+                              || '">Batch #' || to_char(l_batch_id) || ' ('
+                              || case when l_req_total>0 then to_char(round(100*l_req_passed/l_req_total,1),'FM990.0') || '%' else '0%' end
+                              || ')</span><br>'
+                              || apex_escape.html(to_char(l_batch_at,'YYYY-MM-DD HH24:MI'))
+                       end
+                    || '</div></div>';
+
+                  l_html := l_html || '</div>';
+                  return l_html;
+                end;
+                ```
+        }
+        layout {
+            sequence: 20
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+        }
+        performance {
+            lazyLoading: false
+        }
+    )
+
+    region kb-by-module (
+        name: By Module
+        title: Knowledge by Module
+        type: interactiveReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select r.module,
+                       count(*) as item_count,
+                       sum(case when r.item_status='ACTIVE' then 1 else 0 end) as active_count,
+                       sum(case when r.review_status='APPROVED' then 1 else 0 end) as approved_count,
+                       sum(case when r.review_status='DRAFT' then 1 else 0 end) as draft_count,
+                       sum(case when r.review_status='CHANGES_REQUESTED' then 1 else 0 end) as changes_requested_count,
+                       sum(case when r.embedding_status='PENDING' then 1 else 0 end) as pending_embedding_count,
+                       sum(case when r.is_published='Y' then 1 else 0 end) as published_count,
+                       apex_page.get_url(
+                         p_page        => 97,
+                         p_clear_cache => '97',
+                         p_items       => 'P97_FLT_MODULE',
+                         p_values      => r.module
+                       ) as open_url
+                from xxme_kb_review_v r
+                group by r.module
+                order by r.module
+                ```
+        }
+        layout {
+            sequence: 30
+            slot: body
+        }
+        appearance {
+            template: @/interactive-report
+            templateOptions: [
+                #DEFAULT#
+                t-IRR-region--hideHeader js-addHiddenHeadingRoleDesc
+            ]
+        }
+        pagination {
+            type: rowRangesXToY
+        }
+        performance {
+            lazyLoading: false
+        }
+        messages {
+            whenNoDataFound: No knowledge items loaded.
+        }
+
+        column MODULE (
+            type: link
+            heading {
+                heading: Module
+            }
+            layout {
+                sequence: 10
+            }
+            accessibility {
+                valueIdentifiesRow: true
+            }
+            link {
+                target: {
+                    type: url
+                    url: #OPEN_URL#
+                }
+                linkText: #MODULE#
+                linkAttributes: class="t-Button t-Button--small t-Button--link"
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: A
+            }
+        )
+
+        column ITEM_COUNT (
+            type: plainText
+            heading {
+                heading: Items
+                alignment: end
+            }
+            layout {
+                sequence: 20
+                columnAlignment: end
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: B
+            }
+        )
+
+        column ACTIVE_COUNT (
+            type: plainText
+            heading {
+                heading: Active
+                alignment: end
+            }
+            layout {
+                sequence: 30
+                columnAlignment: end
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: C
+            }
+        )
+
+        column APPROVED_COUNT (
+            type: plainText
+            heading {
+                heading: Approved
+                alignment: end
+            }
+            layout {
+                sequence: 40
+                columnAlignment: end
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: D
+            }
+        )
+
+        column DRAFT_COUNT (
+            type: plainText
+            heading {
+                heading: Draft
+                alignment: end
+            }
+            layout {
+                sequence: 50
+                columnAlignment: end
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: E
+            }
+        )
+
+        column CHANGES_REQUESTED_COUNT (
+            type: plainText
+            heading {
+                heading: Changes Requested
+                alignment: end
+            }
+            layout {
+                sequence: 60
+                columnAlignment: end
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: F
+            }
+        )
+
+        column PENDING_EMBEDDING_COUNT (
+            type: plainText
+            heading {
+                heading: Pending Embedding
+                alignment: end
+            }
+            layout {
+                sequence: 70
+                columnAlignment: end
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: G
+            }
+        )
+
+        column PUBLISHED_COUNT (
+            type: plainText
+            heading {
+                heading: Published
+                alignment: end
+            }
+            layout {
+                sequence: 80
+                columnAlignment: end
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: H
+            }
+        )
+
+        column OPEN_URL (
+            type: hidden
+            heading {
+                heading: Open URL
+            }
+            layout {
+                sequence: 90
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: I
+            }
+        )
+
+        savedReport primary (
+            visibility: primaryDefault
+            view {
+                rowsPerPage: 50
+            }
+
+            displayColumn MODULE (
+                sequence: 1
+            )
+
+            displayColumn ITEM_COUNT (
+                sequence: 2
+            )
+
+            displayColumn ACTIVE_COUNT (
+                sequence: 3
+            )
+
+            displayColumn APPROVED_COUNT (
+                sequence: 4
+            )
+
+            displayColumn DRAFT_COUNT (
+                sequence: 5
+            )
+
+            displayColumn CHANGES_REQUESTED_COUNT (
+                sequence: 6
+            )
+
+            displayColumn PENDING_EMBEDDING_COUNT (
+                sequence: 7
+            )
+
+            displayColumn PUBLISHED_COUNT (
+                sequence: 8
+            )
+
+        )
+
+    )
+
+    button btn-embed-pending (
+        buttonName: EMBED_PENDING
+        label: Embed Pending
+        layout {
+            sequence: 10
+            region: @kb-overview-actions
+            slot: create
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: true
+            templateOptions: #DEFAULT#
+            icon: fa-bolt
+        }
+        behavior {
+            action: submitPage
+            warnOnUnsavedChanges: doNotCheck
+        }
+        security {
+            authorizationScheme: @tms-application-access
+        }
+    )
+
+    button btn-open-workspace (
+        buttonName: OPEN_WORKSPACE
+        label: Open Workspace
+        layout {
+            sequence: 20
+            region: @kb-overview-actions
+            slot: create
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            templateOptions: #DEFAULT#
+            icon: fa-edit
+        }
+        behavior {
+            action: redirectThisApp
+            target: {
+                page: 97
+                clearCache: 97
+                action: resetPagination
+            }
+            warnOnUnsavedChanges: doNotCheck
+        }
+    )
+
+    button btn-test-publish (
+        buttonName: TEST_PUBLISH
+        label: Test and Publish
+        layout {
+            sequence: 30
+            region: @kb-overview-actions
+            slot: create
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            templateOptions: #DEFAULT#
+            icon: fa-flask
+        }
+        behavior {
+            action: redirectThisApp
+            target: {
+                page: 98
+                clearCache: 98
+                action: resetPagination
+            }
+            warnOnUnsavedChanges: doNotCheck
+        }
+    )
+
+    button btn-open-history (
+        buttonName: OPEN_HISTORY
+        label: History
+        layout {
+            sequence: 40
+            region: @kb-overview-actions
+            slot: create
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            templateOptions: #DEFAULT#
+            icon: fa-history
+        }
+        behavior {
+            action: redirectThisApp
+            target: {
+                page: 99
+                clearCache: 99
+                action: resetPagination
+            }
+            warnOnUnsavedChanges: doNotCheck
+        }
+    )
+
+    process embed-pending-items (
+        name: Embed Pending Knowledge Items
+        type: executeCode
+        source {
+            location: localDatabase
+            language: plsql
+            plsqlCode:
+                ```plsql
+                declare
+                  l_embedded number := 0;
+                begin
+                  xxme_kb_pkg.embed_pending(
+                    p_max_items => null,
+                    p_embedded  => l_embedded
+                  );
+                  apex_application.g_print_success_message := 'Embedded ' || l_embedded || ' pending item(s).';
+                end;
+                ```
+        }
+        execution {
+            sequence: 10
+            point: processing
+        }
+        error {
+            displayLocation: inlineInNotification
+        }
+        advanced {
+            executionMappingIdentifier: 9601001
+        }
+        security {
+            authorizationScheme: @tms-application-access
+        }
+        serverSideCondition {
+            whenButtonPressed: @btn-embed-pending
+        }
+    )
+
+)

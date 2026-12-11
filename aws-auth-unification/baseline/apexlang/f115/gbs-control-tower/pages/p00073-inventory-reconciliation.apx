@@ -1,0 +1,3190 @@
+page 73 (
+    name: Inventory Reconciliation
+    alias: INVENTORY-RECONCILIATION
+    title: Inventory Reconciliation
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    navigation {
+        warnOnUnsavedChanges: false
+    }
+    javaScript {
+        functionAndGlobalVariableDeclaration:
+            ```javascript-browser
+            var inv73PollTimer = null;
+            function inv73SelectAccount(ccid) {
+              apex.item("P73_SELECTED_CCID").setValue(String(ccid));
+              apex.item("P73_SELECTED_ORG_ID").setValue("");
+              apex.event.trigger(document, "inv73SelectAccount");
+            }
+            function inv73StopPolling() {
+              if (inv73PollTimer) {
+                clearTimeout(inv73PollTimer);
+                inv73PollTimer = null;
+              }
+            }
+            function inv73SchedulePoll() {
+              inv73StopPolling();
+              inv73PollTimer = setTimeout(inv73PollOnce, 4000);
+            }
+            function inv73RefreshAllSnapshots() {
+              ["inv73-kpis", "inv73-acct-recon", "inv73-drill-context", "inv73-tab-org-sub", "inv73-tab-gl-bridge", "inv73-tab-org-health"].forEach(function(id) {
+                var r = apex.region(id);
+                if (r) { r.refresh(); }
+              });
+            }
+            function inv73UpdateProgressDom(data) {
+              var kpis = document.getElementById("inv73-kpis");
+              if (!kpis) { return; }
+              var bar = kpis.querySelector(".inv73-progress-bar");
+              if (!bar) {
+                var r = apex.region("inv73-kpis");
+                if (r) { r.refresh(); }
+                return;
+              }
+              var strong = document.createElement("strong");
+              strong.textContent = "Run " + data.runId + " · " + (data.status || "RUNNING");
+              var elapsed = (data.elapsedSec != null && !isNaN(Number(data.elapsedSec))) ? Number(data.elapsedSec).toFixed(1) + "s" : "";
+              var tail = " · " + (data.stage || data.status || "Running") + (elapsed ? " · " + elapsed : "");
+              bar.innerHTML = "";
+              bar.appendChild(strong);
+              bar.appendChild(document.createTextNode(tail));
+            }
+            function inv73PollOnce() {
+              var activeRunId = apex.item("P73_ACTIVE_RUN_ID").getValue();
+              if (!activeRunId) {
+                inv73StopPolling();
+                return;
+              }
+              apex.server.process("POLL_RUN_STATUS", {
+                pageItems: "#P73_ACTIVE_RUN_ID"
+              }, {
+                dataType: "json",
+                success: function(data) {
+                  if (apex.item("P73_ACTIVE_RUN_ID").getValue() !== activeRunId) {
+                    return;
+                  }
+                  if (!data || data.status === "QUEUED" || data.status === "RUNNING") {
+                    if (data) { inv73UpdateProgressDom(data); }
+                    inv73SchedulePoll();
+                    return;
+                  }
+                  inv73StopPolling();
+                  apex.item("P73_ACTIVE_RUN_ID").setValue("", null, true);
+                  if (data.status === "COMPLETED") {
+                    if (data.runId != null) {
+                      apex.item("P73_RUN_ID").setValue(String(data.runId), null, true);
+                    }
+                    inv73RefreshAllSnapshots();
+                    apex.message.showPageSuccess("Inventory reconciliation capture completed.");
+                  } else {
+                    var kpisReg = apex.region("inv73-kpis");
+                    if (kpisReg) { kpisReg.refresh(); }
+                    if (data.status === "FAILED" || data.status === "ERROR") {
+                      apex.message.clearErrors();
+                      apex.message.showErrors([{ type: "error", location: "page", message: data.error || "Inventory reconciliation capture failed." }]);
+                    }
+                  }
+                },
+                error: function() {
+                  inv73StopPolling();
+                }
+              });
+            }
+            function inv73StartPolling() {
+              inv73StopPolling();
+              if (apex.item("P73_ACTIVE_RUN_ID").getValue()) {
+                inv73SchedulePoll();
+              }
+            }
+            ```
+        executeWhenPageLoads: inv73StartPolling();
+    }
+    css {
+        inline:
+            ```css
+            .inv73-health-bar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px;margin-bottom:12px;border:1px solid var(--ut-component-border-color,#d9dce1);border-radius:6px;background:var(--ut-component-background-color,#fff)}
+            .inv73-health-meta{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;align-items:center}
+            .inv73-health-pills{display:flex;flex-wrap:wrap;gap:6px}
+            .inv73-pill,.inv73-badge{display:inline-block;padding:3px 8px;border-radius:999px;font-size:11px;font-weight:600;white-space:nowrap}
+            .inv73-pill--good,.inv73-st-RECONCILED,.inv73-hl-OK{background:#e6f4eb;color:#185c37}
+            .inv73-pill--warn,.inv73-st-PROVISIONAL,.inv73-hl-OPEN_PERIOD,.inv73-hl-CPCS_MISMATCH{background:#fff1d6;color:#704500}
+            .inv73-pill--bad,.inv73-st-VARIANCE,.inv73-st-GL_RESIDUAL,.inv73-hl-MISSING_OH_DATA{background:#fde5e7;color:#9d1521}
+            .inv73-pill--info,.inv73-sh-Y,.inv73-hl-PENDING_TXNS{background:#e8f0fe;color:#174ea6}
+            .inv73-sh-N{background:#eef0f3;color:#4a5568}
+            .inv73-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-bottom:12px}
+            .inv73-kpi{border:1px solid var(--ut-component-border-color,#d9dce1);border-radius:6px;padding:12px 14px;background:var(--ut-component-background-color,#fff)}
+            .inv73-kpi-label{font-size:11px;text-transform:uppercase;letter-spacing:.04em;opacity:.75}
+            .inv73-kpi-value{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:4px}
+            .inv73-kpi-sub{font-size:11px;opacity:.75;margin-top:4px}
+            .inv73-text-warn{color:#9d1521}.inv73-text-good{color:#185c37}
+            .inv73-empty-box,.inv73-drill-empty{padding:12px 14px;border-left:3px solid var(--ut-palette-primary,#2563eb);background:var(--ut-component-background-color,#f5f6fa);border-radius:4px;font-size:13px}
+            .inv73-progress-bar{padding:10px 14px;margin-bottom:12px;border-left:4px solid var(--ut-palette-primary,#2563eb);background:#eff6ff;color:#1e3a8a;border-radius:4px;font-size:13px;font-variant-numeric:tabular-nums}
+            .inv73-drill-bar{display:flex;flex-direction:column;gap:6px;padding:10px 14px;border:1px solid var(--ut-component-border-color,#d9dce1);border-radius:6px;background:var(--ut-component-background-color,#f8fafc)}
+            .inv73-drill-nums{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;font-variant-numeric:tabular-nums}
+            .inv73-acct-code{font-family:Consolas,monospace;font-size:12px}
+            @media(max-width:1050px){.inv73-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+            .inv73-help-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+            .inv73-help-card{border:1px solid var(--ut-component-border-color,#d9dce1);border-radius:6px;padding:12px 14px;background:var(--ut-component-background-color,#fff)}
+            .inv73-help-card h4{margin:0 0 6px;font-size:13px;font-weight:700}
+            .inv73-help-card p,.inv73-help-card li{font-size:12.5px;line-height:1.45;margin:0 0 6px}
+            .inv73-help-card ul,.inv73-help-card ol{margin:0;padding-left:18px}
+            .inv73-help-card li:last-child,.inv73-help-card p:last-child{margin-bottom:0}
+            @media(max-width:900px){.inv73-help-grid{grid-template-columns:1fr}}
+            ```
+    }
+    security {
+        authorizationScheme: @tms-application-access
+    }
+    help {
+        helpText: Reconciles Inventory subledger valuation (On-hand + WIP + Intransit) to General Ledger ending balances per Ledger and Period using Hybrid snapshots (BOLINF + TMS Period Close for closed orgs, live EBS for open orgs). Expand "How This Page Works (Finance Guide)" on the page for formulas, workflow steps, and status definitions.
+    }
+
+    region inv73-acct-recon (
+        name: Account Reconciliation
+        title: Account Reconciliation (On-hand + WIP + Intransit vs GL)
+        type: interactiveReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select a.run_id,
+                       a.ccid,
+                       a.account_concat,
+                       a.natural_acct,
+                       a.bucket_types,
+                       case
+                         when :P73_OU_ID is null and :P73_ORG_ID is null then a.subledger_total
+                         else nvl(sc.scoped_val, 0)
+                       end selected_scope_val,
+                       case
+                         when :P73_OU_ID is null and :P73_ORG_ID is null then 0
+                         else a.subledger_total - nvl(sc.scoped_val, 0)
+                       end other_orgs_val,
+                       a.onhand_val,
+                       a.wip_val,
+                       a.intransit_val,
+                       a.subledger_total,
+                       a.gl_begin_bal,
+                       a.gl_period_net,
+                       a.gl_end_bal,
+                       a.variance_amt,
+                       a.abs_variance,
+                       a.gl_cm_posted_net,
+                       a.gl_cm_unposted_net,
+                       a.gl_other_src_net,
+                       a.sla_untransferred_net,
+                       a.owner_org_count,
+                       a.owner_org_codes,
+                       a.shared_flag,
+                       case
+                         when a.shared_flag = 'Y' then 'Shared (' || a.owner_org_count || ' orgs)'
+                         else 'Single Org'
+                       end shared_badge,
+                       a.recon_status,
+                       a.primary_driver
+                  from xxme_inv_recon_acct_snap a,
+                       (
+                         select os.ccid,
+                                sum(os.val_amount) scoped_val
+                           from xxme_inv_recon_org_snap os
+                          where os.run_id = to_number(:P73_RUN_ID default null on conversion error)
+                            and (:P73_OU_ID is null or os.ou_id = to_number(:P73_OU_ID default null on conversion error))
+                            and (:P73_ORG_ID is null or os.org_id = to_number(:P73_ORG_ID default null on conversion error))
+                          group by os.ccid
+                       ) sc
+                 where a.run_id = to_number(:P73_RUN_ID default null on conversion error)
+                   and a.ccid = sc.ccid(+)
+                   and (
+                     (:P73_OU_ID is null and :P73_ORG_ID is null)
+                     or sc.ccid is not null
+                     or exists (
+                       select 1
+                         from xxme_inv_recon_org_status st
+                        where st.run_id = a.run_id
+                          and (:P73_OU_ID is null or st.ou_id = to_number(:P73_OU_ID default null on conversion error))
+                          and (:P73_ORG_ID is null or st.org_id = to_number(:P73_ORG_ID default null on conversion error))
+                          and instr(', ' || a.owner_org_codes || ', ', ', ' || st.org_code || ', ') > 0
+                     )
+                   )
+                ```
+            pageItemsToSubmit: [
+                P73_RUN_ID
+                P73_OU_ID
+                P73_ORG_ID
+            ]
+        }
+        layout {
+            sequence: 30
+            slot: body
+        }
+        appearance {
+            template: @/interactive-report
+            templateOptions: [
+                #DEFAULT#
+                t-IRR-region--hideHeader js-addHiddenHeadingRoleDesc
+            ]
+        }
+        advanced {
+            htmlDomId: inv73-acct-recon
+        }
+        pagination {
+            type: rowRangesXToY
+        }
+        performance {
+            lazyLoading: true
+        }
+        messages {
+            whenNoDataFound: Click Refresh Snapshot or clear OU/Org filters to view account balances.
+        }
+        download {
+            sendAsEmail: false
+        }
+        advanced {
+            savedReportMappingIdentifier: 7311540000000201
+        }
+
+        column ABS_VARIANCE (
+            type: plainText
+            heading {
+                heading: Abs Variance
+                alignment: end
+            }
+            layout {
+                sequence: 160
+                columnAlignment: end
+            }
+            appearance {
+                formatMask: FM999G999G999G990D00
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: P
+            }
+        )
+
+        column ACCOUNT_CONCAT (
+            type: link
+            heading {
+                heading: Account
+            }
+            layout {
+                sequence: 30
+            }
+            link {
+                target: {
+                    type: url
+                    url: javascript:inv73SelectAccount(#CCID#);
+                }
+                linkText: #ACCOUNT_CONCAT#
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: C
+            }
+        )
+
+        column BUCKET_TYPES (
+            type: plainText
+            heading {
+                heading: Buckets
+            }
+            layout {
+                sequence: 50
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: E
+            }
+        )
+
+        column CCID (
+            type: hidden
+            heading {
+                heading: CCID
+            }
+            layout {
+                sequence: 20
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: B
+            }
+        )
+
+        column GL_BEGIN_BAL (
+            type: plainText
+            heading {
+                heading: GL Begin Bal
+                alignment: end
+            }
+            layout {
+                sequence: 120
+                columnAlignment: end
+            }
+            appearance {
+                formatMask: FM999G999G999G990D00
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: L
+            }
+        )
+
+        column GL_CM_POSTED_NET (
+            type: plainText
+            heading {
+                heading: GL INV Posted
+                alignment: end
+            }
+            layout {
+                sequence: 170
+                columnAlignment: end
+            }
+            appearance {
+                formatMask: FM999G999G999G990D00
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: Q
+            }
+        )
+
+        column GL_CM_UNPOSTED_NET (
+            type: plainText
+            heading {
+                heading: GL INV Unposted
+                alignment: end
+            }
+            layout {
+                sequence: 180
+                columnAlignment: end
+            }
+            appearance {
+                formatMask: FM999G999G999G990D00
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: R
+            }
+        )
+
+        column GL_END_BAL (
+            type: plainText
+            heading {
+                heading: GL Ending Bal
+                alignment: end
+            }
+            layout {
+                sequence: 140
+                columnAlignment: end
+            }
+            appearance {
+                formatMask: FM999G999G999G990D00
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: N
+            }
+        )
+
+        column GL_OTHER_SRC_NET (
+            type: plainText
+            heading {
+                heading: Non-INV GL
+                alignment: end
+            }
+            layout {
+                sequence: 190
+                columnAlignment: end
+            }
+            appearance {
+                formatMask: FM999G999G999G990D00
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: S
+            }
+        )
+
+        column GL_PERIOD_NET (
+            type: plainText
+            heading {
+                heading: GL Period Net
+                alignment: end
+            }
+            layout {
+                sequence: 130
+                columnAlignment: end
+            }
+            appearance {
+                formatMask: FM999G999G999G990D00
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: M
+            }
+        )
+
+        column INTRANSIT_VAL (
+            type: plainText
+            heading {
+                heading: Intransit
+                alignment: end
+            }
+            layout {
+                sequence: 100
+                columnAlignment: end
+            }
+            appearance {
+                formatMask: FM999G999G999G990D00
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: J
+            }
+        )
+
+        column NATURAL_ACCT (
+            type: plainText
+            heading {
+                heading: Nat Acct
+            }
+            layout {
+                sequence: 40
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: D
+            }
+        )
+
+        column ONHAND_VAL (
+            type: plainText
+            heading {
+                heading: On-hand
+                alignment: end
+            }
+            layout {
+                sequence: 80
+                columnAlignment: end
+            }
+            appearance {
+                formatMask: FM999G999G999G990D00
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: H
+            }
+        )
+
+        column OTHER_ORGS_VAL (
+            type: plainText
+            heading {
+                heading: Other Orgs
+                alignment: end
+            }
+            layout {
+                sequence: 70
+                columnAlignment: end
+            }
+            appearance {
+                formatMask: FM999G999G999G990D00
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: G
+            }
+        )
+
+        column OWNER_ORG_CODES (
+            type: plainText
+            heading {
+                heading: Owning Orgs
+            }
+            layout {
+                sequence: 220
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: V
+            }
+        )
+
+        column OWNER_ORG_COUNT (
+            type: plainText
+            heading {
+                heading: Owner Count
+                alignment: end
+            }
+            layout {
+                sequence: 210
+                columnAlignment: end
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: U
+            }
+        )
+
+        column PRIMARY_DRIVER (
+            type: plainText
+            heading {
+                heading: Primary Driver
+            }
+            layout {
+                sequence: 260
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: Z
+            }
+        )
+
+        column RECON_STATUS (
+            type: plainText
+            heading {
+                heading: Status
+                alignment: center
+            }
+            layout {
+                sequence: 250
+                columnAlignment: center
+            }
+            columnFormatting {
+                htmlExpression: <span class="inv73-badge inv73-st-#RECON_STATUS#">#RECON_STATUS#</span>
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: Y
+            }
+        )
+
+        column RUN_ID (
+            type: hidden
+            heading {
+                heading: Run ID
+            }
+            layout {
+                sequence: 10
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: A
+            }
+        )
+
+        column SELECTED_SCOPE_VAL (
+            type: plainText
+            heading {
+                heading: Selected Scope
+                alignment: end
+            }
+            layout {
+                sequence: 60
+                columnAlignment: end
+            }
+            appearance {
+                formatMask: FM999G999G999G990D00
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: F
+            }
+        )
+
+        column SHARED_BADGE (
+            type: plainText
+            heading {
+                heading: Sharing
+                alignment: center
+            }
+            layout {
+                sequence: 240
+                columnAlignment: center
+            }
+            columnFormatting {
+                htmlExpression: <span class="inv73-badge inv73-sh-#SHARED_FLAG#">#SHARED_BADGE#</span>
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: X
+            }
+        )
+
+        column SHARED_FLAG (
+            type: hidden
+            heading {
+                heading: Shared Flag
+            }
+            layout {
+                sequence: 230
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: W
+            }
+        )
+
+        column SLA_UNTRANSFERRED_NET (
+            type: plainText
+            heading {
+                heading: SLA Untransferred
+                alignment: end
+            }
+            layout {
+                sequence: 200
+                columnAlignment: end
+            }
+            appearance {
+                formatMask: FM999G999G999G990D00
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: T
+            }
+        )
+
+        column SUBLEDGER_TOTAL (
+            type: plainText
+            heading {
+                heading: Total Subledger
+                alignment: end
+            }
+            layout {
+                sequence: 110
+                columnAlignment: end
+            }
+            appearance {
+                formatMask: FM999G999G999G990D00
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: K
+            }
+        )
+
+        column VARIANCE_AMT (
+            type: plainText
+            heading {
+                heading: Variance
+                alignment: end
+            }
+            layout {
+                sequence: 150
+                columnAlignment: end
+            }
+            appearance {
+                formatMask: FM999G999G999G990D00
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: O
+            }
+        )
+
+        column WIP_VAL (
+            type: plainText
+            heading {
+                heading: WIP
+                alignment: end
+            }
+            layout {
+                sequence: 90
+                columnAlignment: end
+            }
+            appearance {
+                formatMask: FM999G999G999G990D00
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: I
+            }
+        )
+
+        page {
+            borderWidth: 0.5
+            borderColor: #666666
+        }
+        pageHeader {
+            pageHeaderText: Inventory Account Reconciliation
+        }
+
+        savedReport PRIMARY (
+            visibility: primaryDefault
+            view {
+                rowsPerPage: 25
+            }
+
+            displayColumn ACCOUNT_CONCAT (
+                sequence: 1
+            )
+
+            displayColumn BUCKET_TYPES (
+                sequence: 3
+            )
+
+            displayColumn GL_CM_UNPOSTED_NET (
+                sequence: 16
+            )
+
+            displayColumn GL_END_BAL (
+                sequence: 10
+            )
+
+            displayColumn GL_OTHER_SRC_NET (
+                sequence: 17
+            )
+
+            displayColumn INTRANSIT_VAL (
+                sequence: 8
+            )
+
+            displayColumn NATURAL_ACCT (
+                sequence: 2
+            )
+
+            displayColumn ONHAND_VAL (
+                sequence: 6
+            )
+
+            displayColumn OTHER_ORGS_VAL (
+                sequence: 5
+            )
+
+            displayColumn OWNER_ORG_CODES (
+                sequence: 15
+            )
+
+            displayColumn PRIMARY_DRIVER (
+                sequence: 13
+            )
+
+            displayColumn RECON_STATUS (
+                sequence: 12
+            )
+
+            displayColumn SELECTED_SCOPE_VAL (
+                sequence: 4
+            )
+
+            displayColumn SHARED_BADGE (
+                sequence: 14
+            )
+
+            displayColumn SLA_UNTRANSFERRED_NET (
+                sequence: 18
+            )
+
+            displayColumn SUBLEDGER_TOTAL (
+                sequence: 9
+            )
+
+            displayColumn VARIANCE_AMT (
+                sequence: 11
+            )
+
+            displayColumn WIP_VAL (
+                sequence: 7
+            )
+
+            sort (
+                column: ABS_VARIANCE
+                sort {
+                    direction: desc
+                    sequence: 1
+                }
+            )
+
+        )
+
+        savedReport SHARED_ACCOUNTS (
+            visibility: alternativeDefault
+            name: Shared Accounts
+            view {
+                rowsPerPage: 25
+            }
+
+            displayColumn ACCOUNT_CONCAT (
+                sequence: 1
+            )
+
+            displayColumn BUCKET_TYPES (
+                sequence: 3
+            )
+
+            displayColumn GL_END_BAL (
+                sequence: 7
+            )
+
+            displayColumn NATURAL_ACCT (
+                sequence: 2
+            )
+
+            displayColumn OTHER_ORGS_VAL (
+                sequence: 5
+            )
+
+            displayColumn OWNER_ORG_CODES (
+                sequence: 12
+            )
+
+            displayColumn PRIMARY_DRIVER (
+                sequence: 10
+            )
+
+            displayColumn RECON_STATUS (
+                sequence: 9
+            )
+
+            displayColumn SELECTED_SCOPE_VAL (
+                sequence: 4
+            )
+
+            displayColumn SHARED_BADGE (
+                sequence: 11
+            )
+
+            displayColumn SUBLEDGER_TOTAL (
+                sequence: 6
+            )
+
+            displayColumn VARIANCE_AMT (
+                sequence: 8
+            )
+
+            sort (
+                column: ABS_VARIANCE
+                sort {
+                    direction: desc
+                    sequence: 1
+                }
+            )
+
+            filter inv73-cond-shared (
+                column: SHARED_FLAG
+                value: Y
+            )
+
+        )
+
+        savedReport VARIANCES_ONLY (
+            visibility: alternativeDefault
+            name: Variances Only
+            view {
+                rowsPerPage: 25
+            }
+
+            displayColumn ACCOUNT_CONCAT (
+                sequence: 1
+            )
+
+            displayColumn BUCKET_TYPES (
+                sequence: 3
+            )
+
+            displayColumn GL_CM_UNPOSTED_NET (
+                sequence: 16
+            )
+
+            displayColumn GL_END_BAL (
+                sequence: 10
+            )
+
+            displayColumn GL_OTHER_SRC_NET (
+                sequence: 17
+            )
+
+            displayColumn INTRANSIT_VAL (
+                sequence: 8
+            )
+
+            displayColumn NATURAL_ACCT (
+                sequence: 2
+            )
+
+            displayColumn ONHAND_VAL (
+                sequence: 6
+            )
+
+            displayColumn OTHER_ORGS_VAL (
+                sequence: 5
+            )
+
+            displayColumn OWNER_ORG_CODES (
+                sequence: 15
+            )
+
+            displayColumn PRIMARY_DRIVER (
+                sequence: 13
+            )
+
+            displayColumn RECON_STATUS (
+                sequence: 12
+            )
+
+            displayColumn SELECTED_SCOPE_VAL (
+                sequence: 4
+            )
+
+            displayColumn SHARED_BADGE (
+                sequence: 14
+            )
+
+            displayColumn SLA_UNTRANSFERRED_NET (
+                sequence: 18
+            )
+
+            displayColumn SUBLEDGER_TOTAL (
+                sequence: 9
+            )
+
+            displayColumn VARIANCE_AMT (
+                sequence: 11
+            )
+
+            displayColumn WIP_VAL (
+                sequence: 7
+            )
+
+            sort (
+                column: ABS_VARIANCE
+                sort {
+                    direction: desc
+                    sequence: 1
+                }
+            )
+
+            filter inv73-cond-variances (
+                column: ABS_VARIANCE
+                operator: >
+                value: 1
+            )
+
+        )
+
+    )
+
+    region inv73-drill-context (
+        name: Selected Account Context
+        title: Selected Account Context
+        type: dynamicContent
+        source {
+            plsqlFunctionBody: return xxme_inv_recon_pkg.render_selected_account_html(to_number(:P73_RUN_ID default null on conversion error), to_number(:P73_SELECTED_CCID default null on conversion error), to_number(:P73_SELECTED_ORG_ID default null on conversion error));
+            pageItemsToSubmit: [
+                P73_RUN_ID
+                P73_SELECTED_CCID
+                P73_SELECTED_ORG_ID
+            ]
+        }
+        layout {
+            sequence: 40
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--scrollBody
+            ]
+        }
+        advanced {
+            htmlDomId: inv73-drill-context
+        }
+    )
+
+    region inv73-drill-tabs (
+        name: Reconciliation Drill-Down
+        type: staticContent
+        layout {
+            sequence: 50
+            slot: body
+        }
+        appearance {
+            template: @/tabs-container
+            templateOptions: [
+                #DEFAULT#
+                js-useLocalStorage
+                t-TabsRegion-mod--simple
+            ]
+        }
+        advanced {
+            htmlDomId: inv73-drill-tabs
+        }
+    )
+
+    region inv73-filters (
+        name: Reconciliation Filters
+        title: Inventory Reconciliation
+        type: staticContent
+        source {
+            htmlCode: <p>Reconcile unified <strong>On-hand + WIP + Intransit</strong> valuation to GL ending balances using Hybrid snapshots (<strong>BOLINF</strong> + TMS Period Close for closed orgs, live <strong>EBS</strong> for open orgs). Background capture runs once per Ledger and Period and auto-refreshes twice daily; Operating Unit and Inventory Org filters slice locally without blocking shared accounts.</p>
+        }
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--scrollBody
+            ]
+        }
+        advanced {
+            htmlDomId: inv73-filters
+        }
+    )
+
+    region inv73-help-guide (
+        name: How This Page Works (Finance Guide)
+        title: How This Page Works (Finance Guide)
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <div class="inv73-help-grid">
+                  <div class="inv73-help-card">
+                    <h4>1. What This Page Reconciles</h4>
+                    <p>Compares <strong>Total Subledger Valuation</strong> (<strong>On-hand + WIP + Intransit</strong>) against <strong>GL Ending Balance</strong> for every inventory asset account in the selected Ledger and Period, including zero-stock accounts with residual GL balances (<code>GL ONLY</code>).</p>
+                    <p><strong>Variance Formula:</strong> <code>Variance = Total Subledger - GL Ending Bal</code>. Closed-org accounts within <strong>&plusmn;$1.00</strong> are marked reconciled.</p>
+                  </div>
+                  <div class="inv73-help-card">
+                    <h4>2. Snapshots &amp; Hybrid Data Sources</h4>
+                    <ul>
+                      <li><strong>Automatic &amp; On-Demand Refresh:</strong> Snapshots auto-refresh twice daily (<strong>04:00 &amp; 12:00</strong>) for active/recent periods. Click <strong>Refresh Snapshot</strong> anytime to queue a background refresh (the page auto-updates when complete).</li>
+                      <li><strong>Closed Orgs (BOLINF):</strong> Frozen period-end valuations from TREX Back Dated Inventory (On-hand &amp; Intransit), cross-checked to <strong>TMS Period Close</strong>, plus cumulative period-end WIP.</li>
+                      <li><strong>Open Orgs (Live EBS — Provisional):</strong> Live EBS On-hand &amp; Intransit plus period-to-date WIP so variances can be monitored before close.</li>
+                    </ul>
+                  </div>
+                  <div class="inv73-help-card">
+                    <h4>3. Filters &amp; Shared Accounts</h4>
+                    <ul>
+                      <li><strong>Ledger &amp; Period:</strong> Loads the latest stored snapshot immediately without re-querying EBS.</li>
+                      <li><strong>Operating Unit &amp; Inventory Org:</strong> Slice the snapshot locally in real time.</li>
+                      <li><strong>Shared Accounts:</strong> When multiple orgs post to the same GL account and you filter to one OU or Org, <strong>Selected Scope</strong> shows your filtered orgs, <strong>Other Orgs</strong> shows the remaining orgs sharing that account, and <strong>GL Ending Bal</strong> stays at the full account level so the tie-out remains valid.</li>
+                    </ul>
+                  </div>
+                  <div class="inv73-help-card">
+                    <h4>4. Step-by-Step Variance Investigation</h4>
+                    <ol>
+                      <li>Switch <strong>Account Reconciliation</strong> to the <strong>Variances Only</strong> saved view (sorted by largest absolute variance).</li>
+                      <li>Review <strong>Primary Driver</strong> and the bridge columns (<strong>GL INV Unposted</strong>, <strong>Non-INV GL</strong>, <strong>SLA Untransferred</strong>).</li>
+                      <li>Click any <strong>Account</strong> link to populate <strong>Selected Account Context</strong> and filter all three tabs below: <strong>Org &amp; Subinventory Breakdown</strong>, <strong>GL &amp; SLA Variance Bridge</strong>, and <strong>Org Close &amp; Data Health</strong>.</li>
+                      <li>On <strong>Org Close &amp; Data Health</strong>, click any non-zero <strong>Pending Txns</strong> count to open <strong>Inventory Pending Transactions</strong> (opens in a new tab filtered to that period and org). Click <strong>Clear Account Filter</strong> to return to all accounts.</li>
+                    </ol>
+                  </div>
+                  <div class="inv73-help-card">
+                    <h4>5. Account Status &amp; Primary Driver Guide</h4>
+                    <ul>
+                      <li><span class="inv73-badge inv73-st-RECONCILED">RECONCILED</span> Closed orgs tied within &plusmn;$1.00.</li>
+                      <li><span class="inv73-badge inv73-st-PROVISIONAL">PROVISIONAL</span> At least one owning org is still open or has a TMS Period Close / data warning.</li>
+                      <li><span class="inv73-badge inv73-st-VARIANCE">VARIANCE</span> Closed orgs with variance &gt; $1.00 requiring review.</li>
+                      <li><span class="inv73-badge inv73-st-GL_RESIDUAL">GL_RESIDUAL</span> Zero subledger valuation (<code>GL ONLY</code>), but GL still holds a balance.</li>
+                      <li><strong>Key Drivers:</strong> <em>Unposted INV JE</em> (post Cost Management batches in GL), <em>SLA Awaiting Transfer</em> (run Create Accounting / Transfer to GL), <em>Non-INV GL Activity</em> (manual/non-INV journals in Tab 2), <em>TMS Period Close Timing or Open Period</em>, <em>Zero-Stock GL Residual</em>, <em>Review Subledger vs GL</em>.</li>
+                    </ul>
+                  </div>
+                  <div class="inv73-help-card">
+                    <h4>6. Org Health Badges (Tab 3)</h4>
+                    <ul>
+                      <li><span class="inv73-badge inv73-hl-OK">OK</span> Period closed and TREX valuation ties to TMS Period Close.</li>
+                      <li><span class="inv73-badge inv73-hl-OPEN_PERIOD">Open Period</span> Inventory period is still open (provisional live EBS data).</li>
+                      <li><span class="inv73-badge inv73-hl-PENDING_TXNS">Pending Txns</span> Uncosted material or unprocessed material/WIP interface rows exist — click the count to drill into details.</li>
+                      <li><span class="inv73-badge inv73-hl-CPCS_MISMATCH">TMS Close Diff</span> TREX On-hand + Intransit differs from TMS Period Close by &gt; $1.00.</li>
+                      <li><span class="inv73-badge inv73-hl-MISSING_OH_DATA">Missing OH Data</span> TMS Period Close has value while TREX On-hand has 0 rows or null extended cost.</li>
+                    </ul>
+                  </div>
+                </div>
+                ```
+        }
+        layout {
+            sequence: 15
+            slot: body
+        }
+        appearance {
+            template: @/collapsible
+            templateOptions: [
+                #DEFAULT#
+                is-collapsed
+                t-Region--scrollBody
+            ]
+        }
+        advanced {
+            htmlDomId: inv73-help-guide
+        }
+    )
+
+    region inv73-kpis (
+        name: Summary KPIs
+        type: dynamicContent
+        source {
+            plsqlFunctionBody: return xxme_inv_recon_pkg.render_status_and_kpis_html(to_number(:P73_RUN_ID default null on conversion error), to_number(:P73_OU_ID default null on conversion error), to_number(:P73_ORG_ID default null on conversion error), to_number(:P73_ACTIVE_RUN_ID default null on conversion error));
+            pageItemsToSubmit: [
+                P73_RUN_ID
+                P73_OU_ID
+                P73_ORG_ID
+                P73_ACTIVE_RUN_ID
+            ]
+        }
+        layout {
+            sequence: 20
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+        }
+        advanced {
+            htmlDomId: inv73-kpis
+        }
+    )
+
+    region inv73-tab-gl-bridge (
+        name: GL & SLA Variance Bridge
+        type: interactiveReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select b.ccid,
+                       b.account_concat,
+                       b.source_layer,
+                       b.je_source,
+                       b.je_category,
+                       b.entry_status,
+                       b.net_amount,
+                       b.line_count
+                  from xxme_inv_recon_gl_bridge b
+                 where b.run_id = to_number(:P73_RUN_ID default null on conversion error)
+                   and (:P73_SELECTED_CCID is null or b.ccid = to_number(:P73_SELECTED_CCID default null on conversion error))
+                ```
+            pageItemsToSubmit: [
+                P73_RUN_ID
+                P73_SELECTED_CCID
+            ]
+        }
+        layout {
+            sequence: 20
+            parentRegion: @inv73-drill-tabs
+            slot: tabs
+        }
+        appearance {
+            template: @/interactive-report
+            templateOptions: [
+                #DEFAULT#
+                t-IRR-region--hideHeader js-addHiddenHeadingRoleDesc
+            ]
+        }
+        advanced {
+            htmlDomId: inv73-tab-gl-bridge
+        }
+        pagination {
+            type: rowRangesXToY
+        }
+        performance {
+            lazyLoading: true
+        }
+        messages {
+            whenNoDataFound: No GL journal or untransferred SLA activity recorded for this scope.
+        }
+        actionsMenu {
+            subscription: false
+        }
+        download {
+            formats: [
+                csv
+                excel
+            ]
+            sendAsEmail: false
+        }
+        advanced {
+            savedReportMappingIdentifier: 7311540000000401
+        }
+
+        column ACCOUNT_CONCAT (
+            type: plainText
+            heading {
+                heading: Account
+                alignment: center
+            }
+            layout {
+                sequence: 20
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: B
+            }
+        )
+
+        column CCID (
+            type: hidden
+            heading {
+                heading: CCID
+            }
+            layout {
+                sequence: 10
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: A
+            }
+        )
+
+        column ENTRY_STATUS (
+            type: plainText
+            heading {
+                heading: Status
+                alignment: center
+            }
+            layout {
+                sequence: 60
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: F
+            }
+        )
+
+        column JE_CATEGORY (
+            type: plainText
+            heading {
+                heading: JE Category
+                alignment: center
+            }
+            layout {
+                sequence: 50
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: E
+            }
+        )
+
+        column JE_SOURCE (
+            type: plainText
+            heading {
+                heading: JE Source
+                alignment: center
+            }
+            layout {
+                sequence: 40
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: D
+            }
+        )
+
+        column LINE_COUNT (
+            type: plainText
+            heading {
+                heading: Line Count
+                alignment: end
+            }
+            layout {
+                sequence: 80
+                columnAlignment: end
+            }
+            appearance {
+                formatMask: FM999G999G990
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: H
+            }
+        )
+
+        column NET_AMOUNT (
+            type: plainText
+            heading {
+                heading: Period Net Amount
+                alignment: end
+            }
+            layout {
+                sequence: 70
+                columnAlignment: end
+            }
+            appearance {
+                formatMask: FM999G999G999G990D00
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: G
+            }
+        )
+
+        column SOURCE_LAYER (
+            type: plainText
+            heading {
+                heading: Source Layer
+                alignment: center
+            }
+            layout {
+                sequence: 30
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: C
+            }
+        )
+
+        page {
+            borderWidth: 0.5
+            borderColor: #666666
+        }
+
+        savedReport PRIMARY (
+            visibility: primaryDefault
+            view {
+                rowsPerPage: 25
+            }
+
+            displayColumn ACCOUNT_CONCAT (
+                sequence: 1
+            )
+
+            displayColumn ENTRY_STATUS (
+                sequence: 5
+            )
+
+            displayColumn JE_CATEGORY (
+                sequence: 4
+            )
+
+            displayColumn JE_SOURCE (
+                sequence: 3
+            )
+
+            displayColumn LINE_COUNT (
+                sequence: 7
+            )
+
+            displayColumn NET_AMOUNT (
+                sequence: 6
+            )
+
+            displayColumn SOURCE_LAYER (
+                sequence: 2
+            )
+
+            sort (
+                column: NET_AMOUNT
+                sort {
+                    direction: desc
+                    sequence: 1
+                }
+            )
+
+        )
+
+    )
+
+    region inv73-tab-org-health (
+        name: Org Close & Data Health
+        type: interactiveReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select st.org_id,
+                       st.ou_name,
+                       st.org_code,
+                       st.org_name,
+                       st.open_flag,
+                       st.summarized_flag,
+                       st.source_mode,
+                       st.health_status,
+                       case st.health_status
+                         when 'CPCS_MISMATCH' then 'TMS Close Diff'
+                         when 'OPEN_PERIOD' then 'Open Period'
+                         when 'MISSING_OH_DATA' then 'Missing OH Data'
+                         when 'PENDING_TXNS' then 'Pending Txns'
+                         else st.health_status
+                       end health_label,
+                       st.oh_value,
+                       st.intst_value,
+                       st.wip_value,
+                       st.cpcs_total_value,
+                       st.trex_vs_cpcs_diff,
+                       nvl(st.pending_mmt_cnt, 0) + nvl(st.pending_mti_cnt, 0) + nvl(st.pending_wcti_cnt, 0) pending_total,
+                       st.oh_row_cnt,
+                       st.expense_sub_value,
+                       st.health_notes,
+                       case
+                         when nvl(st.pending_mmt_cnt, 0) + nvl(st.pending_mti_cnt, 0) + nvl(st.pending_wcti_cnt, 0) > 0 then
+                           apex_page.get_url(
+                             p_page => 61,
+                             p_clear_cache => '61',
+                             p_items => 'P61_PERIOD_NAME,P61_RESOLUTION,P61_DRILL_ORG_ID,P61_DRILL_ORG_CODE,P61_AUTO_RUN',
+                             p_values => rn.period_name || ',ALL,' || to_char(st.org_id) || ',' || replace(st.org_code, ',', '') || ',Y',
+                             p_plain_url => true
+                           )
+                       end pending_url
+                  from xxme_inv_recon_org_status st,
+                       xxme_inv_recon_run rn
+                 where st.run_id = to_number(:P73_RUN_ID default null on conversion error)
+                   and st.run_id = rn.run_id
+                   and (:P73_OU_ID is null or st.ou_id = to_number(:P73_OU_ID default null on conversion error))
+                   and (:P73_ORG_ID is null or st.org_id = to_number(:P73_ORG_ID default null on conversion error))
+                   and (
+                     :P73_SELECTED_CCID is null
+                     or exists (
+                       select 1
+                         from xxme_inv_recon_org_snap os
+                        where os.run_id = st.run_id
+                          and os.org_id = st.org_id
+                          and os.ccid = to_number(:P73_SELECTED_CCID default null on conversion error)
+                     )
+                     or exists (
+                       select 1
+                         from xxme_inv_recon_acct_snap ac
+                        where ac.run_id = st.run_id
+                          and ac.ccid = to_number(:P73_SELECTED_CCID default null on conversion error)
+                          and instr(', ' || ac.owner_org_codes || ', ', ', ' || st.org_code || ', ') > 0
+                     )
+                   )
+                ```
+            pageItemsToSubmit: [
+                P73_RUN_ID
+                P73_OU_ID
+                P73_ORG_ID
+                P73_SELECTED_CCID
+            ]
+        }
+        layout {
+            sequence: 30
+            parentRegion: @inv73-drill-tabs
+            slot: tabs
+        }
+        appearance {
+            template: @/interactive-report
+            templateOptions: [
+                #DEFAULT#
+                t-IRR-region--hideHeader js-addHiddenHeadingRoleDesc
+            ]
+        }
+        advanced {
+            htmlDomId: inv73-tab-org-health
+        }
+        pagination {
+            type: rowRangesXToY
+        }
+        performance {
+            lazyLoading: true
+        }
+        messages {
+            whenNoDataFound: Click Refresh Snapshot to inspect organization period close and TMS Period Close health.
+        }
+        actionsMenu {
+            subscription: false
+        }
+        download {
+            formats: [
+                csv
+                excel
+            ]
+            sendAsEmail: false
+        }
+        advanced {
+            savedReportMappingIdentifier: 7311540000000501
+        }
+
+        column CPCS_TOTAL_VALUE (
+            type: plainText
+            heading {
+                heading: TMS Period Close
+                alignment: end
+            }
+            layout {
+                sequence: 110
+                columnAlignment: end
+            }
+            appearance {
+                formatMask: FM999G999G999G990D00
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: K
+            }
+        )
+
+        column EXPENSE_SUB_VALUE (
+            type: plainText
+            heading {
+                heading: Expense Subinv (Excl)
+                alignment: end
+            }
+            layout {
+                sequence: 150
+                columnAlignment: end
+            }
+            appearance {
+                formatMask: FM999G999G999G990D00
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: O
+            }
+        )
+
+        column HEALTH_LABEL (
+            type: hidden
+            heading {
+                heading: Health Label
+            }
+            layout {
+                sequence: 190
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: S
+            }
+        )
+
+        column HEALTH_NOTES (
+            type: plainText
+            heading {
+                heading: Notes
+                alignment: center
+            }
+            layout {
+                sequence: 160
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: P
+            }
+        )
+
+        column HEALTH_STATUS (
+            type: plainText
+            heading {
+                heading: Health
+                alignment: center
+            }
+            layout {
+                sequence: 70
+                columnAlignment: center
+            }
+            columnFormatting {
+                htmlExpression: <span class="inv73-badge inv73-hl-#HEALTH_STATUS#">#HEALTH_LABEL#</span>
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: G
+            }
+        )
+
+        column INTST_VALUE (
+            type: plainText
+            heading {
+                heading: TREX Intransit
+                alignment: end
+            }
+            layout {
+                sequence: 90
+                columnAlignment: end
+            }
+            appearance {
+                formatMask: FM999G999G999G990D00
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: I
+            }
+        )
+
+        column OH_ROW_CNT (
+            type: plainText
+            heading {
+                heading: OH Rows
+                alignment: end
+            }
+            layout {
+                sequence: 140
+                columnAlignment: end
+            }
+            appearance {
+                formatMask: FM999G999G990
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: N
+            }
+        )
+
+        column OH_VALUE (
+            type: plainText
+            heading {
+                heading: TREX On-hand
+                alignment: end
+            }
+            layout {
+                sequence: 80
+                columnAlignment: end
+            }
+            appearance {
+                formatMask: FM999G999G999G990D00
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: H
+            }
+        )
+
+        column OPEN_FLAG (
+            type: plainText
+            heading {
+                heading: Open
+                alignment: center
+            }
+            layout {
+                sequence: 50
+                columnAlignment: center
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: E
+            }
+        )
+
+        column ORG_CODE (
+            type: plainText
+            heading {
+                heading: Org Code
+                alignment: center
+            }
+            layout {
+                sequence: 30
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: C
+            }
+        )
+
+        column ORG_ID (
+            type: hidden
+            heading {
+                heading: Org ID
+            }
+            layout {
+                sequence: 10
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: A
+            }
+        )
+
+        column ORG_NAME (
+            type: plainText
+            heading {
+                heading: Org Name
+                alignment: center
+            }
+            layout {
+                sequence: 40
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: D
+            }
+        )
+
+        column OU_NAME (
+            type: plainText
+            heading {
+                heading: Operating Unit
+                alignment: center
+            }
+            layout {
+                sequence: 20
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: B
+            }
+        )
+
+        column PENDING_TOTAL (
+            type: plainText
+            heading {
+                heading: Pending Txns
+                alignment: end
+            }
+            layout {
+                sequence: 130
+                columnAlignment: end
+            }
+            appearance {
+                formatMask: FM999G999G990
+            }
+            columnFormatting {
+                htmlExpression: "{if PENDING_URL/}<a href=\"#PENDING_URL#\" target=\"_blank\" rel=\"noopener noreferrer\">#PENDING_TOTAL#</a>{else/}#PENDING_TOTAL#{endif/}"
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: M
+            }
+        )
+
+        column PENDING_URL (
+            type: hidden
+            heading {
+                heading: Pending URL
+            }
+            layout {
+                sequence: 170
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: Q
+            }
+        )
+
+        column SOURCE_MODE (
+            type: plainText
+            heading {
+                heading: Data Source
+                alignment: center
+            }
+            layout {
+                sequence: 180
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: R
+            }
+        )
+
+        column SUMMARIZED_FLAG (
+            type: plainText
+            heading {
+                heading: Summarized
+                alignment: center
+            }
+            layout {
+                sequence: 60
+                columnAlignment: center
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: F
+            }
+        )
+
+        column TREX_VS_CPCS_DIFF (
+            type: plainText
+            heading {
+                heading: TREX vs TMS Close Diff
+                alignment: end
+            }
+            layout {
+                sequence: 120
+                columnAlignment: end
+            }
+            appearance {
+                formatMask: FM999G999G999G990D00
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: L
+            }
+        )
+
+        column WIP_VALUE (
+            type: plainText
+            heading {
+                heading: WIP Valuation
+                alignment: end
+            }
+            layout {
+                sequence: 100
+                columnAlignment: end
+            }
+            appearance {
+                formatMask: FM999G999G999G990D00
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: J
+            }
+        )
+
+        page {
+            borderWidth: 0.5
+            borderColor: #666666
+        }
+
+        savedReport PRIMARY (
+            visibility: primaryDefault
+            view {
+                rowsPerPage: 50
+            }
+
+            displayColumn CPCS_TOTAL_VALUE (
+                sequence: 10
+            )
+
+            displayColumn EXPENSE_SUB_VALUE (
+                sequence: 14
+            )
+
+            displayColumn HEALTH_NOTES (
+                sequence: 16
+            )
+
+            displayColumn HEALTH_STATUS (
+                sequence: 6
+            )
+
+            displayColumn INTST_VALUE (
+                sequence: 8
+            )
+
+            displayColumn OH_ROW_CNT (
+                sequence: 13
+            )
+
+            displayColumn OH_VALUE (
+                sequence: 7
+            )
+
+            displayColumn OPEN_FLAG (
+                sequence: 4
+            )
+
+            displayColumn ORG_CODE (
+                sequence: 2
+            )
+
+            displayColumn ORG_NAME (
+                sequence: 3
+            )
+
+            displayColumn OU_NAME (
+                sequence: 1
+            )
+
+            displayColumn PENDING_TOTAL (
+                sequence: 12
+            )
+
+            displayColumn SOURCE_MODE (
+                sequence: 15
+            )
+
+            displayColumn SUMMARIZED_FLAG (
+                sequence: 5
+            )
+
+            displayColumn TREX_VS_CPCS_DIFF (
+                sequence: 11
+            )
+
+            displayColumn WIP_VALUE (
+                sequence: 9
+            )
+
+            sort (
+                column: ORG_CODE
+                sort {
+                    sequence: 1
+                }
+            )
+
+        )
+
+    )
+
+    region inv73-tab-org-sub (
+        name: Org & Subinventory Breakdown
+        type: interactiveReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select os.ccid,
+                       os.org_id,
+                       os.ou_name,
+                       os.org_code,
+                       os.org_name,
+                       os.account_concat,
+                       os.bucket,
+                       os.subinventory_code,
+                       os.val_amount,
+                       os.source_row_cnt
+                  from xxme_inv_recon_org_snap os
+                 where os.run_id = to_number(:P73_RUN_ID default null on conversion error)
+                   and (:P73_SELECTED_CCID is null or os.ccid = to_number(:P73_SELECTED_CCID default null on conversion error))
+                   and (:P73_OU_ID is null or os.ou_id = to_number(:P73_OU_ID default null on conversion error))
+                   and (:P73_ORG_ID is null or os.org_id = to_number(:P73_ORG_ID default null on conversion error))
+                ```
+            pageItemsToSubmit: [
+                P73_RUN_ID
+                P73_SELECTED_CCID
+                P73_OU_ID
+                P73_ORG_ID
+            ]
+        }
+        layout {
+            sequence: 10
+            parentRegion: @inv73-drill-tabs
+            slot: tabs
+        }
+        appearance {
+            template: @/interactive-report
+            templateOptions: [
+                #DEFAULT#
+                t-IRR-region--hideHeader js-addHiddenHeadingRoleDesc
+            ]
+        }
+        advanced {
+            htmlDomId: inv73-tab-org-sub
+        }
+        pagination {
+            type: rowRangesXToY
+        }
+        performance {
+            lazyLoading: true
+        }
+        messages {
+            whenNoDataFound: No org or subinventory breakdown rows for the active filters.
+        }
+        actionsMenu {
+            subscription: false
+        }
+        download {
+            formats: [
+                csv
+                excel
+            ]
+            sendAsEmail: false
+        }
+        advanced {
+            savedReportMappingIdentifier: 7311540000000301
+        }
+
+        column ACCOUNT_CONCAT (
+            type: plainText
+            heading {
+                heading: Account
+                alignment: center
+            }
+            layout {
+                sequence: 60
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: F
+            }
+        )
+
+        column BUCKET (
+            type: plainText
+            heading {
+                heading: Bucket
+                alignment: center
+            }
+            layout {
+                sequence: 70
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: G
+            }
+        )
+
+        column CCID (
+            type: hidden
+            heading {
+                heading: CCID
+            }
+            layout {
+                sequence: 10
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: A
+            }
+        )
+
+        column ORG_CODE (
+            type: plainText
+            heading {
+                heading: Org Code
+                alignment: center
+            }
+            layout {
+                sequence: 40
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: D
+            }
+        )
+
+        column ORG_ID (
+            type: hidden
+            heading {
+                heading: Org ID
+            }
+            layout {
+                sequence: 20
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: B
+            }
+        )
+
+        column ORG_NAME (
+            type: plainText
+            heading {
+                heading: Org Name
+                alignment: center
+            }
+            layout {
+                sequence: 50
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: E
+            }
+        )
+
+        column OU_NAME (
+            type: plainText
+            heading {
+                heading: Operating Unit
+                alignment: center
+            }
+            layout {
+                sequence: 30
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: C
+            }
+        )
+
+        column SOURCE_ROW_CNT (
+            type: plainText
+            heading {
+                heading: Source Rows
+                alignment: end
+            }
+            layout {
+                sequence: 100
+                columnAlignment: end
+            }
+            appearance {
+                formatMask: FM999G999G990
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: J
+            }
+        )
+
+        column SUBINVENTORY_CODE (
+            type: plainText
+            heading {
+                heading: Subinventory / Element / FOB
+                alignment: center
+            }
+            layout {
+                sequence: 80
+            }
+            source {
+                dataType: varchar2
+            }
+            advanced {
+                endUserAlias: H
+            }
+        )
+
+        column VAL_AMOUNT (
+            type: plainText
+            heading {
+                heading: Valuation Amount
+                alignment: end
+            }
+            layout {
+                sequence: 90
+                columnAlignment: end
+            }
+            appearance {
+                formatMask: FM999G999G999G990D00
+            }
+            source {
+                dataType: number
+            }
+            advanced {
+                endUserAlias: I
+            }
+        )
+
+        page {
+            borderWidth: 0.5
+            borderColor: #666666
+        }
+
+        savedReport PRIMARY (
+            visibility: primaryDefault
+            view {
+                rowsPerPage: 25
+            }
+
+            displayColumn ACCOUNT_CONCAT (
+                sequence: 4
+            )
+
+            displayColumn BUCKET (
+                sequence: 5
+            )
+
+            displayColumn ORG_CODE (
+                sequence: 2
+            )
+
+            displayColumn ORG_NAME (
+                sequence: 3
+            )
+
+            displayColumn OU_NAME (
+                sequence: 1
+            )
+
+            displayColumn SOURCE_ROW_CNT (
+                sequence: 8
+            )
+
+            displayColumn SUBINVENTORY_CODE (
+                sequence: 6
+            )
+
+            displayColumn VAL_AMOUNT (
+                sequence: 7
+            )
+
+            sort (
+                column: VAL_AMOUNT
+                sort {
+                    direction: desc
+                    sequence: 1
+                }
+            )
+
+        )
+
+    )
+
+    pageItem P73_ACTIVE_RUN_ID (
+        type: hidden
+        settings {
+            valueProtected: false
+        }
+        layout {
+            sequence: 130
+            slot: body
+        }
+    )
+
+    pageItem P73_LEDGER_ID (
+        type: selectList
+        label {
+            label: Ledger
+            alignment: left
+        }
+        lov {
+            type: sharedComponent
+            lov: @tms-approved-ledgers
+            displayExtraValues: false
+            nullDisplayValue: Select Ledger
+        }
+        layout {
+            sequence: 10
+            region: @inv73-filters
+            slot: regionBody
+            alignment: left
+            columnSpan: 3
+            labelColumnSpan: 0
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+            height: 1
+        }
+        default {
+            type: static
+            staticValue: 5001
+        }
+        help {
+            helpText: Select the General Ledger. Changing Ledger or Period loads the latest stored snapshot automatically without re-querying EBS.
+        }
+    )
+
+    pageItem P73_ORG_ID (
+        type: popupLov
+        label {
+            label: Inventory Org (Optional)
+            alignment: left
+        }
+        lov {
+            type: sqlQuery
+            sqlQuery: select max(org_code || ' · ' || org_name) d, to_char(org_id) r from xxinv128_org_period_mv where ledger_id = to_number(:P73_LEDGER_ID default null on conversion error) and (:P73_OU_ID is null or ou_id = to_number(:P73_OU_ID default null on conversion error)) and acct_period_id is not null group by org_id order by max(org_code)
+            displayExtraValues: false
+            nullDisplayValue: All Inventory Orgs
+        }
+        cascadingLov {
+            parentItems: [
+                P73_LEDGER_ID
+                P73_OU_ID
+            ]
+            itemsToSubmit: [
+                P73_LEDGER_ID
+                P73_OU_ID
+            ]
+        }
+        layout {
+            sequence: 40
+            region: @inv73-filters
+            slot: regionBody
+            alignment: left
+            startNewRow: false
+            columnSpan: 3
+            labelColumnSpan: 0
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+            valuePlaceholder: All Inventory Orgs
+        }
+        help {
+            helpText: Optional local filter by Inventory Organization. Filters the current snapshot instantaneously without re-running extraction.
+        }
+    )
+
+    pageItem P73_OU_ID (
+        type: selectList
+        label {
+            label: Operating Unit (Optional)
+            alignment: left
+        }
+        lov {
+            type: sqlQuery
+            sqlQuery: select max(ou_name) d, to_char(ou_id) r from xxinv128_org_period_mv where ledger_id = to_number(:P73_LEDGER_ID default null on conversion error) and ou_id is not null group by ou_id order by max(ou_name)
+            displayExtraValues: false
+            nullDisplayValue: All Operating Units
+        }
+        cascadingLov {
+            parentItems: P73_LEDGER_ID
+            itemsToSubmit: P73_LEDGER_ID
+        }
+        layout {
+            sequence: 30
+            region: @inv73-filters
+            slot: regionBody
+            alignment: left
+            startNewRow: false
+            columnSpan: 3
+            labelColumnSpan: 0
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+            height: 1
+        }
+        help {
+            helpText: Optional local filter by Operating Unit. Shared accounts keep GL Ending Balance at the full account level and split subledger value into Selected Scope and Other Orgs.
+        }
+    )
+
+    pageItem P73_PERIOD_NAME (
+        type: popupLov
+        label {
+            label: Period
+            alignment: left
+        }
+        lov {
+            type: sqlQuery
+            sqlQuery: select period_name d, period_name r from xxinv128_org_period_mv where ledger_id = to_number(:P73_LEDGER_ID default null on conversion error) and period_start_date <= trunc(sysdate) group by period_name order by max(period_start_date) desc
+            nullDisplayValue: Select period
+        }
+        cascadingLov {
+            parentItems: P73_LEDGER_ID
+            itemsToSubmit: P73_LEDGER_ID
+        }
+        layout {
+            sequence: 20
+            region: @inv73-filters
+            slot: regionBody
+            alignment: left
+            startNewRow: false
+            columnSpan: 3
+            labelColumnSpan: 0
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+            valuePlaceholder: Select period
+        }
+        default {
+            type: sqlQuerySingleValue
+            sqlQuerySingleValue:
+                ```sql
+                select m.period_name
+                  from xxinv128_org_period_mv m
+                 where m.ledger_id = to_number(:P73_LEDGER_ID default null on conversion error)
+                   and m.period_start_date <= trunc(sysdate)
+                 group by m.period_name
+                 order by
+                   case
+                     when exists (
+                       select 1
+                         from xxme_inv_recon_run r
+                        where r.ledger_id = to_number(:P73_LEDGER_ID default null on conversion error)
+                          and r.period_name = m.period_name
+                          and r.status = 'COMPLETED'
+                     ) then 1
+                     when max(m.open_flag) = 'N' then 2
+                     else 3
+                   end,
+                   max(m.period_start_date) desc
+                 fetch first 1 row only
+                ```
+        }
+        help {
+            helpText: Select the accounting period. Closed periods use frozen BOLINF + TMS Period Close snapshots; open periods use provisional live EBS balances.
+        }
+    )
+
+    pageItem P73_RUN_ID (
+        type: hidden
+        settings {
+            valueProtected: false
+        }
+        layout {
+            sequence: 100
+            slot: body
+        }
+    )
+
+    pageItem P73_SELECTED_CCID (
+        type: hidden
+        settings {
+            valueProtected: false
+        }
+        layout {
+            sequence: 110
+            slot: body
+        }
+    )
+
+    pageItem P73_SELECTED_ORG_ID (
+        type: hidden
+        settings {
+            valueProtected: false
+        }
+        layout {
+            sequence: 120
+            slot: body
+        }
+    )
+
+    button inv73-clear-account (
+        buttonName: CLEAR_ACCOUNT
+        label: Clear Account Filter
+        layout {
+            sequence: 20
+            region: @inv73-drill-context
+            slot: create
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-times
+        }
+        behavior {
+            action: definedByDynamicAction
+        }
+    )
+
+    button inv73-clear-filters (
+        buttonName: CLEAR_FILTERS
+        label: Reset Filters
+        layout {
+            sequence: 10
+            region: @inv73-filters
+            slot: edit
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-undo
+        }
+        behavior {
+            action: definedByDynamicAction
+        }
+    )
+
+    button inv73-run-recon (
+        buttonName: RUN_RECON
+        label: Refresh Snapshot
+        layout {
+            sequence: 20
+            region: @inv73-filters
+            slot: edit
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: true
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-refresh
+        }
+        behavior {
+            action: definedByDynamicAction
+        }
+    )
+
+    dynamicAction da-clear-account (
+        name: DA_CLEAR_ACCOUNT
+        execution {
+            sequence: 50
+        }
+        when {
+            event: click
+            selectionType: button
+            button: @inv73-clear-account
+        }
+
+        action native-clear (
+            action: clear
+            affectedElements {
+                selectionType: items
+                items: [
+                    P73_SELECTED_CCID
+                    P73_SELECTED_ORG_ID
+                ]
+            }
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+
+        action native-refresh (
+            action: refresh
+            affectedElements {
+                selectionType: region
+                region: @inv73-drill-context
+            }
+            execution {
+                sequence: 20
+                fireOnInit: false
+            }
+        )
+
+        action native-refresh-2 (
+            action: refresh
+            affectedElements {
+                selectionType: region
+                region: @inv73-tab-org-sub
+            }
+            execution {
+                sequence: 30
+                fireOnInit: false
+            }
+        )
+
+        action native-refresh-3 (
+            action: refresh
+            affectedElements {
+                selectionType: region
+                region: @inv73-tab-gl-bridge
+            }
+            execution {
+                sequence: 40
+                fireOnInit: false
+            }
+        )
+
+        action native-refresh-4 (
+            action: refresh
+            affectedElements {
+                selectionType: region
+                region: @inv73-tab-org-health
+            }
+            execution {
+                sequence: 50
+                fireOnInit: false
+            }
+        )
+
+    )
+
+    dynamicAction da-clear-filters (
+        name: DA_CLEAR_FILTERS
+        execution {
+            sequence: 60
+        }
+        when {
+            event: click
+            selectionType: button
+            button: @inv73-clear-filters
+        }
+
+        action native-javascript-code (
+            action: executeJsCode
+            settings {
+                jsCode:
+                    ```javascript-browser
+                    apex.item("P73_OU_ID").setValue("", null, true);
+                    apex.item("P73_ORG_ID").setValue("", null, true);
+                    apex.item("P73_SELECTED_CCID").setValue("", null, true);
+                    apex.item("P73_SELECTED_ORG_ID").setValue("", null, true);
+                    apex.jQuery("#P73_ORG_ID").trigger("apexrefresh");
+                    ```
+            }
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+
+        action native-refresh (
+            action: refresh
+            affectedElements {
+                selectionType: region
+                region: @inv73-kpis
+            }
+            execution {
+                sequence: 30
+                fireOnInit: false
+            }
+        )
+
+        action native-refresh-2 (
+            action: refresh
+            affectedElements {
+                selectionType: region
+                region: @inv73-acct-recon
+            }
+            execution {
+                sequence: 40
+                fireOnInit: false
+            }
+        )
+
+        action native-refresh-3 (
+            action: refresh
+            affectedElements {
+                selectionType: region
+                region: @inv73-drill-context
+            }
+            execution {
+                sequence: 50
+                fireOnInit: false
+            }
+        )
+
+        action native-refresh-4 (
+            action: refresh
+            affectedElements {
+                selectionType: region
+                region: @inv73-tab-org-sub
+            }
+            execution {
+                sequence: 60
+                fireOnInit: false
+            }
+        )
+
+        action native-refresh-5 (
+            action: refresh
+            affectedElements {
+                selectionType: region
+                region: @inv73-tab-gl-bridge
+            }
+            execution {
+                sequence: 70
+                fireOnInit: false
+            }
+        )
+
+        action native-refresh-6 (
+            action: refresh
+            affectedElements {
+                selectionType: region
+                region: @inv73-tab-org-health
+            }
+            execution {
+                sequence: 80
+                fireOnInit: false
+            }
+        )
+
+    )
+
+    dynamicAction da-ledger-period-change (
+        name: DA_LEDGER_PERIOD_CHANGE
+        execution {
+            sequence: 20
+        }
+        when {
+            selectionType: items
+            items: [
+                P73_LEDGER_ID
+                P73_PERIOD_NAME
+            ]
+        }
+
+        action native-execute-plsql-code (
+            action: executeServerSideCode
+            settings {
+                plsqlCode:
+                    ```plsql
+                    declare
+                      l_ledger_id number := to_number(:P73_LEDGER_ID default null on conversion error);
+                    begin
+                      :P73_RUN_ID := to_char(xxme_inv_recon_pkg.get_latest_run_id(l_ledger_id, :P73_PERIOD_NAME));
+                      :P73_ACTIVE_RUN_ID := to_char(xxme_inv_recon_pkg.get_active_run_id(l_ledger_id, :P73_PERIOD_NAME));
+                      :P73_SELECTED_CCID := null;
+                      :P73_SELECTED_ORG_ID := null;
+                    end;
+                    ```
+                itemsToSubmit: [
+                    P73_LEDGER_ID
+                    P73_PERIOD_NAME
+                ]
+                itemsToReturn: [
+                    P73_RUN_ID
+                    P73_ACTIVE_RUN_ID
+                    P73_SELECTED_CCID
+                    P73_SELECTED_ORG_ID
+                ]
+            }
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+
+        action native-javascript-code (
+            action: executeJsCode
+            settings {
+                jsCode: inv73StartPolling();
+            }
+            execution {
+                sequence: 80
+                fireOnInit: false
+            }
+        )
+
+        action native-refresh (
+            action: refresh
+            affectedElements {
+                selectionType: region
+                region: @inv73-kpis
+            }
+            execution {
+                sequence: 20
+                fireOnInit: false
+            }
+        )
+
+        action native-refresh-2 (
+            action: refresh
+            affectedElements {
+                selectionType: region
+                region: @inv73-acct-recon
+            }
+            execution {
+                sequence: 30
+                fireOnInit: false
+            }
+        )
+
+        action native-refresh-3 (
+            action: refresh
+            affectedElements {
+                selectionType: region
+                region: @inv73-drill-context
+            }
+            execution {
+                sequence: 40
+                fireOnInit: false
+            }
+        )
+
+        action native-refresh-4 (
+            action: refresh
+            affectedElements {
+                selectionType: region
+                region: @inv73-tab-org-sub
+            }
+            execution {
+                sequence: 50
+                fireOnInit: false
+            }
+        )
+
+        action native-refresh-5 (
+            action: refresh
+            affectedElements {
+                selectionType: region
+                region: @inv73-tab-gl-bridge
+            }
+            execution {
+                sequence: 60
+                fireOnInit: false
+            }
+        )
+
+        action native-refresh-6 (
+            action: refresh
+            affectedElements {
+                selectionType: region
+                region: @inv73-tab-org-health
+            }
+            execution {
+                sequence: 70
+                fireOnInit: false
+            }
+        )
+
+    )
+
+    dynamicAction da-run-recon (
+        name: DA_RUN_RECON
+        execution {
+            sequence: 10
+        }
+        when {
+            event: click
+            selectionType: button
+            button: @inv73-run-recon
+        }
+
+        action da-run-exec (
+            name: Queue Background Capture
+            action: executeServerSideCode
+            settings {
+                plsqlCode:
+                    ```plsql
+                    declare
+                      l_run_id          number;
+                      l_already_running varchar2(1);
+                    begin
+                      xxme_inv_recon_pkg.submit_reconciliation(
+                        p_ledger_id       => to_number(:P73_LEDGER_ID default null on conversion error),
+                        p_period_name     => :P73_PERIOD_NAME,
+                        p_requested_by    => coalesce(v('APP_USER'), user),
+                        p_run_id          => l_run_id,
+                        p_already_running => l_already_running
+                      );
+                      :P73_ACTIVE_RUN_ID := to_char(l_run_id);
+                    end;
+                    ```
+                itemsToSubmit: [
+                    P73_LEDGER_ID
+                    P73_PERIOD_NAME
+                ]
+                itemsToReturn: P73_ACTIVE_RUN_ID
+                showProcessing: true
+            }
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+
+        action native-javascript-code (
+            action: executeJsCode
+            settings {
+                jsCode: inv73StartPolling(); apex.message.showPageSuccess("Background capture active (Run " + apex.item("P73_ACTIVE_RUN_ID").getValue() + "). Page will auto-refresh every 4s until complete.");
+            }
+            execution {
+                sequence: 30
+                fireOnInit: false
+            }
+        )
+
+        action native-refresh (
+            action: refresh
+            affectedElements {
+                selectionType: region
+                region: @inv73-kpis
+            }
+            execution {
+                sequence: 20
+                fireOnInit: false
+            }
+        )
+
+    )
+
+    dynamicAction da-scope-filter-change (
+        name: DA_SCOPE_FILTER_CHANGE
+        execution {
+            sequence: 30
+        }
+        when {
+            selectionType: items
+            items: [
+                P73_OU_ID
+                P73_ORG_ID
+            ]
+        }
+
+        action native-refresh (
+            action: refresh
+            affectedElements {
+                selectionType: region
+                region: @inv73-kpis
+            }
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+
+        action native-refresh-2 (
+            action: refresh
+            affectedElements {
+                selectionType: region
+                region: @inv73-acct-recon
+            }
+            execution {
+                sequence: 20
+                fireOnInit: false
+            }
+        )
+
+        action native-refresh-3 (
+            action: refresh
+            affectedElements {
+                selectionType: region
+                region: @inv73-tab-org-sub
+            }
+            execution {
+                sequence: 30
+                fireOnInit: false
+            }
+        )
+
+        action native-refresh-4 (
+            action: refresh
+            affectedElements {
+                selectionType: region
+                region: @inv73-tab-org-health
+            }
+            execution {
+                sequence: 40
+                fireOnInit: false
+            }
+        )
+
+    )
+
+    dynamicAction da-select-account (
+        name: DA_SELECT_ACCOUNT
+        execution {
+            sequence: 40
+        }
+        when {
+            event: custom
+            customEvent: inv73SelectAccount
+            selectionType: jsExpression
+            javaScriptExpression: document
+        }
+
+        action native-javascript-code (
+            action: executeJsCode
+            settings {
+                jsCode: "var el = document.getElementById(\"inv73-drill-context\"); if (el) { el.scrollIntoView({behavior: \"smooth\", block: \"start\"}); }"
+            }
+            execution {
+                sequence: 40
+                fireOnInit: false
+            }
+        )
+
+        action native-refresh (
+            action: refresh
+            affectedElements {
+                selectionType: region
+                region: @inv73-drill-context
+            }
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+
+        action native-refresh-2 (
+            action: refresh
+            affectedElements {
+                selectionType: region
+                region: @inv73-tab-org-sub
+            }
+            execution {
+                sequence: 20
+                fireOnInit: false
+            }
+        )
+
+        action native-refresh-3 (
+            action: refresh
+            affectedElements {
+                selectionType: region
+                region: @inv73-tab-gl-bridge
+            }
+            execution {
+                sequence: 30
+                fireOnInit: false
+            }
+        )
+
+        action native-refresh-4 (
+            action: refresh
+            affectedElements {
+                selectionType: region
+                region: @inv73-tab-org-health
+            }
+            execution {
+                sequence: 35
+                fireOnInit: false
+            }
+        )
+
+    )
+
+    process init-inv73-context (
+        name: Initialize Inventory Reconciliation Context
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                declare
+                  l_ledger_id number;
+                begin
+                  if :P73_LEDGER_ID is null then
+                    :P73_LEDGER_ID := '5001';
+                  end if;
+                  l_ledger_id := to_number(:P73_LEDGER_ID default null on conversion error);
+                  if :P73_PERIOD_NAME is null then
+                    for c in (
+                      select m.period_name
+                        from xxinv128_org_period_mv m
+                       where m.ledger_id = l_ledger_id
+                         and m.period_start_date <= trunc(sysdate)
+                       group by m.period_name
+                       order by
+                         case
+                           when exists (
+                             select 1
+                               from xxme_inv_recon_run r
+                              where r.ledger_id = l_ledger_id
+                                and r.period_name = m.period_name
+                                and r.status = 'COMPLETED'
+                           ) then 1
+                           when max(m.open_flag) = 'N' then 2
+                           else 3
+                         end,
+                         max(m.period_start_date) desc
+                       fetch first 1 row only
+                    ) loop
+                      :P73_PERIOD_NAME := c.period_name;
+                    end loop;
+                  end if;
+                  :P73_RUN_ID := to_char(xxme_inv_recon_pkg.get_latest_run_id(l_ledger_id, :P73_PERIOD_NAME));
+                  :P73_ACTIVE_RUN_ID := to_char(xxme_inv_recon_pkg.get_active_run_id(l_ledger_id, :P73_PERIOD_NAME));
+                  :P73_SELECTED_CCID := null;
+                  :P73_SELECTED_ORG_ID := null;
+                end;
+                ```
+        }
+        execution {
+            sequence: 10
+            point: beforeHeader
+        }
+        advanced {
+            executionMappingIdentifier: 7311540000001001
+        }
+    )
+
+    process poll-run-status (
+        name: POLL_RUN_STATUS
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                declare
+                  l_run_id number := to_number(:P73_ACTIVE_RUN_ID default null on conversion error);
+                  l_json   varchar2(4000);
+                begin
+                  if l_run_id is null then
+                    l_json := '{"status":"NOT_FOUND"}';
+                  else
+                    l_json := xxme_inv_recon_pkg.get_run_status_json(l_run_id);
+                  end if;
+                  htp.p(l_json);
+                exception
+                  when others then
+                    apex_json.open_object;
+                    apex_json.write('status', 'ERROR');
+                    apex_json.write('error', substr(sqlerrm, 1, 300));
+                    apex_json.close_object;
+                end;
+                ```
+        }
+        execution {
+            sequence: 20
+            point: ajaxCallback
+        }
+        advanced {
+            executionMappingIdentifier: 7311540000001002
+        }
+    )
+
+)
+
