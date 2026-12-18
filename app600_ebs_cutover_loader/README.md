@@ -1,4 +1,4 @@
-# App 600 Phase 2 (`v2.6`) — EBS R12.2 Customer OU Rollout Cutover Loader & Reconciliation
+# App 600 Phase 2 (`v2.7`) — EBS R12.2 Customer OU Rollout Cutover Loader & Reconciliation
 
 Self-contained Phase 1 overlay + Phase 2 cutover loader kit for **Oracle APEX 26.2 App 600 (`CUST-ROLLOUT`)** and **Oracle EBS R12.2 (19c)** using a single **120-column UTF-8 Tab-Delimited (`X'09'`, LF-only) `.dat`** wire contract (zero JSON, zero EBS write credentials in APEX).
 
@@ -31,24 +31,24 @@ app600_ebs_cutover_loader/
 │   ├── 00_apps_seed_hz_created_by_module.sql                     (Idempotent APPS seed via FND_LOOKUP_VALUES_PKG.INSERT_ROW/UPDATE_ROW)
 │   ├── 01_bolinf_xxcr_ebs_cust_load_stg.sql                      (BOLINF.XXCR_EBS_CUST_LOAD_STG 127-col table, 'VALIDATING' CK1, indexes & grants)
 │   ├── 02_xxcr_ebs_cust_load.ctl                                 ($XBOL_TOP/bin/XXCR_EBS_CUST_LOAD.ctl 120-col LF UTF-8 NLS-safe loader)
-│   ├── 03_apps_xxcr_ebs_cust_load_pkg.sql                        (APPS.XXCR_EBS_CUST_LOAD_PKG create-only, EXTEND_OU-only importer — v2.4 hardened)
+│   ├── 03_apps_xxcr_ebs_cust_load_pkg.sql                        (APPS.XXCR_EBS_CUST_LOAD_PKG create-only, EXTEND_OU-only importer — v2.7 with NEW_ADDRESS TX-CUS-* email auto-copy)
 │   ├── 04_xbol_fnd_conc_prog_reg.sql                             (Idempotent XBOL FND_PROGRAM registration + incompatibilities)
 │   └── README_EBS_CUTOVER_DEPLOY.md                              (EBS deployment & operator cutover runbook)
 ├── sql/                                                          (App 600 Database Layer — deploy to GL_ACCOUNTS on APEXQ_AWS)
-│   ├── 02_xxcr_packages.sql                                      (Phase 1 overlay: v2.6 XXCR_BG_PROGRESS, dynamic >1k bg Excel uploads, POLL_BG_STATUS JSON, VAL-313)
-│   └── 26_xxcr_phase2_cutover_recon.sql                          (XXCR_EXPORT_BATCHES/LINES, XXCR_CUTOVER_PKG, bg upload/dup guards, Target-OU gate, 100-ID recon)
+│   ├── 02_xxcr_packages.sql                                      (Phase 1 overlay: v2.7 functional Open AR, wildcard Product Line, TMS scoping, 2-pass contact dedup, TX-CUS-* emails, 10-tab WB2)
+│   └── 26_xxcr_phase2_cutover_recon.sql                          (XXCR_EXPORT_BATCHES/LINES, XXCR_CUTOVER_PKG, v2.7 non-blocking VAL-404 info contact dups, Target-OU gate, 100-ID recon)
 └── apexlang/                                                     (App 600 APEX 26.2 UI delta files — 27 files overlaid onto cust-rollout)
     └── cust-rollout/
         ├── pages/                                                (9 pages)
         │   ├── p00000-global-page.apx                            (v2.6 global smart progress modal, fetch() xlsx downloader, 4s live bg poller, [EBS_INSTANCE] switcher)
-        │   ├── p00001-home.apx                                   (v2.6 POLL_BG_STATUS ajaxCallback, showProcessing confirms, instance column & link-matched BU refresh)
-        │   ├── p00005-bulk-remap-defaults.apx                    (Link-filtered Target Business Unit LOV & project-switch reset)
-        │   ├── p00010-customers-sites.apx                        (v2.6 dynamic >1k bg Excel upload, POLL_BG_STATUS, fetch() xlsx download, Cell Selection + Copy)
-        │   ├── p00040-find-duplicates.apx                        (v2.6 dynamic >1k bg Dup Excel upload, POLL_BG_STATUS, fetch() xlsx download, dynamic 1k dup scan)
-        │   ├── p00050-validation-phase.apx                       (Errors & Warnings grid: VAL-313 1-click exclude, Stg Row ID, CSV/Excel download, Copy, ACK_YN)
+        │   ├── p00001-home.apx                                   (v2.7 prefix/wildcard Product Line filter, POLL_BG_STATUS, instance column & link-matched BU refresh)
+        │   ├── p00005-bulk-remap-defaults.apx                    (v2.7 TMS BILL_TO/SHIP_TO labels & Clear Legacy Non-TMS Fields switch, link-filtered Target OU LOV)
+        │   ├── p00010-customers-sites.apx                        (v2.7 dynamic Open AR (<CURR>), Product Scope, Site Tax Reg, TX-CUS-* emails, Credit Check/Hold, 10-tab WB2, bg upload)
+        │   ├── p00040-find-duplicates.apx                        (v2.7 Party Name in grid/WB1, Contact refs/responsibilities, dynamic >1k bg Dup scan & upload)
+        │   ├── p00050-validation-phase.apx                       (v2.7 Severity/Rule/Quick-Find filter bar, Customer Name, VAL-313 1-click exclude, Stg Row ID, CSV/Excel, ACK_YN)
         │   ├── p00060-ebs-cutover-recon.apx                      (Page 60: v2.4 non-mutating download, explicit batch preservation, Target-OU gate)
         │   ├── p00080-security-admin.apx                         (Page 80: Users, Roles & Activity Log; Cell Selection + Copy)
-        │   └── p00090-about.apx                                  (Page 90: Help & Guide updated to v2.6; fetch() xlsx downloads; Cell Selection + Copy)
+        │   └── p00090-about.apx                                  (Page 90: Help & Guide updated to v2.7; 21-table live inventory including XXCR_BG_PROGRESS; 10-tab download)
         └── shared-components/
             ├── lists/
             │   └── navigation-menu.apx                           (Adds 6. EBS Cutover & Reconcile; shifts Users & Permissions to 7.)
@@ -58,7 +58,7 @@ app600_ebs_cutover_loader/
 
 ---
 
-## 3. Architecture & Safety Guarantees (`v2.6`)
+## 3. Architecture & Safety Guarantees (`v2.7`)
 
 - **1-File 120-Column UTF-8 Tab-Delimited (`.dat`, LF-only) Contract:** Row 1 = column headers (`SKIP=1`), Row 2 = `HEADER` (`seq_no = 0`, `target_org_id`, target EBS instance in `action_mode`, 32-hex `batch_uuid` in `record_ref_code`, `DRY_RUN`/`CUTOVER`/`DELTA_RETRY` in `export_mode`, expected row count in `src_ebs_id_1`), Rows 3..N = hierarchical records (`CUSTOMER` -> `SITE` -> `SITE_USE` [`BILL_TO` + `primary='Y'` first] -> `PROF_AMT` -> `CONTACT` -> `ACCT_RELATE` -> `PAYMENT_INSTR` [`order_of_pref asc nulls last`]). All 6 `DECIMAL EXTERNAL` fields use explicit locale-independent `TO_NUMBER(..., 'NLS_NUMERIC_CHARACTERS=''.,''')` expressions. `ebs/02_xxcr_ebs_cust_load.ctl` is byte-unchanged from `v2.1`.
 - **Strict Create-Only & `EXTEND_OU`-Only in Target OU (`ebs/03`):** `APPS.XXCR_EBS_CUST_LOAD_PKG` never calls `create_cust_account` or TCA `update_*` APIs and never mutates Source OU or shared account-level records. `v2.4` hardens `same_text`/`same_num` to strict 2-valued `NULL` semantics, verifies `bill_to_site_use_id` equivalence on existing non-`BILL_TO` site uses in both `VALIDATE` and `IMPORT`, checks active `HZ_PARTIES` + `hr.subject_id` on `REUSE_PERSON` contacts, checks `raw_phone_number` alongside `phone_number` on `NEW_PERSON` contacts, re-checks live active `CUSTOMER`/`SITE`/`SITE_USE` parents during `IMPORT`, and resets stranded `HEADER = 'VALIDATING'` rows to `'ERROR'` inside `main` `WHEN OTHERS` while holding the batch lock.
@@ -74,45 +74,57 @@ app600_ebs_cutover_loader/
     - **Global Smart "Working..." Modal Overlay (`p00000-global-page.apx`):** Action-aware modal card across Pages `1, 5, 10, 40, 50, 60, 90` with animated progress bar, live `MM:SS` elapsed timer, double-click prevention, `pageshow` reset, and `fetch()` Blob `.xlsx` downloads (`window.xxcrDownloadFile`) on Pages `10`, `40`, and `90` that auto-dismiss when the file downloads or surface server errors cleanly.
     - **Live `4s` Auto-Polling Progress Banner (`p00001`, `p00010`, `p00040`):** Dedicated deadlock-free `XXCR_BG_PROGRESS` table (autonomous updates with zero `V$SESSION` privilege dependency) + read-only `POLL_BG_STATUS` (`point: ajaxCallback`) JSON endpoints update a pulsing top progress banner & live status items every 4 seconds while any background job runs (`EXTRACT`, `CATCHUP`, `DUP_SCAN`, `AI_REVIEW`, `XLS_IMPORT`, `DUP_IMPORT`), stop completely when idle, and auto-reload cleanly when finished.
     - **Dynamic `> 1,000`-Customer Background Excel Uploads (`Page 10` & `Page 40`):** `start_or_run_excel_upload` and `start_or_run_dup_upload` validate `.xlsx` format and `0_*_Summary!B1:B2` project/snapshot guards synchronously upfront (`< 0.5s`), execute synchronously for projects `<= 1,000` customers, or persist the BLOB (`status = 'PARSED'`, preserving `XXCR_DUP_IMP_STAT_CK`) and launch `DBMS_SCHEDULER` jobs (`XXCR_XLSIMP_<id>` / `XXCR_DUPIMP_<id>`) for projects `> 1,000` customers, with `assert_no_running_xls_import_job` guarding concurrent mutations, downloads, and Page `60` cutover exports.
+  - **`v2.7` Customer Feedback, TMS Scoping, Two-Pass Contact Dedup & OpenXML Enhancements (`FIX-01`–`FIX-05`, `ENH-01`–`ENH-08`):**
+    - **Functional-Currency Open AR & Prefix/Wildcard Product Line Filter (`FIX-01`, `FIX-02`):** Replaced raw `amount_due_remaining` with functional ledger currency `acctd_amount_due_remaining` and dynamic `Open AR (<CURR>)` labels across APEX Page `10` and Excel Tabs 1–3. Added `normalize_product_line_filter` (`4` / `4%` / `4*` -> `^4.*$`, `4010` -> `^4010$`, `4%, 5%` -> `^(4.*|5.*)$`, full Oracle regex passthrough) and replaced hardcoded `^[2-9]` checks so `Product Scope` (`AERIALS_ONLY` vs. `SHARED`) evaluates dynamically against the project filter.
+    - **TMS `BILL_TO`/`SHIP_TO` Bulk Scoping (`FIX-03`, `D-01`):** Enforced TMS site-use ownership in `apply_mapping_rules` and `bulk_manipulate_data` (`BILL_TO`-only: Payment Terms, Order Type, Price List, Tax Code; `SHIP_TO`-only: Warehouse) plus an opt-in `Clear Legacy Non-TMS Fields` switch (`p_clean_non_tms_yn`) on Page `5`.
+    - **Two-Pass Contact Deduplication & Non-Blocking `VAL-404` Cutover Gate (`FIX-04`, `FIX-05`, `D-04`):** Split Contact deduplication into Pass 4A (true same-person clones with name/phone/responsibility safety checks -> `SAME_PERSON_EMAIL_CLONE` / `SAME_CONTACT_ON_SITE`, `EXCLUDE_DUPLICATE`) and Pass 4B (distinct people sharing a branch/AP email over Pass 4A survivors -> `SHARED_EMAIL_DIFF_PERSON`, `KEEP_BOTH_OVERRIDE`), and scoped `XXCR_CUTOVER_PKG` blocking `open_dup_cnt` to `CUSTOMER`/`ADDRESS_SITE`/`SITE_USE` while reporting `info contact dups` separately.
+    - **Terex Party-Site Delivery Emails & `NEW_ADDRESS` EBS Auto-Copy (`ENH-08`, `D-03`):** Added `src_invoice_email`, `src_statement_email`, and `src_excel_stmt_email` (`TX-CUS-INV`, `TX-CUS-STM`, `TX-EXL-STMT` from `HZ_CONTACT_POINTS` on `HZ_PARTY_SITES`) via `refresh_site_delivery_emails` as read-only columns in APEX (`Page 10`) and Excel (`2_Addresses_Sites` + linked formulas on `3_Site_Uses_GL` & `4_Contacts`), and added `copy_party_site_emails` (`HZ_CONTACT_POINT_V2PUB.CREATE_EMAIL_CONTACT_POINT`) in `ebs/03` when `NEW_ADDRESS` creates a new `HZ_PARTY_SITE`.
+    - **10-Tab Workbook 2, Enriched Workbook 1 & Page `50` Filter Bar (`ENH-01`–`ENH-07`):** Expanded Workbook 2 to 10 tabs (adding read-only 29-rule `8_Validation_Rules` on `sheet9.xml`, moving hidden `9_EBS_LOVs` to `sheet10.xml`), added rolled-up `CHILD(...)` `Val Rules` on Tabs 1 & 2, exposed `Credit Check (Y/N)` / `Credit Hold` + `Site Tax Registration` + `Product Scope`, added `Party_Name` + Contact ref/responsibilities on Workbook 1, and added the `Severity View` / `Rule Code (VAL-*)` / `Quick Find` filter bar + `Customer Name` on Page `50`.
 
 ---
 
-## 4. Verification & Deployment Status (`v2.6` — 2026-12-18)
+## 4. Verification & Deployment Status (`v2.7` — 2026-12-18)
 
 - **Part A (`APEXQ_AWS` — `GL_ACCOUNTS`, PDB `QTRXAPX`, Oracle `23.26.3.0.0` + APEX `26.2` App `600`): DEPLOYED & VERIFIED.**
-  - Compiled `sql/02_xxcr_packages.sql` and `sql/26_xxcr_phase2_cutover_recon.sql` (`0` `USER_ERRORS`, `104/104` `XXCR_*` objects `VALID` including `XXCR_BG_PROGRESS` + `18/18` code objects, `5/5` projects stamped `v22_cleanup_done_yn = 'Y'`).
-  - Deployed App `600` (`CUST-ROLLOUT`, `13` pages into workspace `GL_ACCOUNTS`) via `SQLcl 26.3.0.0` `apex import` (`Import successful.`).
-  - Live read-only smoke verification passed: Page `0` `xxcr-working-overlay` (`1`), Page `90` `v2.6` Help (`1`), Pages `10` & `40` `start_or_run_excel_upload` / `start_or_run_dup_upload` (`1` each), `POLL_BG_STATUS` (`ON_DEMAND`) live on Pages `1`, `10`, and `40` (`3/3`), `xxcr_rollout_pkg.is_xls_import_running(81)` = `'N'`, and `xxcr_rollout_pkg.workbook_checkout_status(81, 'CUST')` returned live checkout + latest Run `#62` summary.
+  - Compiled `sql/02_xxcr_packages.sql` and `sql/26_xxcr_phase2_cutover_recon.sql` (`0` `USER_ERRORS`, `0` invalid `XXCR%` objects, `SRC_INVOICE_EMAIL` / `SRC_STATEMENT_EMAIL` / `SRC_EXCEL_STMT_EMAIL` `VARCHAR2(1000)` live on `XXCR_STG_SITES`).
+  - Validated (`apex validate`: `Validation successful.`, `0` errors, `0` warnings) and deployed App `600` (`CUST-ROLLOUT`) into workspace `GL_ACCOUNTS` via `SQLcl 26.3.0.0` `apex import -input` (`Import successful.`).
+  - Live E2E & In-Database OpenXML (`APEX_ZIP` + `XMLTYPE`) Verification Passed:
+    - `normalize_product_line_filter` unit tests: **`7/7 PASS`** (`4`, `4%`, `4*`, `4%, 5%`, `4010`, `^1[0-9]{3}$`, `NULL`).
+    - Live `TX-CUS-*` email extraction: Project `1` (`8,050` sites: `2,228` invoice, `2,207` statement, `8` Excel stmt); Project `81` (`8` sites: `6` invoice, `5` statement, `1` Excel stmt).
+    - Two-pass Contact dedup & Cutover gate: Project `1` Account `8237701` (`SITE-25882702`) resolved `7` `SAME_PERSON_EMAIL_CLONE` + `7` `SAME_CONTACT_ON_SITE` + `1` `SHARED_EMAIL_DIFF_PERSON` (`KEEP_BOTH_OVERRIDE`); `readiness_summary_text(1)` reported `open blocking duplicates=805 (info contact dups=4058)`.
+    - Rolled-back TMS bulk remap (`Project 81`): `applied_bt=6`, `applied_st=6`, `leak_bt=0`, `leak_st=0`.
+    - Rolled-back 10-tab Excel upload round-trip (`Project 81`): `status=APPLIED`, `rows=42`, `cells=0`, `errs=0` (`8_Validation_Rules` skipped cleanly).
+    - OpenXML audit (`0` XML errors): `WB2_P81` (`15/15` XML, 10 tabs, `9_EBS_LOVs` `hidden`, `8_Validation_Rules=29`, `Open AR (EUR)`, `0` `AUD` refs, `sqref="AX2:AZ..."`), `WB2_P1` (`6.07 MB`, `15/15` XML, `Open AR (AUD)`, `SITE-24820810` `CHILD(SITE_USE): VAL-304, VAL-306` + `dave@24-7access.com.au`), and `WB1_P1` (`10/10` XML, `Party_Name` on Tabs 2 & 3, Contact refs/responsibilities, `sqref="V2:V..."`).
 - **Part B (`EBS_TTRXI` — `APPS`, `GLOBAL_NAME = TTRXI`, Oracle `19.32.0.0.0`): DEPLOYED (`DTRXI4` & `PTRXI` UNDEPLOYED).**
-  - Compiled `ebs/03_apps_xxcr_ebs_cust_load_pkg.sql` cleanly (`2/2` `PACKAGE` & `PACKAGE BODY` `VALID`, `0` `USER_ERRORS`); `ebs/00`, `01`, `02`, and `04` remain byte-unchanged from the `v2.3` `TTRXI` live dress rehearsal (`Batch #7`: `31/31` `VALIDATED` -> `IMPORT` -> `RECONCILED_OK`).
+  - Verified `DB_NAME = TTRXI`, passed `lint_plsql.py` (`exit 0`), and compiled `ebs/03_apps_xxcr_ebs_cust_load_pkg.sql` cleanly (`2/2` `PACKAGE` & `PACKAGE BODY` `VALID`, `0` `USER_ERRORS`); `ebs/00`, `01`, `02`, and `04` remain byte-unchanged from the `v2.3` `TTRXI` live dress rehearsal (`Batch #7`: `31/31` `VALIDATED` -> `IMPORT` -> `RECONCILED_OK`).
   - **EBS Functional Cutover Note (Terex Custom OAF):** Before viewing newly loaded `BILL_TO` sites in a new Target-OU AR responsibility (e.g. `69421` `NL974 AR Customer Master`), seed that responsibility ID in `FND_LOOKUP_VALUES` for `LOOKUP_TYPE = 'TREX_BILL_TO_ENABLED_RESP'` with a **non-null `START_DATE_ACTIVE`** (otherwise Terex's OAF customization hides `BILL_TO` rows in `ArAcctSiteOverviewPG`). Also check `TREX_ARC_INV_ORG` and `$XBOL_TOP/bin/XXCR_EBS_CUST_LOAD.ctl` (`chmod 644`).
-- **Offline Verification & Dual-Tree Parity Gates Passed (`v2.6`):**
-  - **Gate 1 (`lint_plsql.py`):** Clean (`exit 0`, `OK: lint clean across 2 file(s)`) on `ebs/00` and `ebs/03`.
-  - **Gate 2 (120-Column Wire-Contract & `v2.4` Anti-Regression Audit):** Exact `120/120` parity across `ebs/01`, `ebs/02` (byte-unchanged SHA-256 `8773701110279615f2fbfd7fcbd906eec25354a98d4f311f23b7766d5388286c`), and `sql/26`; `0` `\r` bytes across all `35` technical deliverables.
-  - **Gate 3 (Offline `SQLcl 26.3 /nolog` `apex validate -input`):** `Validation successful.` (`exit 0`, `0` errors across assembled App `600` containing all **`27`** overlay + `30` base `.apx` files).
-  - **Gate 4 (`35/35` Checksum & Dual-Tree Byte Parity):** `35/35` exact SHA-256/lines/bytes verified; `27/27` overlay `.apx` files and `2/2` SQL files verified byte-identical between `app600_ebs_cutover_loader/` and `C:\Dev\Gravity-Apex\`.
+- **Offline Verification & Dual-Tree Parity Gates Passed (`v2.7`):**
+  - **Gate 1 (`lint_plsql.py`):** Clean (`exit 0`) on `ebs/03_apps_xxcr_ebs_cust_load_pkg.sql`.
+  - **Gate 2 (Line Endings & Wire Contract):** `0` `\r` bytes across all `35` technical deliverables; `ebs/02_xxcr_ebs_cust_load.ctl` remains byte-unchanged (`8773701110279615f2fbfd7fcbd906eec25354a98d4f311f23b7766d5388286c`).
+  - **Gate 3 (SQLcl 26.3 `apex validate -input`):** `Validation successful.` (`0` errors, `0` warnings across assembled App `600`).
+  - **Gate 4 (`35/35` Checksum & Dual-Tree Byte Parity):** `35/35` exact SHA-256/lines/bytes verified; all modified overlay `.apx` files and `2/2` SQL files verified byte-identical between `app600_ebs_cutover_loader/` and `C:\Dev\Gravity-Apex\`.
 
-### Verified `v2.6` Technical Deliverable SHA-256 Checksums (`35` Technical Files)
+### Verified `v2.7` Technical Deliverable SHA-256 Checksums (`35` Technical Files)
 
-| # | Relative Path (`app600_ebs_cutover_loader/`) | Lines | Bytes | Verified `v2.6` SHA-256 |
+| # | Relative Path (`app600_ebs_cutover_loader/`) | Lines | Bytes | Verified `v2.7` SHA-256 |
 |---:|---|---:|---:|---|
 | 1 | `ebs/00_apps_seed_hz_created_by_module.sql` | 240 | 7,636 | `8bdc1eeef009a9df9db28821d0530b25e72624e835f13a968de8985a286dd73b` |
 | 2 | `ebs/01_bolinf_xxcr_ebs_cust_load_stg.sql` | 307 | 12,614 | `f952e61419fa8adad9d218a2cbf5c2ddf0a907cec20633eb530d308dcc549656` |
 | 3 | `ebs/02_xxcr_ebs_cust_load.ctl` | 141 | 6,056 | `8773701110279615f2fbfd7fcbd906eec25354a98d4f311f23b7766d5388286c` |
-| 4 | `ebs/03_apps_xxcr_ebs_cust_load_pkg.sql` | 2,397 | 97,944 | `fedf3989ad30f69d0d146901891867baba13439daebfe0aec776af29bab1d3b0` |
+| 4 | `ebs/03_apps_xxcr_ebs_cust_load_pkg.sql` | 2,461 | 100,632 | `25d9299ee62b8dcbe2611b9f4d9214f65e0d0dff97998f7e10c41606e20a0b49` |
 | 5 | `ebs/04_xbol_fnd_conc_prog_reg.sql` | 313 | 13,308 | `125b74fb81fe33683e7c59e600b7f7dd2a496272d048d027ecd9ec94177a7e43` |
 | 6 | `ebs/README_EBS_CUTOVER_DEPLOY.md` | 77 | 10,737 | `40b73e11056edd898e1886b50ea42542bc6c65ad9ee7b3654a42fe52d096d516` |
-| 7 | `sql/02_xxcr_packages.sql` | 18,087 | 858,867 | `f1f93ce903de13d2d381e1b2c759470e90e6722748a330ec0413eed29c286616` |
-| 8 | `sql/26_xxcr_phase2_cutover_recon.sql` | 3,366 | 160,713 | `3c06fd89602876a8b2c3058c782f42296af40264e9f44ba06113c32788639d3e` |
+| 7 | `sql/02_xxcr_packages.sql` | 18,744 | 897,589 | `1d971fb520a922f76281312a469e37fe689c08d004bed3d82393658f6c435c0c` |
+| 8 | `sql/26_xxcr_phase2_cutover_recon.sql` | 3,370 | 161,018 | `cdab33bf95f95ee6fc1d8412cf836fced06928bb3355021c587761635430b8d4` |
 | 9 | `apexlang/cust-rollout/pages/p00000-global-page.apx` | 605 | 30,583 | `d9a08050560ba74410b77ee6fac0f1325975a11bd49660ab3625ff408988125a` |
-| 10 | `apexlang/cust-rollout/pages/p00001-home.apx` | 1,932 | 61,518 | `a02fb840a460be897df46ed6d5fabda9372879ad9762d926f3a21fac84d7835d` |
-| 11 | `apexlang/cust-rollout/pages/p00005-bulk-remap-defaults.apx` | 591 | 18,955 | `aa12593c57b3d59b81cf3c2cfd105f3f5b4778fdbf5a92a4ecdf2f23978230af` |
-| 12 | `apexlang/cust-rollout/pages/p00010-customers-sites.apx` | 4,840 | 122,272 | `b4c8393fbd1392864a839b48101ff6434f534152760e74484443304fe387f2c3` |
-| 13 | `apexlang/cust-rollout/pages/p00040-find-duplicates.apx` | 1,289 | 36,754 | `bed23d2ae81ce755cb5343bb94fad508ad5cc861c1a2fc3daa2aeb38bf411531` |
-| 14 | `apexlang/cust-rollout/pages/p00050-validation-phase.apx` | 735 | 21,012 | `e935c3e370bac8023f055104d7562ac9d6e1a39948e42fc8c09d690a28677266` |
+| 10 | `apexlang/cust-rollout/pages/p00001-home.apx` | 1,933 | 61,684 | `db2fbb08bea9dc2097f3fdb3a00217f734e38f78a8d76733b64f42cd87b70dfd` |
+| 11 | `apexlang/cust-rollout/pages/p00005-bulk-remap-defaults.apx` | 626 | 20,295 | `d7b9ec5712f1f7c27f05bc64a64d71fe810f499c80936efdad321f8a785c11cf` |
+| 12 | `apexlang/cust-rollout/pages/p00010-customers-sites.apx` | 4,949 | 125,149 | `2727b33b5c626dd50ccd9b59666c44924a26afe2e8d583e1c55a37812a886a28` |
+| 13 | `apexlang/cust-rollout/pages/p00040-find-duplicates.apx` | 1,320 | 37,688 | `289c4bb88c3f6cfa2012add6ad4a4dcf02efe89a229adf2fb74a40c5daeeeec2` |
+| 14 | `apexlang/cust-rollout/pages/p00050-validation-phase.apx` | 951 | 28,191 | `1de699cf50bdf93a51b42650562b2a290b56f99fc9ef6ab4a878b3a08d9ba3a9` |
 | 15 | `apexlang/cust-rollout/pages/p00060-ebs-cutover-recon.apx` | 1,530 | 45,357 | `5a0bd2c40dff3516dde660ee322079f9c49d6cc198ab39bb650a9c8b924b15c5` |
 | 16 | `apexlang/cust-rollout/pages/p00080-security-admin.apx` | 1,867 | 58,749 | `c53aa4e1bbfdd0dc85b64790770cb2794993071124d1af865547aba69b5fc1d7` |
-| 17 | `apexlang/cust-rollout/pages/p00090-about.apx` | 1,428 | 104,352 | `5b5ab0104a40163d315be9f7a3b38ee653815011f8fd2bb4d0244cc794f2bb07` |
+| 17 | `apexlang/cust-rollout/pages/p00090-about.apx` | 1,438 | 110,380 | `972b077ac25f4e15d2741cc3b725511a00c38c9c76314e09be7b2ed9d42e2967` |
 | 18 | `apexlang/cust-rollout/shared-components/lists/navigation-menu.apx` | 127 | 2,342 | `4579152321ddbe7fb4ca2bd7002911011798a24ef2389857942ec3bc74624bcf` |
 | 19 | `apexlang/cust-rollout/shared-components/lovs/lov-ebs-autocash-rules.apx` | 21 | 621 | `dc4b0b74e858e6df12603c0d82554d6043a2b80272aa45c175cd4df4ff41134f` |
 | 20 | `apexlang/cust-rollout/shared-components/lovs/lov-ebs-collectors.apx` | 21 | 612 | `a9c654864f6b1f3fbb5b608d87580044a40eba14bbc69bb30bc2bf17de94aaa7` |
@@ -143,7 +155,7 @@ app600_ebs_cutover_loader/
    cp -r C:/Dev/Gravity-Apex/app600_ebs_cutover_loader/apexlang/cust-rollout/* C:/Dev/Gravity-Apex/applications/cust-rollout/cust-rollout/
    ```
 2. Run `sql/02_xxcr_packages.sql`, then `sql/26_xxcr_phase2_cutover_recon.sql` as `GL_ACCOUNTS` on `APEXQ_AWS` (both include post-compile `USER_ERRORS` and `USER_OBJECTS` assertions).
-3. Import App `600` using SQLcl (`conn -name APEXQ_AWS`, then `apex import -dir applications/cust-rollout/cust-rollout -id 600`).
+3. Import App `600` using SQLcl (`conn -name APEXQ_AWS`, then `apex import -input applications/cust-rollout/cust-rollout -id 600`).
 
 ### B. Deploy EBS R12.2 Loader Kit to EBS (`TTRXI` / `DTRXI4` / `PTRXI`)
 Follow [ebs/README_EBS_CUTOVER_DEPLOY.md](ebs/README_EBS_CUTOVER_DEPLOY.md):
