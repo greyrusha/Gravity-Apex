@@ -75,6 +75,9 @@ begin
 
   add_column_if_missing('xxcr_projects', 'extracted_db_link_name', 'varchar2(128)');
   add_column_if_missing('xxcr_projects', 'extracted_src_org_id', 'number');
+  add_column_if_missing('xxcr_stg_sites', 'src_invoice_email', 'varchar2(1000)');
+  add_column_if_missing('xxcr_stg_sites', 'src_statement_email', 'varchar2(1000)');
+  add_column_if_missing('xxcr_stg_sites', 'src_excel_stmt_email', 'varchar2(1000)');
 
   declare
     l_bg_cnt pls_integer;
@@ -159,6 +162,7 @@ create or replace package xxcr_rollout_pkg as
     p_bsv_seg_pos in pls_integer default 1
   ) return varchar2 deterministic;
 
+  function normalize_product_line_filter(p_input in varchar2) return varchar2 deterministic;
   function is_valid_regex(p_pattern in varchar2) return boolean;
 
   -- Project & OU Metadata Management
@@ -321,6 +325,10 @@ create or replace package xxcr_rollout_pkg as
   );
   procedure refresh_contact_responsibilities(p_project_id in number);
   procedure refresh_site_activity(p_project_id in number);
+  procedure refresh_site_delivery_emails(
+    p_project_id in number,
+    p_wave_no    in number default null
+  );
 
   -- Data Manipulation, Mapping & Delta Tracking
   procedure apply_mapping_rules(
@@ -329,14 +337,15 @@ create or replace package xxcr_rollout_pkg as
   );
 
   procedure bulk_manipulate_data(
-    p_project_id      in number,
-    p_new_bsv         in varchar2 default null,
-    p_payment_term    in varchar2 default null,
-    p_warehouse_code  in varchar2 default null,
-    p_order_type      in varchar2 default null,
-    p_price_list      in varchar2 default null,
-    p_tax_code        in varchar2 default null,
-    p_only_included   in varchar2 default 'Y'
+    p_project_id       in number,
+    p_new_bsv          in varchar2 default null,
+    p_payment_term     in varchar2 default null,
+    p_warehouse_code   in varchar2 default null,
+    p_order_type       in varchar2 default null,
+    p_price_list       in varchar2 default null,
+    p_tax_code         in varchar2 default null,
+    p_only_included    in varchar2 default 'Y',
+    p_clean_non_tms_yn in varchar2 default 'N'
   );
 
   procedure sync_deltas(p_project_id in number);
@@ -767,13 +776,66 @@ create or replace package body xxcr_rollout_pkg as
     return l_hash;
   end compute_addr_hash;
 
+  function normalize_product_line_filter(p_input in varchar2) return varchar2 deterministic is
+    l_raw    varchar2(4000) := trim(p_input);
+    l_tok    varchar2(4000);
+    l_piece  varchar2(4000);
+    l_joined varchar2(4000);
+    l_cnt    pls_integer := 0;
+    l_idx    pls_integer := 1;
+  begin
+    if l_raw is null then
+      return '^1[0-9]{3}$';
+    end if;
+
+    -- Preserve full Oracle regex patterns untouched (POSIX ERE: ] first, ^ not first)
+    if regexp_like(l_raw, '[][(){}|+?^$\\]') then
+      return l_raw;
+    end if;
+
+    loop
+      l_tok := trim(regexp_substr(l_raw, '[^,;]+', 1, l_idx));
+      exit when l_tok is null;
+      l_idx := l_idx + 1;
+
+      if instr(l_tok, '%') > 0 or instr(l_tok, '*') > 0 then
+        l_piece := replace(replace(replace(l_tok, '.', '\.'), '*', '.*'), '%', '.*');
+      elsif regexp_like(l_tok, '^[0-9]{1,3}$') then
+        -- Bare 1-3 digit Product Line prefix (e.g. "4" -> "^4.*$")
+        l_piece := l_tok || '.*';
+      else
+        l_piece := replace(l_tok, '.', '\.');
+      end if;
+
+      l_cnt := l_cnt + 1;
+      if l_cnt = 1 then
+        l_joined := l_piece;
+      else
+        l_joined := l_joined || '|' || l_piece;
+      end if;
+    end loop;
+
+    if l_cnt = 0 then
+      return '^1[0-9]{3}$';
+    elsif l_cnt = 1 then
+      return '^' || l_joined || '$';
+    else
+      return '^(' || l_joined || ')$';
+    end if;
+  end normalize_product_line_filter;
+
   function is_valid_regex(p_pattern in varchar2) return boolean is
+    l_norm  varchar2(4000);
     l_dummy pls_integer;
   begin
     if trim(p_pattern) is null then
       return true;
     end if;
-    l_dummy := regexp_instr('1000', trim(p_pattern));
+    l_norm := normalize_product_line_filter(p_pattern);
+    if length(l_norm) > 60 then
+      return false;
+    end if;
+    l_dummy := regexp_instr('1000', l_norm);
     return true;
   exception
     when others then
@@ -2140,7 +2202,7 @@ create or replace package body xxcr_rollout_pkg as
     l_code     varchar2(50);
     l_name     varchar2(200);
     l_bsv      varchar2(30)   := trim(p_tgt_bsv);
-    l_re       varchar2(60)   := nvl(trim(p_awp_seg7_re), '^1[0-9]{3}$');
+    l_re       varchar2(60);
     l_mths     number         := nvl(p_active_months, 36);
     l_cnt      pls_integer;
     l_src_cnt  pls_integer;
@@ -2165,9 +2227,10 @@ create or replace package body xxcr_rollout_pkg as
       raise_application_error(-20549, 'Target BSV must be at most 30 characters with no dots or whitespace.');
     end if;
 
-    if not is_valid_regex(l_re) then
-      raise_application_error(-20548, 'Invalid Oracle regular expression for Segment 7 filter.');
+    if not is_valid_regex(p_awp_seg7_re) then
+      raise_application_error(-20548, 'Invalid Product Line filter. Use a prefix/wildcard (e.g. 4%, 4010, 4%, 5%) or a valid Oracle regex (<= 60 chars).');
     end if;
+    l_re := normalize_product_line_filter(p_awp_seg7_re);
 
     l_code := l_raw_code;
     l_name := l_raw_name;
@@ -2846,7 +2909,7 @@ create or replace package body xxcr_rollout_pkg as
     l_max_cust      := l_proj.max_customers; -- NULL means ALL qualifying customers
     l_active_months := nvl(l_proj.filter_active_months, 36);
     l_cutoff_date   := add_months(trunc(sysdate), -l_active_months);
-    l_awp_re        := nvl(trim(l_proj.filter_awp_seg7_re), '^1[0-9]{3}$');
+    l_awp_re        := normalize_product_line_filter(l_proj.filter_awp_seg7_re);
     l_name_filter   := upper(trim(l_proj.filter_cust_name_like));
 
     -- Clear prior staged data and Excel delta lineage for this project before fresh extract
@@ -2904,7 +2967,7 @@ create or replace package body xxcr_rollout_pkg as
                        trx.bill_to_site_use_id,
                        trx.ship_to_site_use_id,
                        sum(case when regexp_like(cc.segment7, :awp_re) then 1 else 0 end) as aer_lines,
-                       sum(case when regexp_like(cc.segment7, '^[2-9]') then 1 else 0 end) as oth_lines
+                       sum(case when cc.segment7 is not null and cc.segment7 <> '0000' and not regexp_like(cc.segment7, :awp_re) then 1 else 0 end) as oth_lines
                   from apps.ra_customer_trx_all@#LINK# trx,
                        (select customer_trx_id
                           from apps.ar_payment_schedules_all@#LINK#
@@ -2928,7 +2991,7 @@ create or replace package body xxcr_rollout_pkg as
             -- 2. Open Sales Order Lines with Item Sales / COGS Segment 7 matching AWP
             select decode(g.n, 1, l.invoice_to_org_id, l.ship_to_org_id) as su_id,
                    case when regexp_like(nvl(cs.segment7, ss.segment7), :awp_re) then 1 else 0 end as aer_cnt,
-                   case when regexp_like(nvl(cs.segment7, ss.segment7), '^[2-9]') then 1 else 0 end as oth_cnt
+                   case when nvl(cs.segment7, ss.segment7) is not null and nvl(cs.segment7, ss.segment7) <> '0000' and not regexp_like(nvl(cs.segment7, ss.segment7), :awp_re) then 1 else 0 end as oth_cnt
               from apps.oe_order_lines_all@#LINK# l,
                    apps.mtl_system_items_b@#LINK# msi,
                    apps.gl_code_combinations@#LINK# cs,
@@ -2951,7 +3014,7 @@ create or replace package body xxcr_rollout_pkg as
                        h.bill_to_site_use_id,
                        h.ship_to_site_use_id,
                        sum(case when regexp_like(cc.segment7, :awp_re) then 1 else 0 end) as aer_cnt,
-                       sum(case when regexp_like(cc.segment7, '^[2-9]') then 1 else 0 end) as oth_cnt
+                       sum(case when cc.segment7 is not null and cc.segment7 <> '0000' and not regexp_like(cc.segment7, :awp_re) then 1 else 0 end) as oth_cnt
                   from apps.okc_k_headers_all_b@#LINK# h,
                        apps.okc_statuses_b@#LINK# st,
                        apps.okc_k_items@#LINK# ki,
@@ -3005,8 +3068,8 @@ create or replace package body xxcr_rollout_pkg as
      where (:name_filter is null or upper(hp.party_name) like '%' || :name_filter || '%' or upper(ca.account_number) like '%' || :name_filter || '%')
     ~', '@#LINK#', '@' || lower(l_link))
       bulk collect into l_scope_remote
-      using l_awp_re, l_proj.src_org_id, l_proj.src_org_id, l_cutoff_date,
-            l_awp_re, l_proj.src_org_id, l_awp_re, l_proj.src_org_id,
+      using l_awp_re, l_awp_re, l_proj.src_org_id, l_proj.src_org_id, l_cutoff_date,
+            l_awp_re, l_awp_re, l_proj.src_org_id, l_awp_re, l_awp_re, l_proj.src_org_id,
             l_proj.src_org_id, l_name_filter, l_name_filter, l_name_filter;
 
     -- Build deduplicated ID lists in memory (respecting optional l_max_cust cap if set)
@@ -3147,13 +3210,13 @@ create or replace package body xxcr_rollout_pkg as
             on hcpa.cust_account_id = hca.cust_account_id
           left join (
             select customer_id as cust_account_id,
-                   sum(amount_due_remaining) as open_ar_amt,
+                   round(sum(case when status = 'OP' then nvl(acctd_amount_due_remaining, amount_due_remaining) else 0 end), 2) as open_ar_amt,
                    count(distinct customer_trx_id) as trx_cnt,
                    max(trx_date) as last_trx_date
               from apps.ar_payment_schedules_all@#LINK#
              where org_id = :src_org_id
                and customer_id in (#IDS#)
-               and (trx_date >= :cutoff_dt or amount_due_remaining <> 0)
+               and (trx_date >= :cutoff_dt or status = 'OP')
              group by customer_id
           ) ar_act
             on ar_act.cust_account_id = hca.cust_account_id
@@ -4239,7 +4302,7 @@ create or replace package body xxcr_rollout_pkg as
     l_max_cust      := l_proj.max_customers;
     l_active_months := nvl(l_proj.filter_active_months, 36);
     l_cutoff_date   := add_months(trunc(sysdate), -l_active_months);
-    l_awp_re        := nvl(trim(l_proj.filter_awp_seg7_re), '^1[0-9]{3}$');
+    l_awp_re        := normalize_product_line_filter(l_proj.filter_awp_seg7_re);
     l_name_filter   := upper(trim(l_proj.filter_cust_name_like));
 
     -- Pre-load existing staged keys so all prior edits, exclusions & IDs are preserved
@@ -4328,7 +4391,7 @@ create or replace package body xxcr_rollout_pkg as
                        trx.bill_to_site_use_id,
                        trx.ship_to_site_use_id,
                        sum(case when regexp_like(cc.segment7, :awp_re) then 1 else 0 end) as aer_lines,
-                       sum(case when regexp_like(cc.segment7, '^[2-9]') then 1 else 0 end) as oth_lines
+                       sum(case when cc.segment7 is not null and cc.segment7 <> '0000' and not regexp_like(cc.segment7, :awp_re) then 1 else 0 end) as oth_lines
                   from apps.ra_customer_trx_all@#LINK# trx,
                        (select customer_trx_id
                           from apps.ar_payment_schedules_all@#LINK#
@@ -4351,7 +4414,7 @@ create or replace package body xxcr_rollout_pkg as
             union all
             select decode(g.n, 1, l.invoice_to_org_id, l.ship_to_org_id) as su_id,
                    case when regexp_like(nvl(cs.segment7, ss.segment7), :awp_re) then 1 else 0 end as aer_cnt,
-                   case when regexp_like(nvl(cs.segment7, ss.segment7), '^[2-9]') then 1 else 0 end as oth_cnt
+                   case when nvl(cs.segment7, ss.segment7) is not null and nvl(cs.segment7, ss.segment7) <> '0000' and not regexp_like(nvl(cs.segment7, ss.segment7), :awp_re) then 1 else 0 end as oth_cnt
               from apps.oe_order_lines_all@#LINK# l,
                    apps.mtl_system_items_b@#LINK# msi,
                    apps.gl_code_combinations@#LINK# cs,
@@ -4373,7 +4436,7 @@ create or replace package body xxcr_rollout_pkg as
                        h.bill_to_site_use_id,
                        h.ship_to_site_use_id,
                        sum(case when regexp_like(cc.segment7, :awp_re) then 1 else 0 end) as aer_cnt,
-                       sum(case when regexp_like(cc.segment7, '^[2-9]') then 1 else 0 end) as oth_cnt
+                       sum(case when cc.segment7 is not null and cc.segment7 <> '0000' and not regexp_like(cc.segment7, :awp_re) then 1 else 0 end) as oth_cnt
                   from apps.okc_k_headers_all_b@#LINK# h,
                        apps.okc_statuses_b@#LINK# st,
                        apps.okc_k_items@#LINK# ki,
@@ -4427,8 +4490,8 @@ create or replace package body xxcr_rollout_pkg as
      where (:name_filter is null or upper(hp.party_name) like '%' || :name_filter || '%' or upper(ca.account_number) like '%' || :name_filter || '%')
     ~', '@#LINK#', '@' || lower(l_link))
       bulk collect into l_scope_remote
-      using l_awp_re, l_proj.src_org_id, l_proj.src_org_id, l_cutoff_date,
-            l_awp_re, l_proj.src_org_id, l_awp_re, l_proj.src_org_id,
+      using l_awp_re, l_awp_re, l_proj.src_org_id, l_proj.src_org_id, l_cutoff_date,
+            l_awp_re, l_awp_re, l_proj.src_org_id, l_awp_re, l_awp_re, l_proj.src_org_id,
             l_proj.src_org_id, l_name_filter, l_name_filter, l_name_filter;
 
     -- Separate existing vs brand-new Customers, Sites & Site Uses
@@ -4572,13 +4635,13 @@ create or replace package body xxcr_rollout_pkg as
             on hcpa.cust_account_id = hca.cust_account_id
           left join (
             select customer_id as cust_account_id,
-                   sum(amount_due_remaining) as open_ar_amt,
+                   round(sum(case when status = 'OP' then nvl(acctd_amount_due_remaining, amount_due_remaining) else 0 end), 2) as open_ar_amt,
                    count(distinct customer_trx_id) as trx_cnt,
                    max(trx_date) as last_trx_date
               from apps.ar_payment_schedules_all@#LINK#
              where org_id = :src_org_id
                and customer_id in (#IDS#)
-               and (trx_date >= :cutoff_dt or amount_due_remaining <> 0)
+               and (trx_date >= :cutoff_dt or status = 'OP')
              group by customer_id
           ) ar_act
             on ar_act.cust_account_id = hca.cust_account_id
@@ -4720,13 +4783,13 @@ create or replace package body xxcr_rollout_pkg as
             on hp.party_id = hca.party_id
           left join (
             select customer_id as cust_account_id,
-                   sum(amount_due_remaining) as open_ar_amt,
+                   round(sum(case when status = 'OP' then nvl(acctd_amount_due_remaining, amount_due_remaining) else 0 end), 2) as open_ar_amt,
                    count(distinct customer_trx_id) as trx_cnt,
                    max(trx_date) as last_trx_date
               from apps.ar_payment_schedules_all@#LINK#
              where org_id = :src_org_id
                and customer_id in (#IDS#)
-               and (trx_date >= :cutoff_dt or amount_due_remaining <> 0)
+               and (trx_date >= :cutoff_dt or status = 'OP')
              group by customer_id
           ) ar_act
             on ar_act.cust_account_id = hca.cust_account_id
@@ -5831,10 +5894,10 @@ create or replace package body xxcr_rollout_pkg as
     end if;
     l_link := normalize_db_link(p_db_link_name);
     assert_db_link_exists(l_link);
-    l_re := nvl(trim(p_awp_seg7_re), '^1[0-9]{3}$');
-    if not is_valid_regex(l_re) then
-      raise_application_error(-20548, 'Invalid Oracle regular expression for Segment 7 filter.');
+    if not is_valid_regex(p_awp_seg7_re) then
+      raise_application_error(-20548, 'Invalid Product Line filter. Use a prefix/wildcard (e.g. 4%, 4010, 4%, 5%) or a valid Oracle regex (<= 60 chars).');
     end if;
+    l_re := normalize_product_line_filter(p_awp_seg7_re);
 
     assert_no_running_dup_scan_job(p_project_id);
 
@@ -7057,6 +7120,11 @@ create or replace package body xxcr_rollout_pkg as
       l_first := l_last + 1;
     end loop;
     xxcr_ctx_pkg.end_system_update;
+
+    -- =========================================================================
+    -- STEP I (D-03): Terex Party-Site Invoice/Statement Delivery Emails
+    -- =========================================================================
+    refresh_site_delivery_emails(p_project_id => p_project_id, p_wave_no => p_wave_no);
   exception
     when others then
       xxcr_ctx_pkg.end_system_update;
@@ -7195,9 +7263,9 @@ create or replace package body xxcr_rollout_pkg as
                sum(open_so_cnt) as open_so_cnt,
                max(last_dt) as last_act_date
           from (
-            -- 1. Open AR Balances on BILL_TO Site Uses (uses AR_PAYMENT_SCHEDULES_N6 on STATUS)
+            -- 1. Open AR Balances on BILL_TO Site Uses in Source Ledger Functional Currency
             select ps.customer_site_use_id as su_id,
-                   sum(ps.amount_due_remaining) as open_ar_amt,
+                   sum(nvl(ps.acctd_amount_due_remaining, ps.amount_due_remaining)) as open_ar_amt,
                    0 as trx_cnt,
                    0 as open_so_cnt,
                    max(ps.trx_date) as last_dt
@@ -7205,7 +7273,7 @@ create or replace package body xxcr_rollout_pkg as
              where ps.status = 'OP'
                and ps.org_id = :src_org_id
                and ps.customer_site_use_id is not null
-               and ps.amount_due_remaining <> 0
+               and nvl(ps.acctd_amount_due_remaining, ps.amount_due_remaining) <> 0
              group by ps.customer_site_use_id
             union all
             -- 2. Recent AR Invoices (36m) across BILL_TO and SHIP_TO Site Uses
@@ -7280,12 +7348,164 @@ create or replace package body xxcr_rollout_pkg as
            src_open_so_cnt    = nvl(src_open_so_cnt, 0)
      where project_id = p_project_id
        and src_open_ar_amt is null;
+
+    -- Refresh Customer-level Functional-Currency Open AR so existing projects update without full re-extract
+    declare
+      type r_cust_ar is record (
+        cust_account_id number,
+        open_ar_amt     number
+      );
+      type t_cust_ar_tab is table of r_cust_ar;
+      l_cust_ar t_cust_ar_tab;
+    begin
+      update xxcr_stg_customers
+         set src_open_ar_amt = 0
+       where project_id = p_project_id;
+
+      execute immediate replace(q'~
+        select /*+ driving_site(ps) */
+               ps.customer_id as cust_account_id,
+               round(sum(nvl(ps.acctd_amount_due_remaining, ps.amount_due_remaining)), 2) as open_ar_amt
+          from apps.ar_payment_schedules_all@#LINK# ps
+         where ps.status = 'OP'
+           and ps.org_id = :src_org_id
+           and ps.customer_id is not null
+           and nvl(ps.acctd_amount_due_remaining, ps.amount_due_remaining) <> 0
+         group by ps.customer_id
+      ~', '@#LINK#', '@' || lower(l_link))
+        bulk collect into l_cust_ar
+        using l_proj.src_org_id;
+
+      forall i in 1 .. l_cust_ar.count
+        update xxcr_stg_customers
+           set src_open_ar_amt = l_cust_ar(i).open_ar_amt
+         where project_id = p_project_id
+           and src_cust_account_id = l_cust_ar(i).cust_account_id;
+    end;
+
     xxcr_ctx_pkg.end_system_update;
   exception
     when others then
       xxcr_ctx_pkg.end_system_update;
       raise;
   end refresh_site_activity;
+
+  procedure refresh_site_delivery_emails(
+    p_project_id in number,
+    p_wave_no    in number default null
+  ) is
+    l_batch_size constant pls_integer := 800;
+    l_first      pls_integer;
+    l_last       pls_integer;
+    l_csv        clob;
+    l_sql        clob;
+    l_link       varchar2(128);
+    l_began      boolean := false;
+
+    type t_num_arr is table of number index by pls_integer;
+    l_ps_ids t_num_arr;
+
+    type r_site_email is record (
+      party_site_id   number,
+      invoice_email   varchar2(1000),
+      statement_email varchar2(1000),
+      excel_stmt_mail varchar2(1000)
+    );
+    type t_site_email_tab is table of r_site_email;
+    l_emails t_site_email_tab;
+  begin
+    xxcr_ctx_pkg.begin_system_update;
+    l_began := true;
+
+    select p.db_link_name
+      into l_link
+      from xxcr_projects p
+     where p.project_id = p_project_id;
+    l_link := normalize_db_link(l_link);
+    assert_db_link_exists(l_link);
+
+    update xxcr_stg_sites s
+       set s.src_invoice_email    = null,
+           s.src_statement_email  = null,
+           s.src_excel_stmt_email = null
+     where s.project_id = p_project_id
+       and (p_wave_no is null or s.load_wave_no = p_wave_no);
+
+    select distinct coalesce(s.tgt_reuse_party_site_id, s.src_party_site_id)
+      bulk collect into l_ps_ids
+      from xxcr_stg_sites s
+     where s.project_id = p_project_id
+       and (p_wave_no is null or s.load_wave_no = p_wave_no)
+       and coalesce(s.tgt_reuse_party_site_id, s.src_party_site_id) is not null;
+
+    l_first := 1;
+    while l_first <= l_ps_ids.count loop
+      l_last := least(l_first + l_batch_size - 1, l_ps_ids.count);
+      dbms_lob.createtemporary(l_csv, true);
+      for k in l_first .. l_last loop
+        if k > l_first then dbms_lob.writeappend(l_csv, 1, ','); end if;
+        dbms_lob.writeappend(l_csv, length(to_char(l_ps_ids(k))), to_char(l_ps_ids(k)));
+      end loop;
+
+      l_sql := replace(replace(to_clob(q'~
+        select /*+ driving_site(e) */
+               e.owner_table_id as party_site_id,
+               substr(
+                 listagg(case when e.contact_point_purpose = 'TX-CUS-INV' then e.email_addr end, '; ' on overflow truncate '...' without count)
+                   within group (order by e.email_addr),
+                 1, 1000
+               ) as invoice_email,
+               substr(
+                 listagg(case when e.contact_point_purpose = 'TX-CUS-STM' then e.email_addr end, '; ' on overflow truncate '...' without count)
+                   within group (order by e.email_addr),
+                 1, 1000
+               ) as statement_email,
+               substr(
+                 listagg(case when e.contact_point_purpose = 'TX-EXL-STMT' then e.email_addr end, '; ' on overflow truncate '...' without count)
+                   within group (order by e.email_addr),
+                 1, 1000
+               ) as excel_stmt_mail
+          from (
+            select cp.owner_table_id,
+                   upper(trim(cp.contact_point_purpose)) as contact_point_purpose,
+                   lower(trim(cp.email_address)) as email_addr
+              from apps.hz_contact_points@#LINK# cp
+             where cp.owner_table_name = 'HZ_PARTY_SITES'
+               and cp.owner_table_id in (#IDS#)
+               and cp.contact_point_type = 'EMAIL'
+               and cp.status = 'A'
+               and upper(trim(cp.contact_point_purpose)) in ('TX-CUS-INV', 'TX-CUS-STM', 'TX-EXL-STMT')
+               and trim(cp.email_address) is not null
+             group by cp.owner_table_id, upper(trim(cp.contact_point_purpose)), lower(trim(cp.email_address))
+          ) e
+         group by e.owner_table_id
+      ~'), '@#LINK#', '@' || lower(l_link)), '#IDS#', l_csv);
+      dbms_lob.freetemporary(l_csv);
+
+      execute immediate l_sql bulk collect into l_emails;
+      forall i in 1 .. l_emails.count
+        update xxcr_stg_sites s
+           set s.src_invoice_email    = l_emails(i).invoice_email,
+               s.src_statement_email  = l_emails(i).statement_email,
+               s.src_excel_stmt_email = l_emails(i).excel_stmt_mail
+         where s.project_id = p_project_id
+           and (p_wave_no is null or s.load_wave_no = p_wave_no)
+           and coalesce(s.tgt_reuse_party_site_id, s.src_party_site_id) = l_emails(i).party_site_id;
+
+      l_first := l_last + 1;
+    end loop;
+
+    if l_began then
+      xxcr_ctx_pkg.end_system_update;
+      l_began := false;
+    end if;
+  exception
+    when others then
+      if l_began then
+        xxcr_ctx_pkg.end_system_update;
+      end if;
+      raise;
+  end refresh_site_delivery_emails;
 
   ------------------------------------------------------------------------------
   -- 4. Data Manipulation, Cross-OU Mapping & Delta Tracking
@@ -7331,24 +7551,28 @@ create or replace package body xxcr_rollout_pkg as
         update xxcr_stg_site_uses
            set tgt_payment_term_name = r.tgt_value
          where project_id = p_project_id
+           and tgt_site_use_code = 'BILL_TO'
            and upper(trim(src_payment_term_name)) = upper(trim(r.src_value))
            and (p_wave_no is null or load_wave_no = p_wave_no);
       elsif r.rule_domain = 'WAREHOUSE' then
         update xxcr_stg_site_uses
            set tgt_warehouse_code = r.tgt_value
          where project_id = p_project_id
+           and tgt_site_use_code = 'SHIP_TO'
            and upper(trim(src_warehouse_code)) = upper(trim(r.src_value))
            and (p_wave_no is null or load_wave_no = p_wave_no);
       elsif r.rule_domain = 'ORDER_TYPE' then
         update xxcr_stg_site_uses
            set tgt_order_type_name = r.tgt_value
          where project_id = p_project_id
+           and tgt_site_use_code = 'BILL_TO'
            and upper(trim(src_order_type_name)) = upper(trim(r.src_value))
            and (p_wave_no is null or load_wave_no = p_wave_no);
       elsif r.rule_domain = 'PRICE_LIST' then
         update xxcr_stg_site_uses
            set tgt_price_list_name = r.tgt_value
          where project_id = p_project_id
+           and tgt_site_use_code = 'BILL_TO'
            and upper(trim(src_price_list_name)) = upper(trim(r.src_value))
            and (p_wave_no is null or load_wave_no = p_wave_no);
       elsif r.rule_domain = 'SALESREP' then
@@ -7361,6 +7585,7 @@ create or replace package body xxcr_rollout_pkg as
         update xxcr_stg_site_uses
            set tgt_tax_code = r.tgt_value
          where project_id = p_project_id
+           and tgt_site_use_code = 'BILL_TO'
            and upper(trim(src_tax_code)) = upper(trim(r.src_value))
            and (p_wave_no is null or load_wave_no = p_wave_no);
       elsif r.rule_domain = 'PROFILE_CLASS' then
@@ -7381,14 +7606,15 @@ create or replace package body xxcr_rollout_pkg as
   end apply_mapping_rules;
 
   procedure bulk_manipulate_data(
-    p_project_id      in number,
-    p_new_bsv         in varchar2 default null,
-    p_payment_term    in varchar2 default null,
-    p_warehouse_code  in varchar2 default null,
-    p_order_type      in varchar2 default null,
-    p_price_list      in varchar2 default null,
-    p_tax_code        in varchar2 default null,
-    p_only_included   in varchar2 default 'Y'
+    p_project_id       in number,
+    p_new_bsv          in varchar2 default null,
+    p_payment_term     in varchar2 default null,
+    p_warehouse_code   in varchar2 default null,
+    p_order_type       in varchar2 default null,
+    p_price_list       in varchar2 default null,
+    p_tax_code         in varchar2 default null,
+    p_only_included    in varchar2 default 'Y',
+    p_clean_non_tms_yn in varchar2 default 'N'
   ) is
     l_new_bsv  varchar2(30)  := trim(p_new_bsv);
     l_pay_term varchar2(60)  := trim(p_payment_term);
@@ -7396,6 +7622,7 @@ create or replace package body xxcr_rollout_pkg as
     l_ord_type varchar2(100) := trim(p_order_type);
     l_plist    varchar2(240) := trim(p_price_list);
     l_tax_cd   varchar2(50)  := trim(p_tax_code);
+    l_clean_yn varchar2(1)   := case when upper(trim(nvl(p_clean_non_tms_yn, 'N'))) = 'Y' then 'Y' else 'N' end;
     l_coa_id   number;
     l_bsv_pos  pls_integer := 1;
     l_link varchar2(128);
@@ -7448,17 +7675,55 @@ create or replace package body xxcr_rollout_pkg as
       end;
     end if;
 
-    -- Phase B: Maker Data Edits — Bulk operational defaults run outside system-update mode so BIU triggers stamp user_updated_by
-    if coalesce(l_pay_term, l_whse, l_ord_type, l_plist, l_tax_cd) is not null then
-      update xxcr_stg_site_uses
-         set tgt_payment_term_name = coalesce(l_pay_term, tgt_payment_term_name),
-             tgt_warehouse_code    = coalesce(l_whse,     tgt_warehouse_code),
-             tgt_order_type_name   = coalesce(l_ord_type, tgt_order_type_name),
-             tgt_price_list_name   = coalesce(l_plist,    tgt_price_list_name),
-             tgt_tax_code          = coalesce(l_tax_cd,   tgt_tax_code),
-             updated_at            = systimestamp
-       where project_id = p_project_id
-         and (p_only_included = 'N' or include_yn = 'Y');
+    -- Phase B: Maker Data Edits — TMS Site-Use ownership enforced (D-01):
+    --   BILL_TO only: Payment Terms, Order Type, Price List, Tax Code
+    --   SHIP_TO only: Warehouse
+    --   Opt-in cleanup (p_clean_non_tms_yn = 'Y') clears legacy cross-type values
+    if coalesce(l_pay_term, l_whse, l_ord_type, l_plist, l_tax_cd) is not null or l_clean_yn = 'Y' then
+      if coalesce(l_pay_term, l_ord_type, l_plist, l_tax_cd) is not null then
+        update xxcr_stg_site_uses
+           set tgt_payment_term_name = coalesce(l_pay_term, tgt_payment_term_name),
+               tgt_order_type_name   = coalesce(l_ord_type, tgt_order_type_name),
+               tgt_price_list_name   = coalesce(l_plist,    tgt_price_list_name),
+               tgt_tax_code          = coalesce(l_tax_cd,   tgt_tax_code),
+               updated_at            = systimestamp
+         where project_id = p_project_id
+           and tgt_site_use_code = 'BILL_TO'
+           and (p_only_included = 'N' or include_yn = 'Y');
+      end if;
+
+      if l_whse is not null then
+        update xxcr_stg_site_uses
+           set tgt_warehouse_code = l_whse,
+               updated_at         = systimestamp
+         where project_id = p_project_id
+           and tgt_site_use_code = 'SHIP_TO'
+           and (p_only_included = 'N' or include_yn = 'Y');
+      end if;
+
+      if l_clean_yn = 'Y' then
+        update xxcr_stg_site_uses
+           set tgt_warehouse_code = null,
+               updated_at         = systimestamp
+         where project_id = p_project_id
+           and tgt_site_use_code = 'BILL_TO'
+           and tgt_warehouse_code is not null
+           and (p_only_included = 'N' or include_yn = 'Y');
+
+        update xxcr_stg_site_uses
+           set tgt_payment_term_name = null,
+               tgt_order_type_name   = null,
+               tgt_price_list_name   = null,
+               tgt_tax_code          = null,
+               updated_at            = systimestamp
+         where project_id = p_project_id
+           and tgt_site_use_code = 'SHIP_TO'
+           and (tgt_payment_term_name is not null
+             or tgt_order_type_name is not null
+             or tgt_price_list_name is not null
+             or tgt_tax_code is not null)
+           and (p_only_included = 'N' or include_yn = 'Y');
+      end if;
 
       if l_pay_term is not null then
         update xxcr_stg_customers
@@ -7488,6 +7753,7 @@ create or replace package body xxcr_rollout_pkg as
                       || '; OrdType=' || nvl(l_ord_type, '-')
                       || '; PriceList=' || nvl(l_plist, '-')
                       || '; Tax=' || nvl(l_tax_cd, '-')
+                      || '; CleanNonTMS=' || l_clean_yn
     );
   end bulk_manipulate_data;
 
@@ -8166,6 +8432,8 @@ create or replace package body xxcr_rollout_pkg as
                or nvl(su.tgt_tax_code, '~')             <> nvl(su.src_tax_code, '~')
                or nvl(su.tgt_profile_class_name, '~')   <> nvl(su.src_profile_class_name, '~')
                or nvl(su.tgt_collector_name, '~')       <> nvl(su.src_collector_name, '~')
+               or nvl(su.tgt_credit_checking, '~')      <> nvl(su.src_credit_checking, '~')
+               or nvl(su.tgt_credit_hold, '~')          <> nvl(su.src_credit_hold, '~')
                or nvl(su.tgt_overall_credit_limit, -1)  <> nvl(su.src_overall_credit_limit, -1)
                or nvl(su.tgt_trx_credit_limit, -1)      <> nvl(su.src_trx_credit_limit, -1)
              then 'Y' else 'N' end,
@@ -8176,6 +8444,8 @@ create or replace package body xxcr_rollout_pkg as
              case when nvl(su.tgt_gl_freight_concat, '~') <> nvl(su.src_gl_freight_concat, '~') then 'GL Freight; ' end ||
              case when nvl(su.tgt_tax_code, '~') <> nvl(su.src_tax_code, '~') then 'Tax Code; ' end ||
              case when nvl(su.tgt_payment_term_name, '~') <> nvl(su.src_payment_term_name, '~') then 'Terms; ' end ||
+             case when nvl(su.tgt_credit_checking, '~') <> nvl(su.src_credit_checking, '~') then 'Credit Check; ' end ||
+             case when nvl(su.tgt_credit_hold, '~') <> nvl(su.src_credit_hold, '~') then 'Credit Hold; ' end ||
              case when nvl(su.tgt_overall_credit_limit, -1) <> nvl(su.src_overall_credit_limit, -1) then 'Credit Limit; ' end ||
              case when nvl(su.tgt_trx_credit_limit, -1) <> nvl(su.src_trx_credit_limit, -1) then 'Order Limit; ' end ||
              case when nvl(su.tgt_warehouse_code, '~') <> nvl(su.src_warehouse_code, '~') then 'Warehouse; ' end ||
@@ -8696,7 +8966,7 @@ create or replace package body xxcr_rollout_pkg as
       )
      where rn = 1;
 
-    -- 5.4 Contact-Level Duplicates (Verbatim Clones -> EXCLUDE_DUPLICATE; Distinct Person/Phone -> KEEP_BOTH_OVERRIDE)
+    -- 5.4 Contact-Level Duplicates (Two-Pass: 4A Same-Person Clones -> EXCLUDE_DUPLICATE when safe; 4B Shared-Email Distinct People -> KEEP_BOTH_OVERRIDE)
     insert into xxcr_duplicates (
       project_id, entity_level, stg_row_id, account_number, site_ref_code,
       match_scope, match_rule, similarity_score,
@@ -8709,15 +8979,24 @@ create or replace package body xxcr_rollout_pkg as
            source_display, matched_display, matched_stg_id,
            0, 0, 0, 0, 'OPEN', 'SQL', recommended_action, 'N'
       from (
-        with ranked_ct as (
+        with base_ct as (
           select ct.*,
-                 row_number() over (
-                   partition by ct.stg_cust_id, nvl(ct.stg_site_id, -1), ct.norm_contact_key
-                   order by decode(nvl(ct.tgt_primary_flag, 'N'), 'Y', 1, 0) desc,
-                            case when ct.tgt_email_address is not null then 1 else 0 end desc,
-                            case when ct.tgt_phone_number is not null then 1 else 0 end desc,
-                            ct.stg_contact_id asc
-                 ) as surv_rnk
+                 lower(trim(ct.tgt_email_address)) as email_key,
+                 upper(regexp_substr(trim(ct.tgt_first_name), '[^[:space:]]+', 1, 1)) as first_tok,
+                 upper(trim(ct.tgt_last_name)) as last_key,
+                 regexp_replace(ct.tgt_phone_number, '[^0-9]', '') as phone_digits,
+                 regexp_replace(ct.tgt_mobile_number, '[^0-9]', '') as mobile_digits,
+                 case
+                   when trim(ct.tgt_responsibilities) is null then 0
+                   else regexp_count(trim(ct.tgt_responsibilities), ';') + 1
+                 end as resp_cnt,
+                 case
+                   when lower(trim(ct.tgt_email_address)) is not null then
+                     'E:' || lower(trim(ct.tgt_email_address)) || '|' || nvl(upper(regexp_substr(trim(ct.tgt_first_name), '[^[:space:]]+', 1, 1)), '~')
+                   when trim(ct.tgt_first_name || ct.tgt_last_name) is not null then
+                     'N:' || upper(trim(regexp_replace(trim(ct.tgt_first_name || ' ' || ct.tgt_last_name), '[[:space:]]+', ' ')))
+                   else null
+                 end as person_bucket
             from xxcr_stg_contacts ct
             join xxcr_stg_customers c on c.stg_cust_id = ct.stg_cust_id
             left join xxcr_stg_sites s on s.stg_site_id = ct.stg_site_id
@@ -8725,8 +9004,36 @@ create or replace package body xxcr_rollout_pkg as
              and ct.include_yn = 'Y'
              and c.include_yn = 'Y'
              and (ct.stg_site_id is null or s.include_yn = 'Y')
-             and ct.norm_contact_key is not null
+        ),
+        pass4a as (
+          select b.*,
+                 row_number() over (
+                   partition by b.stg_cust_id, nvl(b.stg_site_id, -1), b.person_bucket
+                   order by decode(nvl(b.tgt_primary_flag, 'N'), 'Y', 1, 0) desc,
+                            case when b.last_key is not null then 1 else 0 end desc,
+                            b.resp_cnt desc,
+                            case when b.email_key is not null then 1 else 0 end desc,
+                            case when b.phone_digits is not null then 1 else 0 end desc,
+                            case when b.mobile_digits is not null then 1 else 0 end desc,
+                            b.stg_contact_id asc
+                 ) as rn_4a
+            from base_ct b
+           where b.person_bucket is not null
+        ),
+        pass4b as (
+          select p.*,
+                 row_number() over (
+                   partition by p.stg_cust_id, nvl(p.stg_site_id, -1), p.email_key
+                   order by decode(nvl(p.tgt_primary_flag, 'N'), 'Y', 1, 0) desc,
+                            case when p.last_key is not null then 1 else 0 end desc,
+                            p.resp_cnt desc,
+                            p.stg_contact_id asc
+                 ) as rn_4b
+            from pass4a p
+           where p.rn_4a = 1
+             and p.email_key is not null
         )
+        -- Pass 4A: Same-Person Clones on Same Account & Site
         select p_project_id as project_id,
                'CONTACT' as entity_level,
                ct1.stg_contact_id as stg_row_id,
@@ -8734,32 +9041,40 @@ create or replace package body xxcr_rollout_pkg as
                ct1.site_ref_code,
                'INTRA_BATCH' as match_scope,
                case
-                 when ct1.tgt_email_address is not null and upper(ct1.tgt_email_address) = upper(ct2.tgt_email_address)
-                 then 'EXACT_EMAIL_ADDRESS'
+                 when ct1.email_key is not null and ct1.email_key = ct2.email_key
+                 then 'SAME_PERSON_EMAIL_CLONE'
                  else 'SAME_CONTACT_ON_SITE'
                end as match_rule,
                100 as similarity_score,
                ct1.contact_ref_code || ' (' || ct1.site_ref_code || '): ' ||
-                 trim(ct1.tgt_first_name || ' ' || ct1.tgt_last_name) || ' <' || nvl(ct1.tgt_email_address, ct1.tgt_phone_number) || '>' as source_display,
+                 trim(ct1.tgt_first_name || ' ' || ct1.tgt_last_name) || ' <' || nvl(ct1.tgt_email_address, ct1.tgt_phone_number) || '>'
+                 || case when ct1.tgt_responsibilities is not null then ' [' || ct1.tgt_responsibilities || ']' end as source_display,
                ct2.contact_ref_code || ' (' || ct2.site_ref_code || '): ' ||
-                 trim(ct2.tgt_first_name || ' ' || ct2.tgt_last_name) || ' <' || nvl(ct2.tgt_email_address, ct2.tgt_phone_number) || '>' as matched_display,
+                 trim(ct2.tgt_first_name || ' ' || ct2.tgt_last_name) || ' <' || nvl(ct2.tgt_email_address, ct2.tgt_phone_number) || '>'
+                 || case when ct2.tgt_responsibilities is not null then ' [' || ct2.tgt_responsibilities || ']' end as matched_display,
                ct2.stg_contact_id as matched_stg_id,
                case
-                 when nvl(upper(trim(ct1.tgt_first_name)), '~') = nvl(upper(trim(ct2.tgt_first_name)), '~')
-                  and nvl(upper(trim(ct1.tgt_last_name)), '~') = nvl(upper(trim(ct2.tgt_last_name)), '~')
-                  and nvl(lower(trim(ct1.tgt_email_address)), '~') = nvl(lower(trim(ct2.tgt_email_address)), '~')
-                  and nvl(regexp_replace(ct1.tgt_phone_number, '[^0-9]', ''), '~') = nvl(regexp_replace(ct2.tgt_phone_number, '[^0-9]', ''), '~')
-                  and nvl(regexp_replace(ct1.tgt_mobile_number, '[^0-9]', ''), '~') = nvl(regexp_replace(ct2.tgt_mobile_number, '[^0-9]', ''), '~')
+                 when (ct1.last_key is null or ct1.last_key = ct2.last_key)
+                  and (ct1.phone_digits is null or ct1.phone_digits = ct2.phone_digits)
+                  and (ct1.mobile_digits is null or ct1.mobile_digits = ct2.mobile_digits)
+                  and (trim(ct1.tgt_responsibilities) is null
+                       or not exists (
+                         select 1
+                           from (select level as pos from dual connect by level <= 20) lv
+                          where lv.pos <= regexp_count(ct1.tgt_responsibilities, '[^;]+')
+                            and trim(regexp_substr(ct1.tgt_responsibilities, '[^;]+', 1, lv.pos)) is not null
+                            and instr(';' || upper(nvl(ct2.tgt_responsibilities, '')) || ';',
+                                      ';' || upper(trim(regexp_substr(ct1.tgt_responsibilities, '[^;]+', 1, lv.pos))) || ';') = 0
+                       ))
                  then 'EXCLUDE_DUPLICATE'
                  else 'KEEP_BOTH_OVERRIDE'
-               end as recommended_action,
-               ct1.surv_rnk
-          from ranked_ct ct1
-          join ranked_ct ct2
+               end as recommended_action
+          from pass4a ct1
+          join pass4a ct2
             on ct2.stg_cust_id = ct1.stg_cust_id
            and nvl(ct2.stg_site_id, -1) = nvl(ct1.stg_site_id, -1)
-           and ct2.norm_contact_key = ct1.norm_contact_key
-           and ct2.surv_rnk = 1
+           and ct2.person_bucket = ct1.person_bucket
+           and ct2.rn_4a = 1
            and not exists (
              select 1 from xxcr_duplicates dk
               where dk.project_id = p_project_id
@@ -8768,7 +9083,47 @@ create or replace package body xxcr_rollout_pkg as
                 and ((dk.stg_row_id = ct1.stg_contact_id and dk.matched_stg_id = ct2.stg_contact_id)
                   or (dk.stg_row_id = ct2.stg_contact_id and dk.matched_stg_id = ct1.stg_contact_id))
            )
-         where ct1.surv_rnk > 1
+         where ct1.rn_4a > 1
+           and not exists (
+             select 1 from xxcr_duplicates d
+              where d.project_id = p_project_id
+                and d.entity_level = 'CONTACT'
+                and d.stg_row_id = ct1.stg_contact_id
+                and d.resolution_action in ('EXCLUDE_DUPLICATE', 'REUSE_EXISTING', 'OPEN')
+           )
+        union all
+        -- Pass 4B: Shared-Email Distinct People (Survivors Only -> 1 clean review row per distinct person)
+        select p_project_id as project_id,
+               'CONTACT' as entity_level,
+               ct1.stg_contact_id as stg_row_id,
+               ct1.tgt_account_number as account_number,
+               ct1.site_ref_code,
+               'INTRA_BATCH' as match_scope,
+               'SHARED_EMAIL_DIFF_PERSON' as match_rule,
+               100 as similarity_score,
+               ct1.contact_ref_code || ' (' || ct1.site_ref_code || '): ' ||
+                 trim(ct1.tgt_first_name || ' ' || ct1.tgt_last_name) || ' <' || ct1.tgt_email_address || '>'
+                 || case when ct1.tgt_responsibilities is not null then ' [' || ct1.tgt_responsibilities || ']' end as source_display,
+               ct2.contact_ref_code || ' (' || ct2.site_ref_code || '): ' ||
+                 trim(ct2.tgt_first_name || ' ' || ct2.tgt_last_name) || ' <' || ct2.tgt_email_address || '>'
+                 || case when ct2.tgt_responsibilities is not null then ' [' || ct2.tgt_responsibilities || ']' end as matched_display,
+               ct2.stg_contact_id as matched_stg_id,
+               'KEEP_BOTH_OVERRIDE' as recommended_action
+          from pass4b ct1
+          join pass4b ct2
+            on ct2.stg_cust_id = ct1.stg_cust_id
+           and nvl(ct2.stg_site_id, -1) = nvl(ct1.stg_site_id, -1)
+           and ct2.email_key = ct1.email_key
+           and ct2.rn_4b = 1
+           and not exists (
+             select 1 from xxcr_duplicates dk
+              where dk.project_id = p_project_id
+                and dk.entity_level = 'CONTACT'
+                and dk.resolution_action = 'KEEP_BOTH_OVERRIDE'
+                and ((dk.stg_row_id = ct1.stg_contact_id and dk.matched_stg_id = ct2.stg_contact_id)
+                  or (dk.stg_row_id = ct2.stg_contact_id and dk.matched_stg_id = ct1.stg_contact_id))
+           )
+         where ct1.rn_4b > 1
            and not exists (
              select 1 from xxcr_duplicates d
               where d.project_id = p_project_id
@@ -9489,7 +9844,8 @@ create or replace package body xxcr_rollout_pkg as
                tgt_reuse_party_site_id, tgt_reuse_location_id, tgt_party_site_number,
                address_mode,
                tgt_country, tgt_address1, tgt_address2, tgt_address3, tgt_address4,
-               tgt_city, tgt_state, tgt_province, tgt_county, tgt_postal_code
+               tgt_city, tgt_state, tgt_province, tgt_county, tgt_postal_code,
+               src_invoice_email, src_statement_email, src_excel_stmt_email
           from xxcr_stg_sites
          where stg_site_id = l_dup.matched_stg_id
       ) loop
@@ -9523,6 +9879,9 @@ create or replace package body xxcr_rollout_pkg as
                  tgt_province            = r_surv.tgt_province,
                  tgt_county              = r_surv.tgt_county,
                  tgt_postal_code         = r_surv.tgt_postal_code,
+                 src_invoice_email       = r_surv.src_invoice_email,
+                 src_statement_email     = r_surv.src_statement_email,
+                 src_excel_stmt_email    = r_surv.src_excel_stmt_email,
                  norm_address_key        = normalize_address_key(
                                              r_surv.tgt_country, r_surv.tgt_address1,
                                              r_surv.tgt_city, r_surv.tgt_state, r_surv.tgt_postal_code
@@ -12778,11 +13137,12 @@ create or replace package body xxcr_rollout_pkg as
     type t_str_list     is table of varchar2(240) index by pls_integer;
     type t_col_matrix   is table of t_str_list    index by pls_integer;
     type t_end_map      is table of pls_integer   index by pls_integer;
-    type t_val_rule_map is table of varchar2(240) index by varchar2(80);
+    type t_val_rule_map is table of varchar2(400) index by varchar2(80);
     l_lov_cols    t_col_matrix;
     l_lov_end     t_end_map;
     l_lov_max_row pls_integer := 2;
     l_val_rules   t_val_rule_map;
+    l_curr_lbl    varchar2(30);
 
     function get_val_rules(p_entity in varchar2, p_row_id in number) return varchar2 is
       l_key varchar2(80) := p_entity || '|' || to_char(p_row_id);
@@ -12792,6 +13152,16 @@ create or replace package body xxcr_rollout_pkg as
       end if;
       return null;
     end get_val_rules;
+
+    function get_val_rules_rolled(p_entity in varchar2, p_row_id in number) return varchar2 is
+      l_direct varchar2(400) := get_val_rules(p_entity, p_row_id);
+      l_child  varchar2(400) := get_val_rules(p_entity || '_CHILD', p_row_id);
+    begin
+      if l_direct is not null and l_child is not null then
+        return substr(l_direct || ' | ' || l_child, 1, 400);
+      end if;
+      return coalesce(l_direct, l_child);
+    end get_val_rules_rolled;
 
     procedure load_lov_col(p_col_idx in pls_integer, p_domain in varchar2) is
       l_idx pls_integer := 0;
@@ -12923,6 +13293,7 @@ create or replace package body xxcr_rollout_pkg as
     select * into l_proj from xxcr_projects where project_id = p_project_id;
     l_link := normalize_db_link(l_proj.db_link_name);
     l_eff_org_id := coalesce(l_proj.tgt_org_id, l_proj.src_org_id);
+    l_curr_lbl := nvl(l_proj.src_currency_code, 'Ledger');
 
     -- Pre-load OU-scoped deduplicated LOV columns so exact dynamic $2:$<N> ranges are known for all dataValidations
     l_lov_cols(1)(1) := 'EXTEND_OU';
@@ -12982,6 +13353,119 @@ create or replace package body xxcr_rollout_pkg as
       l_val_rules(r_ve.entity_level || '|' || to_char(r_ve.stg_row_id)) := r_ve.rule_codes;
     end loop;
 
+    -- Roll up child Site-Use / Profile-Amt / Payment-Instr findings onto Parent Sites
+    for r_sc in (
+      select stg_site_id,
+             'CHILD(SITE_USE): ' || listagg(rule_token, ', ' on overflow truncate '...' without count)
+               within group (order by min_sev_ord, rule_token) as rule_codes
+        from (
+          select su.stg_site_id,
+                 e.error_code || case
+                   when e.error_code = 'VAL-313' and e.column_name is not null then ':' || e.column_name
+                   when e.severity = 'WARNING' and nvl(e.ack_yn, 'N') = 'Y' then '(ACK)'
+                   else ''
+                 end as rule_token,
+                 min(case e.severity when 'ERROR' then 1 when 'WARNING' then 2 else 3 end) as min_sev_ord
+            from xxcr_val_errors e
+            join xxcr_stg_site_uses su
+              on su.project_id = e.project_id
+             and su.include_yn = 'Y'
+             and (
+               (e.entity_level = 'SITE_USE' and su.stg_site_use_id = e.stg_row_id)
+               or (e.entity_level = 'PROFILE_AMT' and exists (
+                    select 1 from xxcr_stg_profile_amts pa
+                     where pa.stg_prof_amt_id = e.stg_row_id
+                       and pa.stg_site_use_id = su.stg_site_use_id
+                       and pa.include_yn = 'Y'
+                  ))
+               or (e.entity_level = 'PAYMENT_INSTR' and exists (
+                    select 1 from xxcr_stg_payment_instr pm
+                     where pm.stg_pmt_id = e.stg_row_id
+                       and pm.stg_site_use_id = su.stg_site_use_id
+                       and pm.include_yn = 'Y'
+                  ))
+             )
+           where e.project_id = p_project_id
+             and e.severity in ('ERROR', 'WARNING')
+           group by su.stg_site_id,
+                    e.error_code || case
+                      when e.error_code = 'VAL-313' and e.column_name is not null then ':' || e.column_name
+                      when e.severity = 'WARNING' and nvl(e.ack_yn, 'N') = 'Y' then '(ACK)'
+                      else ''
+                    end
+        )
+       group by stg_site_id
+    ) loop
+      l_val_rules('SITE_CHILD|' || to_char(r_sc.stg_site_id)) := substr(r_sc.rule_codes, 1, 400);
+    end loop;
+
+    -- Roll up child Site / Site-Use / Contact / Credit / Relate / Payment findings onto Parent Customers
+    for r_cc in (
+      select stg_cust_id,
+             'CHILD: ' || listagg(rule_token, ', ' on overflow truncate '...' without count)
+               within group (order by min_sev_ord, rule_token) as rule_codes
+        from (
+          select child_cust_id as stg_cust_id,
+                 rule_token,
+                 min(sev_ord) as min_sev_ord
+            from (
+              select s.stg_cust_id as child_cust_id,
+                     e.error_code || case
+                       when e.error_code = 'VAL-313' and e.column_name is not null then ':' || e.column_name
+                       when e.severity = 'WARNING' and nvl(e.ack_yn, 'N') = 'Y' then '(ACK)'
+                       else ''
+                     end as rule_token,
+                     case e.severity when 'ERROR' then 1 when 'WARNING' then 2 else 3 end as sev_ord
+                from xxcr_val_errors e
+                join xxcr_stg_sites s on s.stg_site_id = e.stg_row_id and s.include_yn = 'Y'
+               where e.project_id = p_project_id and e.entity_level = 'SITE' and e.severity in ('ERROR', 'WARNING')
+              union all
+              select su.stg_cust_id,
+                     e.error_code || case
+                       when e.error_code = 'VAL-313' and e.column_name is not null then ':' || e.column_name
+                       when e.severity = 'WARNING' and nvl(e.ack_yn, 'N') = 'Y' then '(ACK)'
+                       else ''
+                     end,
+                     case e.severity when 'ERROR' then 1 when 'WARNING' then 2 else 3 end
+                from xxcr_val_errors e
+                join xxcr_stg_site_uses su on su.stg_site_use_id = e.stg_row_id and su.include_yn = 'Y'
+               where e.project_id = p_project_id and e.entity_level = 'SITE_USE' and e.severity in ('ERROR', 'WARNING')
+              union all
+              select ct.stg_cust_id,
+                     e.error_code || case when e.severity = 'WARNING' and nvl(e.ack_yn, 'N') = 'Y' then '(ACK)' else '' end,
+                     case e.severity when 'ERROR' then 1 when 'WARNING' then 2 else 3 end
+                from xxcr_val_errors e
+                join xxcr_stg_contacts ct on ct.stg_contact_id = e.stg_row_id and ct.include_yn = 'Y'
+               where e.project_id = p_project_id and e.entity_level = 'CONTACT' and e.severity in ('ERROR', 'WARNING')
+              union all
+              select pa.stg_cust_id,
+                     e.error_code || case when e.severity = 'WARNING' and nvl(e.ack_yn, 'N') = 'Y' then '(ACK)' else '' end,
+                     case e.severity when 'ERROR' then 1 when 'WARNING' then 2 else 3 end
+                from xxcr_val_errors e
+                join xxcr_stg_profile_amts pa on pa.stg_prof_amt_id = e.stg_row_id and pa.include_yn = 'Y'
+               where e.project_id = p_project_id and e.entity_level = 'PROFILE_AMT' and e.severity in ('ERROR', 'WARNING')
+              union all
+              select ar.stg_cust_id,
+                     e.error_code || case when e.severity = 'WARNING' and nvl(e.ack_yn, 'N') = 'Y' then '(ACK)' else '' end,
+                     case e.severity when 'ERROR' then 1 when 'WARNING' then 2 else 3 end
+                from xxcr_val_errors e
+                join xxcr_stg_acct_relates ar on ar.stg_relate_id = e.stg_row_id and ar.include_yn = 'Y'
+               where e.project_id = p_project_id and e.entity_level = 'ACCT_RELATE' and e.severity in ('ERROR', 'WARNING')
+              union all
+              select pm.stg_cust_id,
+                     e.error_code || case when e.severity = 'WARNING' and nvl(e.ack_yn, 'N') = 'Y' then '(ACK)' else '' end,
+                     case e.severity when 'ERROR' then 1 when 'WARNING' then 2 else 3 end
+                from xxcr_val_errors e
+                join xxcr_stg_payment_instr pm on pm.stg_pmt_id = e.stg_row_id and pm.include_yn = 'Y'
+               where e.project_id = p_project_id and e.entity_level = 'PAYMENT_INSTR' and e.severity in ('ERROR', 'WARNING')
+            )
+           group by child_cust_id, rule_token
+        )
+       group by stg_cust_id
+    ) loop
+      l_val_rules('CUSTOMER_CHILD|' || to_char(r_cc.stg_cust_id)) := substr(r_cc.rule_codes, 1, 400);
+    end loop;
+
     l_cust_rng := greatest(l_cust_cnt + 200, 10);
     l_site_rng := greatest(l_site_cnt + 500, 10);
     l_su_rng   := greatest(l_su_cnt   + 500, 10);
@@ -13004,6 +13488,7 @@ create or replace package body xxcr_rollout_pkg as
     buf_add('<Override PartName="/xl/worksheets/sheet7.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>');
     buf_add('<Override PartName="/xl/worksheets/sheet8.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>');
     buf_add('<Override PartName="/xl/worksheets/sheet9.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>');
+    buf_add('<Override PartName="/xl/worksheets/sheet10.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>');
     buf_add('</Types>');
     buf_push_zip('[Content_Types].xml');
 
@@ -13028,11 +13513,12 @@ create or replace package body xxcr_rollout_pkg as
     buf_add('<Relationship Id="rId7" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet7.xml"/>');
     buf_add('<Relationship Id="rId8" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet8.xml"/>');
     buf_add('<Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet9.xml"/>');
-    buf_add('<Relationship Id="rId10" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>');
+    buf_add('<Relationship Id="rId10" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet10.xml"/>');
+    buf_add('<Relationship Id="rId11" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>');
     buf_add('</Relationships>');
     buf_push_zip('xl/_rels/workbook.xml.rels');
 
-    -- 4. xl/workbook.xml (fullCalcOnLoad="1" + _xlnm._FilterDatabase definedNames + hidden 9_EBS_LOVs sheet)
+    -- 4. xl/workbook.xml (fullCalcOnLoad="1" + _xlnm._FilterDatabase definedNames + 8_Validation_Rules + hidden 9_EBS_LOVs sheet)
     buf_init;
     buf_add('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>');
     buf_add('<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">');
@@ -13047,16 +13533,18 @@ create or replace package body xxcr_rollout_pkg as
     buf_add('<sheet name="5_Multi_Curr_Credit" sheetId="6" r:id="rId6"/>');
     buf_add('<sheet name="6_Acct_Relationships" sheetId="7" r:id="rId7"/>');
     buf_add('<sheet name="7_Payment_Instr" sheetId="8" r:id="rId8"/>');
-    buf_add('<sheet name="9_EBS_LOVs" sheetId="9" state="hidden" r:id="rId9"/>');
+    buf_add('<sheet name="8_Validation_Rules" sheetId="9" r:id="rId9"/>');
+    buf_add('<sheet name="9_EBS_LOVs" sheetId="10" state="hidden" r:id="rId10"/>');
     buf_add('</sheets>');
     buf_add('<definedNames>');
     buf_add('<definedName name="_xlnm._FilterDatabase" localSheetId="1" hidden="1">''1_Customers''!$A$1:$X$' || greatest(l_cust_cnt + 1, 2) || '</definedName>');
-    buf_add('<definedName name="_xlnm._FilterDatabase" localSheetId="2" hidden="1">''2_Addresses_Sites''!$A$1:$AC$' || greatest(l_site_cnt + 1, 2) || '</definedName>');
-    buf_add('<definedName name="_xlnm._FilterDatabase" localSheetId="3" hidden="1">''3_Site_Uses_GL''!$A$1:$AZ$' || greatest(l_su_cnt + 1, 2) || '</definedName>');
-    buf_add('<definedName name="_xlnm._FilterDatabase" localSheetId="4" hidden="1">''4_Contacts''!$A$1:$Z$' || greatest(l_ct_cnt + 1, 2) || '</definedName>');
+    buf_add('<definedName name="_xlnm._FilterDatabase" localSheetId="2" hidden="1">''2_Addresses_Sites''!$A$1:$AF$' || greatest(l_site_cnt + 1, 2) || '</definedName>');
+    buf_add('<definedName name="_xlnm._FilterDatabase" localSheetId="3" hidden="1">''3_Site_Uses_GL''!$A$1:$BC$' || greatest(l_su_cnt + 1, 2) || '</definedName>');
+    buf_add('<definedName name="_xlnm._FilterDatabase" localSheetId="4" hidden="1">''4_Contacts''!$A$1:$AB$' || greatest(l_ct_cnt + 1, 2) || '</definedName>');
     buf_add('<definedName name="_xlnm._FilterDatabase" localSheetId="5" hidden="1">''5_Multi_Curr_Credit''!$A$1:$O$' || greatest(l_pa_cnt + 1, 2) || '</definedName>');
     buf_add('<definedName name="_xlnm._FilterDatabase" localSheetId="6" hidden="1">''6_Acct_Relationships''!$A$1:$N$' || greatest(l_rel_cnt + 1, 2) || '</definedName>');
     buf_add('<definedName name="_xlnm._FilterDatabase" localSheetId="7" hidden="1">''7_Payment_Instr''!$A$1:$O$' || greatest(l_pmt_cnt + 1, 2) || '</definedName>');
+    buf_add('<definedName name="_xlnm._FilterDatabase" localSheetId="8" hidden="1">''8_Validation_Rules''!$A$1:$F$30</definedName>');
     buf_add('</definedNames>');
     buf_add('<calcPr calcId="191029" fullCalcOnLoad="1"/>');
     buf_add('</workbook>');
@@ -13241,7 +13729,7 @@ create or replace package body xxcr_rollout_pkg as
     add_str('B1', 'Include (Y/N)', 1);
     add_str('C1', 'Exclusion Status', 1);
     add_str('D1', 'Action', 1);
-    add_str('E1', 'AWP Scope', 1);
+    add_str('E1', 'Product Scope', 1);
     add_str('F1', 'Target Acct #', 1);
     add_str('G1', 'Target Party Name', 1);
     add_str('H1', 'Target Account Name', 1);
@@ -13253,7 +13741,7 @@ create or replace package body xxcr_rollout_pkg as
     add_str('N1', 'Credit Currency', 1);
     add_str('O1', 'Overall Credit Limit', 1);
     add_str('P1', 'Order Credit Limit', 1);
-    add_str('Q1', 'Open AR (AUD)', 1);
+    add_str('Q1', 'Open AR (' || l_curr_lbl || ')', 1);
     add_str('R1', nvl(l_proj.filter_active_months, 36) || 'm Trx Cnt', 1);
     add_str('S1', 'Dup Role', 1);
     add_str('T1', 'Duplicates', 1);
@@ -13303,7 +13791,7 @@ create or replace package body xxcr_rollout_pkg as
       add_str('U' || l_rn, r.val_status, 6);
       add_str('V' || l_rn, r.modified_yn, 6);
       add_str('W' || l_rn, r.user_notes);
-      add_str('X' || l_rn, get_val_rules('CUSTOMER', r.stg_cust_id), 6);
+      add_str('X' || l_rn, get_val_rules_rolled('CUSTOMER', r.stg_cust_id), 6);
       buf_add('</row>');
     end loop;
     buf_add('</sheetData>');
@@ -13336,8 +13824,10 @@ create or replace package body xxcr_rollout_pkg as
     buf_add('<col min="18" max="19" width="30" customWidth="1"/>');
     buf_add('<col min="20" max="24" width="15" customWidth="1"/>');
     buf_add('<col min="25" max="25" width="32" customWidth="1"/>');
-    buf_add('<col min="26" max="28" width="20" customWidth="1"/>');
-    buf_add('<col min="29" max="29" width="28" customWidth="1"/>');
+    buf_add('<col min="26" max="26" width="24" customWidth="1"/>');
+    buf_add('<col min="27" max="29" width="30" customWidth="1"/>');
+    buf_add('<col min="30" max="31" width="20" customWidth="1"/>');
+    buf_add('<col min="32" max="32" width="34" customWidth="1"/>');
     buf_add('</cols>');
     buf_add('<sheetData>');
     buf_add('<row r="1">');
@@ -13351,7 +13841,7 @@ create or replace package body xxcr_rollout_pkg as
     add_str('H1', 'Customer Party Name (Linked)', 1);
     add_str('I1', 'Dup Role', 1);
     add_str('J1', 'Duplicates', 1);
-    add_str('K1', 'Open AR (AUD)', 1);
+    add_str('K1', 'Open AR (' || l_curr_lbl || ')', 1);
     add_str('L1', nvl(l_proj.filter_active_months, 36) || 'm Trx Cnt', 1);
     add_str('M1', 'Open SO Cnt', 1);
     add_str('N1', 'Last Activity Date', 1);
@@ -13367,9 +13857,12 @@ create or replace package body xxcr_rollout_pkg as
     add_str('X1', 'Sales Currency (DFF)', 1);
     add_str('Y1', 'Denied Party Hold (DFF)', 1);
     add_str('Z1', '3rd Party Cust Name (DFF)', 1);
-    add_str('AA1', 'Val Status', 1);
-    add_str('AB1', 'User Notes', 1);
-    add_str('AC1', 'Val Rules', 1);
+    add_str('AA1', 'Invoice Email (TX-CUS-INV)', 1);
+    add_str('AB1', 'Statement Email (TX-CUS-STM)', 1);
+    add_str('AC1', 'Excel Stmt Email (TX-EXL-STMT)', 1);
+    add_str('AD1', 'Val Status', 1);
+    add_str('AE1', 'User Notes', 1);
+    add_str('AF1', 'Val Rules', 1);
     buf_add('</row>');
 
     l_row_num := 1;
@@ -13428,15 +13921,18 @@ create or replace package body xxcr_rollout_pkg as
       add_str('X' || l_rn, r.tgt_sales_currency);
       add_str('Y' || l_rn, r.tgt_rps_hold_flag);
       add_str('Z' || l_rn, r.tgt_third_party_name);
-      add_str('AA' || l_rn, r.val_status, 6);
-      add_str('AB' || l_rn, r.user_notes);
-      add_str('AC' || l_rn, get_val_rules('SITE', r.stg_site_id), 6);
+      add_str('AA' || l_rn, r.src_invoice_email, 6);
+      add_str('AB' || l_rn, r.src_statement_email, 6);
+      add_str('AC' || l_rn, r.src_excel_stmt_email, 6);
+      add_str('AD' || l_rn, r.val_status, 6);
+      add_str('AE' || l_rn, r.user_notes);
+      add_str('AF' || l_rn, get_val_rules_rolled('SITE', r.stg_site_id), 6);
       buf_add('</row>');
     end loop;
     buf_add('</sheetData>');
-    buf_add('<autoFilter ref="A1:AC' || greatest(l_row_num, 2) || '"/>');
+    buf_add('<autoFilter ref="A1:AF' || greatest(l_row_num, 2) || '"/>');
     if l_row_num >= 2 then
-      buf_add('<conditionalFormatting sqref="A2:AC' || l_row_num || '"><cfRule type="expression" dxfId="0" priority="1"><formula>$C2="N"</formula></cfRule></conditionalFormatting>');
+      buf_add('<conditionalFormatting sqref="A2:AF' || l_row_num || '"><cfRule type="expression" dxfId="0" priority="1"><formula>$C2="N"</formula></cfRule></conditionalFormatting>');
       buf_add('<dataValidations count="4">');
       buf_add('<dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" sqref="B2:B' || l_site_rng || '"><formula1>"Y,N"</formula1></dataValidation>');
       buf_add('<dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" sqref="Q2:Q' || l_site_rng || '"><formula1>''9_EBS_LOVs''!$G$2:$G$' || l_lov_end(7) || '</formula1></dataValidation>');
@@ -13465,7 +13961,9 @@ create or replace package body xxcr_rollout_pkg as
     buf_add('<col min="16" max="32" width="18" customWidth="1"/>');
     buf_add('<col min="33" max="35" width="38" customWidth="1"/>');
     buf_add('<col min="36" max="37" width="24" customWidth="1"/>');
-    buf_add('<col min="52" max="52" width="28" customWidth="1"/>');
+    buf_add('<col min="50" max="52" width="18" customWidth="1"/>');
+    buf_add('<col min="53" max="54" width="30" customWidth="1"/>');
+    buf_add('<col min="55" max="55" width="28" customWidth="1"/>');
     buf_add('</cols>');
     buf_add('<sheetData>');
     buf_add('<row r="1">');
@@ -13475,7 +13973,7 @@ create or replace package body xxcr_rollout_pkg as
     add_str('D1', 'Stg Cust ID', 1);
     add_str('E1', 'Stg Site ID', 1);
     add_str('F1', 'Exclusion Status', 1);
-    add_str('G1', 'AWP Scope', 1);
+    add_str('G1', 'Product Scope', 1);
     add_str('H1', 'Site Ref Code', 1);
     add_str('I1', 'Target Acct #', 1);
     add_str('J1', 'Customer Party Name (Linked)', 1);
@@ -13485,7 +13983,7 @@ create or replace package body xxcr_rollout_pkg as
     add_str('N1', 'Primary', 1);
     add_str('O1', 'Dup Role', 1);
     add_str('P1', 'Duplicates', 1);
-    add_str('Q1', 'Open AR (AUD)', 1);
+    add_str('Q1', 'Open AR (' || l_curr_lbl || ')', 1);
     add_str('R1', nvl(l_proj.filter_active_months, 36) || 'm Trx Cnt', 1);
     add_str('S1', 'Open SO Cnt', 1);
     add_str('T1', 'Last Activity Date', 1);
@@ -13501,7 +13999,7 @@ create or replace package body xxcr_rollout_pkg as
     add_str('AD1', 'Price List', 1);
     add_str('AE1', 'Warehouse', 1);
     add_str('AF1', 'Tax Code', 1);
-    add_str('AG1', 'Site Tax Ref (ABN)', 1);
+    add_str('AG1', 'Site Tax Registration', 1);
     add_str('AH1', 'AWP - Genie Rep (DFF)', 1);
     add_str('AI1', 'Ship Via (Carrier)', 1);
     add_str('AJ1', 'Send Stmts', 1);
@@ -13518,9 +14016,12 @@ create or replace package body xxcr_rollout_pkg as
     add_str('AU1', 'User Notes', 1);
     add_str('AV1', 'Freight Term', 1);
     add_str('AW1', 'FOB Point', 1);
-    add_str('AX1', 'Credit Hold', 1);
-    add_str('AY1', 'Dunning Letters (Y/N)', 1);
-    add_str('AZ1', 'Val Rules', 1);
+    add_str('AX1', 'Credit Check (Y/N)', 1);
+    add_str('AY1', 'Credit Hold', 1);
+    add_str('AZ1', 'Dunning Letters (Y/N)', 1);
+    add_str('BA1', 'Site Invoice Email (Linked)', 1);
+    add_str('BB1', 'Site Statement Email (Linked)', 1);
+    add_str('BC1', 'Val Rules', 1);
     buf_add('</row>');
 
     l_row_num := 1;
@@ -13529,7 +14030,9 @@ create or replace package body xxcr_rollout_pkg as
              c.include_yn as cust_include_yn,
              c.tgt_party_name as cust_party_name,
              s.include_yn as site_include_yn,
-             s.tgt_address1 || ', ' || s.tgt_city as site_addr_disp
+             s.tgt_address1 || ', ' || s.tgt_city as site_addr_disp,
+             s.src_invoice_email as site_invoice_email,
+             s.src_statement_email as site_statement_email
         from xxcr_stg_site_uses su
         join xxcr_stg_sites s on s.stg_site_id = su.stg_site_id
         join xxcr_stg_customers c on c.stg_cust_id = su.stg_cust_id
@@ -13610,15 +14113,28 @@ create or replace package body xxcr_rollout_pkg as
       add_str('AU' || l_rn, r.user_notes);
       add_str('AV' || l_rn, r.tgt_freight_term);
       add_str('AW' || l_rn, r.tgt_fob_point);
-      add_str('AX' || l_rn, r.tgt_credit_hold);
-      add_str('AY' || l_rn, r.tgt_dunning_letters);
-      add_str('AZ' || l_rn, get_val_rules('SITE_USE', r.stg_site_use_id), 6);
+      add_str('AX' || l_rn, r.tgt_credit_checking);
+      add_str('AY' || l_rn, r.tgt_credit_hold);
+      add_str('AZ' || l_rn, r.tgt_dunning_letters);
+      add_f_str(
+        'BA' || l_rn,
+        'IFERROR(INDEX(''2_Addresses_Sites''!$AA$2:$AA$' || l_site_rng || ',MATCH(E' || l_rn || ',''2_Addresses_Sites''!$A$2:$A$' || l_site_rng || ',0)),"")',
+        r.site_invoice_email,
+        3
+      );
+      add_f_str(
+        'BB' || l_rn,
+        'IFERROR(INDEX(''2_Addresses_Sites''!$AB$2:$AB$' || l_site_rng || ',MATCH(E' || l_rn || ',''2_Addresses_Sites''!$A$2:$A$' || l_site_rng || ',0)),"")',
+        r.site_statement_email,
+        3
+      );
+      add_str('BC' || l_rn, get_val_rules('SITE_USE', r.stg_site_use_id), 6);
       buf_add('</row>');
     end loop;
     buf_add('</sheetData>');
-    buf_add('<autoFilter ref="A1:AZ' || greatest(l_row_num, 2) || '"/>');
+    buf_add('<autoFilter ref="A1:BC' || greatest(l_row_num, 2) || '"/>');
     if l_row_num >= 2 then
-      buf_add('<conditionalFormatting sqref="A2:AZ' || l_row_num || '"><cfRule type="expression" dxfId="0" priority="1"><formula>$C2="N"</formula></cfRule></conditionalFormatting>');
+      buf_add('<conditionalFormatting sqref="A2:BC' || l_row_num || '"><cfRule type="expression" dxfId="0" priority="1"><formula>$C2="N"</formula></cfRule></conditionalFormatting>');
       buf_add('<dataValidations count="15">');
       buf_add('<dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" sqref="B2:B' || l_su_rng || '"><formula1>"Y,N"</formula1></dataValidation>');
       buf_add('<dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" sqref="N2:N' || l_su_rng || '"><formula1>"Y,N"</formula1></dataValidation>');
@@ -13634,7 +14150,7 @@ create or replace package body xxcr_rollout_pkg as
       buf_add('<dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" sqref="AL2:AL' || l_su_rng || '"><formula1>"Y,N"</formula1></dataValidation>');
       buf_add('<dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" sqref="AM2:AM' || l_su_rng || '"><formula1>''9_EBS_LOVs''!$M$2:$M$' || l_lov_end(13) || '</formula1></dataValidation>');
       buf_add('<dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" sqref="AN2:AN' || l_su_rng || '"><formula1>''9_EBS_LOVs''!$N$2:$N$' || l_lov_end(14) || '</formula1></dataValidation>');
-      buf_add('<dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" sqref="AX2:AY' || l_su_rng || '"><formula1>"Y,N"</formula1></dataValidation>');
+      buf_add('<dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" sqref="AX2:AZ' || l_su_rng || '"><formula1>"Y,N"</formula1></dataValidation>');
       buf_add('</dataValidations>');
     end if;
     buf_add('</worksheet>');
@@ -13655,7 +14171,8 @@ create or replace package body xxcr_rollout_pkg as
     buf_add('<col min="10" max="10" width="32" customWidth="1"/>');
     buf_add('<col min="11" max="19" width="18" customWidth="1"/>');
     buf_add('<col min="20" max="22" width="20" customWidth="1"/>');
-    buf_add('<col min="26" max="26" width="28" customWidth="1"/>');
+    buf_add('<col min="26" max="27" width="30" customWidth="1"/>');
+    buf_add('<col min="28" max="28" width="28" customWidth="1"/>');
     buf_add('</cols>');
     buf_add('<sheetData>');
     buf_add('<row r="1">');
@@ -13684,7 +14201,9 @@ create or replace package body xxcr_rollout_pkg as
     add_str('W1', 'Val Status', 1);
     add_str('X1', 'User Notes', 1);
     add_str('Y1', 'Responsibilities', 1);
-    add_str('Z1', 'Val Rules', 1);
+    add_str('Z1', 'Site Invoice Email (TX-CUS-INV)', 1);
+    add_str('AA1', 'Site Statement Email (TX-CUS-STM)', 1);
+    add_str('AB1', 'Val Rules', 1);
     buf_add('</row>');
 
     l_row_num := 1;
@@ -13692,7 +14211,9 @@ create or replace package body xxcr_rollout_pkg as
       select ct.*,
              c.include_yn as cust_include_yn,
              c.tgt_party_name as cust_party_name,
-             s.include_yn as site_include_yn
+             s.include_yn as site_include_yn,
+             s.src_invoice_email as site_invoice_email,
+             s.src_statement_email as site_statement_email
         from xxcr_stg_contacts ct
         join xxcr_stg_customers c on c.stg_cust_id = ct.stg_cust_id
         left join xxcr_stg_sites s on s.stg_site_id = ct.stg_site_id
@@ -13744,13 +14265,25 @@ create or replace package body xxcr_rollout_pkg as
       add_str('W' || l_rn, r.val_status, 6);
       add_str('X' || l_rn, r.user_notes);
       add_str('Y' || l_rn, r.tgt_responsibilities);
-      add_str('Z' || l_rn, get_val_rules('CONTACT', r.stg_contact_id), 6);
+      add_f_str(
+        'Z' || l_rn,
+        'IF(ISNUMBER(E' || l_rn || '),IFERROR(INDEX(''2_Addresses_Sites''!$AA$2:$AA$' || l_site_rng || ',MATCH(E' || l_rn || ',''2_Addresses_Sites''!$A$2:$A$' || l_site_rng || ',0)),""),"")',
+        r.site_invoice_email,
+        3
+      );
+      add_f_str(
+        'AA' || l_rn,
+        'IF(ISNUMBER(E' || l_rn || '),IFERROR(INDEX(''2_Addresses_Sites''!$AB$2:$AB$' || l_site_rng || ',MATCH(E' || l_rn || ',''2_Addresses_Sites''!$A$2:$A$' || l_site_rng || ',0)),""),"")',
+        r.site_statement_email,
+        3
+      );
+      add_str('AB' || l_rn, get_val_rules('CONTACT', r.stg_contact_id), 6);
       buf_add('</row>');
     end loop;
     buf_add('</sheetData>');
-    buf_add('<autoFilter ref="A1:Z' || greatest(l_row_num, 2) || '"/>');
+    buf_add('<autoFilter ref="A1:AB' || greatest(l_row_num, 2) || '"/>');
     if l_row_num >= 2 then
-      buf_add('<conditionalFormatting sqref="A2:Z' || l_row_num || '"><cfRule type="expression" dxfId="0" priority="1"><formula>$C2="N"</formula></cfRule></conditionalFormatting>');
+      buf_add('<conditionalFormatting sqref="A2:AB' || l_row_num || '"><cfRule type="expression" dxfId="0" priority="1"><formula>$C2="N"</formula></cfRule></conditionalFormatting>');
       buf_add('<dataValidations count="2">');
       buf_add('<dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" sqref="B2:B' || l_ct_rng || '"><formula1>"Y,N"</formula1></dataValidation>');
       buf_add('<dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" sqref="O2:O' || l_ct_rng || '"><formula1>"Y,N"</formula1></dataValidation>');
@@ -13955,7 +14488,88 @@ create or replace package body xxcr_rollout_pkg as
     buf_push_zip('xl/worksheets/sheet8.xml');
 
     -- =========================================================================
-    -- Sheet 9: 9_EBS_LOVs (Hidden OU-Scoped Deduplicated Reference Sheet)
+    -- Sheet 9: 8_Validation_Rules (Read-Only Reference Catalog of App 600 Rules)
+    -- =========================================================================
+    declare
+      procedure add_vr_row(
+        p_r     in pls_integer,
+        p_code  in varchar2,
+        p_stage in varchar2,
+        p_sev   in varchar2,
+        p_ent   in varchar2,
+        p_desc  in varchar2,
+        p_fix   in varchar2
+      ) is
+        l_r varchar2(10) := to_char(p_r);
+      begin
+        buf_add('<row r="' || l_r || '">');
+        add_str('A' || l_r, p_code, 6);
+        add_str('B' || l_r, p_stage);
+        add_str('C' || l_r, p_sev, 3);
+        add_str('D' || l_r, p_ent);
+        add_str('E' || l_r, p_desc);
+        add_str('F' || l_r, p_fix);
+        buf_add('</row>');
+      end add_vr_row;
+    begin
+      buf_init;
+      buf_add('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>');
+      buf_add('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">');
+      buf_add('<sheetViews><sheetView rightToLeft="0" workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>');
+      buf_add('<cols>');
+      buf_add('<col min="1" max="1" width="26" customWidth="1"/>');
+      buf_add('<col min="2" max="2" width="24" customWidth="1"/>');
+      buf_add('<col min="3" max="3" width="16" customWidth="1"/>');
+      buf_add('<col min="4" max="4" width="24" customWidth="1"/>');
+      buf_add('<col min="5" max="5" width="54" customWidth="1"/>');
+      buf_add('<col min="6" max="6" width="54" customWidth="1"/>');
+      buf_add('</cols>');
+      buf_add('<sheetData>');
+      buf_add('<row r="1">');
+      add_str('A1', 'Rule Code', 1);
+      add_str('B1', 'Validation Stage', 1);
+      add_str('C1', 'Severity', 1);
+      add_str('D1', 'Applies To', 1);
+      add_str('E1', 'What Is Checked', 1);
+      add_str('F1', 'How To Fix', 1);
+      buf_add('</row>');
+      add_vr_row(2,  'VAL-100', '1_STRUCTURAL', 'ERROR', 'CUSTOMER', 'Included customer must use EXTEND_OU with an existing EBS account and party.', 'Keep Action = EXTEND_OU on existing EBS accounts or set Include = N.');
+      add_vr_row(3,  'VAL-101', '1_STRUCTURAL', 'ERROR', 'CUSTOMER', 'Party Name is mandatory for every included customer.', 'Correct the party name in EBS and reload, or exclude the customer.');
+      add_vr_row(4,  'VAL-102', '1_STRUCTURAL', 'ERROR', 'SITE', '2-char ISO Country code and Address Line 1 are mandatory for every included site.', 'Populate valid Country (e.g. AU, NL, US) and Address 1 on Tab 2_Addresses_Sites.');
+      add_vr_row(5,  'VAL-201', '2_HIERARCHY', 'ERROR', 'CUSTOMER', 'Included customer has zero included Sites.', 'Include at least one Site on Tab 2_Addresses_Sites or exclude the Customer on Tab 1.');
+      add_vr_row(6,  'VAL-202', '2_HIERARCHY', 'ERROR', 'SITE_USE', 'Multiple Primary = Y site uses of the same type under one customer.', 'Set Primary = Y on only one BILL_TO and one SHIP_TO per customer on Tab 3_Site_Uses_GL.');
+      add_vr_row(7,  'VAL-203', '2_HIERARCHY', 'ERROR / WARNING', 'SITE_USE', 'SHIP_TO references a Bill-To Location missing from included BILL_TOs and Target OU.', 'Include the referenced BILL_TO site use or clear Bill-To Location on Tab 3_Site_Uses_GL.');
+      add_vr_row(8,  'VAL-204', '2_HIERARCHY', 'ERROR', 'SITE_USE', 'All included site uses of a type have Primary = N and no active primary exists in Target OU.', 'Set Primary = Y on the intended primary BILL_TO or SHIP_TO row on Tab 3_Site_Uses_GL.');
+      add_vr_row(9,  'VAL-300', '3_EBS_TARGET_RULES', 'ERROR', 'PROJECT', 'Target OU equals Source OU, is missing from EBS cache, or has no Chart of Accounts.', 'Select a distinct active Target OU in Project Settings and refresh Business Units.');
+      add_vr_row(10, 'VAL-301', '3_EBS_TARGET_RULES', 'ERROR', 'SITE_USE / PROJECT', 'BILL_TO is missing Receivable GL Account, or Target BSV is blank when Target OU is set.', 'Populate Receivable GL Account on Tab 3_Site_Uses_GL and set Target BSV in Project Settings.');
+      add_vr_row(11, 'VAL-302', '3_EBS_TARGET_RULES', 'ERROR', 'SITE_USE', 'GL Account Balancing Segment (BSV) does not match the project Target BSV.', 'Run Step 3 Bulk Updates to remap Target BSV or update the GL Account on Tab 3_Site_Uses_GL.');
+      add_vr_row(12, 'VAL-303', '3_EBS_TARGET_RULES', 'WARNING', 'SITE_USE', 'BILL_TO site use has no Payment Term (will inherit from Customer Profile).', 'Set Payment Term on Tab 3_Site_Uses_GL / Step 3 Bulk Updates, or approve warning on Step 5.');
+      add_vr_row(13, 'VAL-304', '3_EBS_TARGET_RULES', 'ERROR / WARNING', 'SITE_USE / PAYMENT_INSTR', 'Order Type, Warehouse, Tax Code, Salesperson, Receipt Method, or Tax Reg is invalid for Target OU.', 'Select a valid Target-OU value from Excel dropdowns (or clear legacy non-TMS fields on Step 3).');
+      add_vr_row(14, 'VAL-305 (Salesrep)', '3_EBS_TARGET_RULES', 'WARNING', 'SITE_USE', 'Source site use had a Salesperson ID, but Target Salesperson is blank and will be dropped.', 'Enter an active Target OU Salesperson on Tab 3_Site_Uses_GL or approve warning on Step 5.');
+      add_vr_row(15, 'VAL-305 (Credit Limit)', '3_EBS_TARGET_RULES', 'ERROR', 'PROFILE_AMT', 'Multi-Currency Order Credit Limit exceeds Overall Credit Limit.', 'Fix Order Credit Limit <= Overall Credit Limit on Tab 5_Multi_Curr_Credit.');
+      add_vr_row(16, 'VAL-306', '3_EBS_TARGET_RULES', 'ERROR', 'SITE_USE', 'GL Account fails Target COA validation (invalid segment value, disabled CCID, or CVR violation).', 'Enter a valid enabled 9-segment Target COA GL Account on Tab 3_Site_Uses_GL.');
+      add_vr_row(17, 'VAL-307', '3_EBS_TARGET_RULES', 'ERROR', 'ACCT_RELATE', 'Related customer account is missing, inactive, or mismatched in EBS.', 'Exclude the row on Tab 6_Acct_Relationships or reactivate the related account in EBS.');
+      add_vr_row(18, 'VAL-308', '3_EBS_TARGET_RULES', 'ERROR', 'PROFILE_AMT', 'Multi-currency credit limit row does not belong to an included BILL_TO site use.', 'Exclude the row on Tab 5_Multi_Curr_Credit or include its parent BILL_TO site use.');
+      add_vr_row(19, 'VAL-309', '3_EBS_TARGET_RULES', 'ERROR', 'SITE_USE', 'BILL_TO has inline credit limits with zero rows on Tab 5_Multi_Curr_Credit.', 'Re-run extract/enrichment so multi-currency credit rows are populated, or exclude the site use.');
+      add_vr_row(20, 'VAL-312', '3_EBS_TARGET_RULES', 'ERROR', 'PAYMENT_INSTR', 'IBY payment instrument is not an active FUNDS_CAPTURE assignment owned by this customer.', 'Exclude the row on Tab 7_Payment_Instr or verify its active FUNDS_CAPTURE setup in EBS.');
+      add_vr_row(21, 'VAL-313:TARGET_OU_SITE', '3_EBS_TARGET_RULES', 'ERROR', 'SITE', 'Target OU already has an INACTIVE account site for this Party Site.', 'Click "Exclude Pre-Existing Target-OU Records (VAL-313)" on Step 5 or reactivate site in EBS.');
+      add_vr_row(22, 'VAL-313:TARGET_OU_SITE_USE', '3_EBS_TARGET_RULES', 'ERROR', 'SITE_USE', 'Target OU already has this exact BILL_TO/SHIP_TO site use on this Party Site.', 'Click "Exclude Pre-Existing Target-OU Records (VAL-313)" on Step 5 or set Include = N.');
+      add_vr_row(23, 'VAL-313:TGT_PRIMARY_FLAG', '3_EBS_TARGET_RULES', 'ERROR', 'SITE_USE', 'Customer already has an active Primary site use of this type in Target OU.', 'Set Primary = N on Tab 3_Site_Uses_GL so existing Target OU primary is preserved.');
+      add_vr_row(24, 'VAL-313:TARGET_OU_EXISTING', '3_EBS_TARGET_RULES', 'WARNING', 'CUSTOMER', 'Customer already has some sites/site uses in Target OU (outside this rollout batch).', 'Review existing Target OU setup and approve warning on Step 5 to extend missing sites.');
+      add_vr_row(25, 'VAL-314', '3_EBS_TARGET_RULES', 'ERROR', 'CUSTOMER / SITE / SITE_USE / CONTACT', 'Source EBS entity is inactive, missing, or mismatched since extraction.', 'Exclude the inactive record in Excel or reactivate the source record in Oracle EBS.');
+      add_vr_row(26, 'VAL-401', '4_SHARED_OBJECT_GUARD', 'WARNING', 'SITE', 'Physical address was modified; loader will create a NEW_ADDRESS instead of editing shared Party Site.', 'Review the modified address and approve the warning on Step 5 if a new Party Site is intended.');
+      add_vr_row(27, 'VAL-402', '4_SHARED_OBJECT_GUARD', 'WARNING', 'CUSTOMER / SITE / SITE_USE', 'Unresolved blocking duplicate candidate (Customer, Address, or Site Use).', 'Resolve in Step 2 (Find Duplicates / Workbook 1) before Production Cutover.');
+      add_vr_row(28, 'VAL-403', '4_SHARED_OBJECT_GUARD', 'WARNING', 'SITE', 'Site carries Denied Party / Restricted Party Screening Hold (TREX_RP_SCREENING = Y).', 'Confirm with Trade Compliance whether to exclude the site or carry the hold forward.');
+      add_vr_row(29, 'VAL-404', '4_SHARED_OBJECT_GUARD', 'INFO', 'CONTACT', 'Informational contact duplicate candidate (same-person clone or shared email).', 'Optional review in Workbook 1 Tab 3; never blocks Production Cutover.');
+      add_vr_row(30, 'VAL-405', '4_SHARED_OBJECT_GUARD', 'WARNING', 'CUSTOMER / SITE', 'Live EBS changed after this record was copied (detected during Catch-Up load).', 'Update Excel if you want the new EBS value, or approve warning on Step 5 to keep yours.');
+      buf_add('</sheetData>');
+      buf_add('<autoFilter ref="A1:F30"/>');
+      buf_add('</worksheet>');
+      buf_push_zip('xl/worksheets/sheet9.xml');
+    end;
+
+    -- =========================================================================
+    -- Sheet 10: 9_EBS_LOVs (Hidden OU-Scoped Deduplicated Reference Sheet)
     -- =========================================================================
     buf_init;
     buf_add('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>');
@@ -14004,7 +14618,7 @@ create or replace package body xxcr_rollout_pkg as
 
     buf_add('</sheetData>');
     buf_add('</worksheet>');
-    buf_push_zip('xl/worksheets/sheet9.xml');
+    buf_push_zip('xl/worksheets/sheet10.xml');
 
     apex_zip.finish(p_zipped_blob => l_zip);
 
@@ -14508,6 +15122,7 @@ create or replace package body xxcr_rollout_pkg as
       bulk collect into l_sheets
       from table(apex_data_parser.get_xlsx_worksheets(p_content => p_file_blob))
      where upper(sheet_display_name) not like '0%SUMMARY%'
+       and upper(sheet_display_name) not like '8%VALIDATION%RULE%'
        and upper(sheet_display_name) not like '9%LOV%'
      order by sheet_sequence;
 
@@ -14955,7 +15570,7 @@ create or replace package body xxcr_rollout_pkg as
                       l_plist_r    varchar2(4000):= get_cell(l_cols, l_map, 'PRICE_LIST', 'TGT_PRICE_LIST_NAME');
                       l_whse_r     varchar2(4000):= get_cell(l_cols, l_map, 'WAREHOUSE', 'TGT_WAREHOUSE_CODE');
                       l_tax_r      varchar2(4000):= get_cell(l_cols, l_map, 'TAX_CODE', 'TGT_TAX_CODE', 'TAX_CLASSIFICATION');
-                      l_tax_ref_r  varchar2(4000):= get_cell(l_cols, l_map, 'SITE_TAX_REF_ABN', 'TGT_TAX_REFERENCE');
+                      l_tax_ref_r  varchar2(4000):= get_cell(l_cols, l_map, 'SITE_TAX_REGISTRATION', 'SITE_TAX_REF_ABN', 'TGT_TAX_REFERENCE');
                       l_genie_r    varchar2(4000):= get_cell(l_cols, l_map, 'AWP_GENIE_REP_DFF', 'TGT_AWP_GENIE_REP');
                       l_ship_via_r varchar2(4000):= get_cell(l_cols, l_map, 'SHIP_VIA_CARRIER', 'TGT_SHIP_VIA');
                       l_snd_stmt_r varchar2(4000):= get_cell(l_cols, l_map, 'SEND_STMTS', 'TGT_SEND_STATEMENTS', 'STATEMENTS_YN');
@@ -14970,6 +15585,7 @@ create or replace package body xxcr_rollout_pkg as
                       l_notes_r    varchar2(4000):= get_cell(l_cols, l_map, 'USER_NOTES', 'NOTES');
                       l_freight_r  varchar2(4000):= get_cell(l_cols, l_map, 'FREIGHT_TERM', 'TGT_FREIGHT_TERM');
                       l_fob_r      varchar2(4000):= get_cell(l_cols, l_map, 'FOB_POINT', 'TGT_FOB_POINT');
+                      l_cred_chk_r varchar2(4000):= get_cell(l_cols, l_map, 'CREDIT_CHECK_Y_N', 'TGT_CREDIT_CHECKING', 'CREDIT_CHECKING');
                       l_hold_r     varchar2(4000):= get_cell(l_cols, l_map, 'CREDIT_HOLD', 'TGT_CREDIT_HOLD');
                       l_dunning_r  varchar2(4000):= get_cell(l_cols, l_map, 'DUNNING_LETTERS_Y_N', 'TGT_DUNNING_LETTERS', 'DUNNING_LETTERS_YN');
                       l_loc_cd     varchar2(40);
@@ -14998,6 +15614,7 @@ create or replace package body xxcr_rollout_pkg as
                       l_notes      varchar2(1000);
                       l_freight_term    xxcr_stg_site_uses.tgt_freight_term%type;
                       l_fob_point       xxcr_stg_site_uses.tgt_fob_point%type;
+                      l_credit_checking xxcr_stg_site_uses.tgt_credit_checking%type;
                       l_credit_hold     xxcr_stg_site_uses.tgt_credit_hold%type;
                       l_dunning_letters xxcr_stg_site_uses.tgt_dunning_letters%type;
                       l_found      boolean := false;
@@ -15077,11 +15694,15 @@ create or replace package body xxcr_rollout_pkg as
 
                             l_freight_term := resolve_site_use_cell(l_freight_r, r_cur.tgt_freight_term);
                             l_fob_point := resolve_site_use_cell(l_fob_r, r_cur.tgt_fob_point);
+                            l_credit_checking := resolve_yn_strict(l_cred_chk_r, r_cur.tgt_credit_checking, true, r_sheet.sheet_display_name, 'SITE_USE', r_cur.stg_site_use_id, l_key, 'TGT_CREDIT_CHECKING', l_cell_err);
                             l_credit_hold := resolve_yn_strict(l_hold_r, r_cur.tgt_credit_hold, true, r_sheet.sheet_display_name, 'SITE_USE', r_cur.stg_site_use_id, l_key, 'TGT_CREDIT_HOLD', l_cell_err);
                             l_dunning_letters := resolve_yn_strict(l_dunning_r, r_cur.tgt_dunning_letters, true, r_sheet.sheet_display_name, 'SITE_USE', r_cur.stg_site_use_id, l_key, 'TGT_DUNNING_LETTERS', l_cell_err);
 
                             if not is_diff(r_cur.tgt_primary_flag, l_prim, true) then
                               l_prim := r_cur.tgt_primary_flag;
+                            end if;
+                            if not is_diff(r_cur.tgt_credit_checking, l_credit_checking, true) then
+                              l_credit_checking := r_cur.tgt_credit_checking;
                             end if;
                             if not is_diff(r_cur.tgt_credit_hold, l_credit_hold, true) then
                               l_credit_hold := r_cur.tgt_credit_hold;
@@ -15114,6 +15735,7 @@ create or replace package body xxcr_rollout_pkg as
                               or is_diff(r_cur.tgt_ship_via, l_ship_via)
                               or is_diff(r_cur.tgt_freight_term, l_freight_term)
                               or is_diff(r_cur.tgt_fob_point, l_fob_point)
+                              or is_diff(r_cur.tgt_credit_checking, l_credit_checking, true)
                               or is_diff(r_cur.tgt_credit_hold, l_credit_hold, true)
                               or is_diff(r_cur.tgt_dunning_letters, l_dunning_letters, true)
                               or is_diff(r_cur.tgt_send_statements, l_snd_stmt, true)
@@ -15174,6 +15796,7 @@ create or replace package body xxcr_rollout_pkg as
                                 log_change('TGT_SHIP_VIA', r_cur.tgt_ship_via, l_ship_via);
                                 log_change('TGT_FREIGHT_TERM', r_cur.tgt_freight_term, l_freight_term);
                                 log_change('TGT_FOB_POINT', r_cur.tgt_fob_point, l_fob_point);
+                                log_change('TGT_CREDIT_CHECKING', r_cur.tgt_credit_checking, l_credit_checking);
                                 log_change('TGT_CREDIT_HOLD', r_cur.tgt_credit_hold, l_credit_hold);
                                 log_change('TGT_DUNNING_LETTERS', r_cur.tgt_dunning_letters, l_dunning_letters);
                                 log_change('TGT_SEND_STATEMENTS', r_cur.tgt_send_statements, l_snd_stmt);
@@ -15214,6 +15837,7 @@ create or replace package body xxcr_rollout_pkg as
                                        tgt_ship_via              = l_ship_via,
                                        tgt_freight_term          = l_freight_term,
                                        tgt_fob_point             = l_fob_point,
+                                       tgt_credit_checking       = l_credit_checking,
                                        tgt_credit_hold           = l_credit_hold,
                                        tgt_dunning_letters       = l_dunning_letters,
                                        tgt_send_statements       = l_snd_stmt,
@@ -16708,8 +17332,9 @@ create or replace package body xxcr_rollout_pkg as
     buf_add('<cols>');
     buf_add('<col min="1" max="1" width="12" customWidth="1"/>');
     buf_add('<col min="2" max="6" width="16" customWidth="1"/>');
-    buf_add('<col min="7" max="19" width="24" customWidth="1"/>');
-    buf_add('<col min="20" max="23" width="24" customWidth="1"/>');
+    buf_add('<col min="7" max="7" width="32" customWidth="1"/>');
+    buf_add('<col min="8" max="20" width="24" customWidth="1"/>');
+    buf_add('<col min="21" max="24" width="24" customWidth="1"/>');
     buf_add('</cols>');
     buf_add('<sheetData>');
     buf_add('<row r="1">');
@@ -16719,29 +17344,31 @@ create or replace package body xxcr_rollout_pkg as
     add_str('D1', 'SQL_Rule', 1);
     add_str('E1', 'SQL_Score_%', 1);
     add_str('F1', 'Account_#', 1);
-    add_str('G1', 'Cand_Stg_ID', 1);
-    add_str('H1', 'Cand_Site_Ref', 1);
-    add_str('I1', 'Cand_Detail', 1);
-    add_str('J1', 'Cand_Open_AR', 1);
-    add_str('K1', 'Cand_36m_Trx_SO', 1);
-    add_str('L1', 'Surv_Stg_ID', 1);
-    add_str('M1', 'Surv_Site_Ref', 1);
-    add_str('N1', 'Surv_Detail', 1);
-    add_str('O1', 'Surv_Open_AR', 1);
-    add_str('P1', 'Surv_36m_Trx_SO', 1);
-    add_str('Q1', 'AI_Verdict', 1);
-    add_str('R1', 'AI_Confidence_%', 1);
-    add_str('S1', 'AI_Reasoning', 1);
-    add_str('T1', 'Recommended_Decision', 1);
-    add_str('U1', 'Final_User_Decision', 1);
-    add_str('V1', 'Reviewer_Notes', 1);
-    add_str('W1', 'Current_Merged_Status', 1);
+    add_str('G1', 'Party_Name', 1);
+    add_str('H1', 'Cand_Stg_ID', 1);
+    add_str('I1', 'Cand_Site_Ref', 1);
+    add_str('J1', 'Cand_Detail', 1);
+    add_str('K1', 'Cand_Open_AR', 1);
+    add_str('L1', 'Cand_36m_Trx_SO', 1);
+    add_str('M1', 'Surv_Stg_ID', 1);
+    add_str('N1', 'Surv_Site_Ref', 1);
+    add_str('O1', 'Surv_Detail', 1);
+    add_str('P1', 'Surv_Open_AR', 1);
+    add_str('Q1', 'Surv_36m_Trx_SO', 1);
+    add_str('R1', 'AI_Verdict', 1);
+    add_str('S1', 'AI_Confidence_%', 1);
+    add_str('T1', 'AI_Reasoning', 1);
+    add_str('U1', 'Recommended_Decision', 1);
+    add_str('V1', 'Final_User_Decision', 1);
+    add_str('W1', 'Reviewer_Notes', 1);
+    add_str('X1', 'Current_Merged_Status', 1);
     buf_add('</row>');
 
     l_row_num := 1;
     for r in (
       select d.dup_id, d.entity_level, d.detection_source, d.match_rule, d.similarity_score,
-             d.account_number, d.stg_row_id, d.site_ref_code, d.source_display,
+             d.account_number, c.tgt_party_name as party_name,
+             d.stg_row_id, d.site_ref_code, d.source_display,
              nvl(d.dup_open_ar_amt, 0) as cand_ar, nvl(d.dup_activity_cnt, 0) as cand_act,
              d.matched_stg_id,
              coalesce(s2.site_ref_code, u2.site_ref_code) as surv_site_ref,
@@ -16751,6 +17378,14 @@ create or replace package body xxcr_rollout_pkg as
              trim(ai.reason || case when ai.guard_note is not null then ' [' || ai.guard_note || ']' end) as ai_reason,
              d.recommended_action, d.resolution_action, d.resolution_note, d.merged_yn
         from xxcr_duplicates d
+        left join xxcr_stg_sites s1
+          on d.entity_level = 'ADDRESS_SITE'
+         and s1.stg_site_id = d.stg_row_id
+        left join xxcr_stg_site_uses u1
+          on d.entity_level = 'SITE_USE'
+         and u1.stg_site_use_id = d.stg_row_id
+        left join xxcr_stg_customers c
+          on c.stg_cust_id = coalesce(s1.stg_cust_id, u1.stg_cust_id)
         left join xxcr_stg_sites s2
           on d.entity_level = 'ADDRESS_SITE'
          and s2.stg_site_id = d.matched_stg_id
@@ -16775,31 +17410,32 @@ create or replace package body xxcr_rollout_pkg as
       add_str('D' || l_rn, r.match_rule);
       add_num('E' || l_rn, r.similarity_score, 5);
       add_str('F' || l_rn, r.account_number);
-      add_num('G' || l_rn, r.stg_row_id, 6);
-      add_str('H' || l_rn, r.site_ref_code);
-      add_str('I' || l_rn, r.source_display);
-      add_num('J' || l_rn, r.cand_ar, 4);
-      add_num('K' || l_rn, r.cand_act, 5);
-      add_num('L' || l_rn, r.matched_stg_id, 6);
-      add_str('M' || l_rn, r.surv_site_ref);
-      add_str('N' || l_rn, r.matched_display);
-      add_num('O' || l_rn, r.surv_ar, 4);
-      add_num('P' || l_rn, r.surv_act, 5);
-      add_str('Q' || l_rn, r.ai_verdict);
-      add_num('R' || l_rn, r.ai_conf, 5);
-      add_str('S' || l_rn, r.ai_reason);
-      add_str('T' || l_rn, map_dup_action_to_excel(r.recommended_action), 3);
-      add_str('U' || l_rn, default_decision(r.resolution_action), 2);
-      add_str('V' || l_rn, r.resolution_note, 2);
-      add_str('W' || l_rn, case when r.merged_yn = 'Y' then 'MERGED (' || map_dup_action_to_excel(r.resolution_action) || ')' else 'OPEN' end);
+      add_str('G' || l_rn, r.party_name);
+      add_num('H' || l_rn, r.stg_row_id, 6);
+      add_str('I' || l_rn, r.site_ref_code);
+      add_str('J' || l_rn, r.source_display);
+      add_num('K' || l_rn, r.cand_ar, 4);
+      add_num('L' || l_rn, r.cand_act, 5);
+      add_num('M' || l_rn, r.matched_stg_id, 6);
+      add_str('N' || l_rn, r.surv_site_ref);
+      add_str('O' || l_rn, r.matched_display);
+      add_num('P' || l_rn, r.surv_ar, 4);
+      add_num('Q' || l_rn, r.surv_act, 5);
+      add_str('R' || l_rn, r.ai_verdict);
+      add_num('S' || l_rn, r.ai_conf, 5);
+      add_str('T' || l_rn, r.ai_reason);
+      add_str('U' || l_rn, map_dup_action_to_excel(r.recommended_action), 3);
+      add_str('V' || l_rn, default_decision(r.resolution_action), 2);
+      add_str('W' || l_rn, r.resolution_note, 2);
+      add_str('X' || l_rn, case when r.merged_yn = 'Y' then 'MERGED (' || map_dup_action_to_excel(r.resolution_action) || ')' else 'OPEN' end);
       buf_add('</row>');
     end loop;
 
     buf_add('</sheetData>');
-    buf_add('<autoFilter ref="A1:W' || greatest(l_row_num, 2) || '"/>');
+    buf_add('<autoFilter ref="A1:X' || greatest(l_row_num, 2) || '"/>');
     if l_row_num >= 2 then
       buf_add('<dataValidations count="1">');
-      buf_add('<dataValidation type="list" allowBlank="0" showErrorMessage="1" sqref="U2:U' || l_row_num || '"><formula1>''_Dup_LOVs''!$B$2:$B$5</formula1></dataValidation>');
+      buf_add('<dataValidation type="list" allowBlank="0" showErrorMessage="1" sqref="V2:V' || l_row_num || '"><formula1>''_Dup_LOVs''!$B$2:$B$5</formula1></dataValidation>');
       buf_add('</dataValidations>');
     end if;
     buf_add('</worksheet>');
@@ -16814,9 +17450,10 @@ create or replace package body xxcr_rollout_pkg as
     buf_add('<sheetViews><sheetView tabSelected="0" workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>');
     buf_add('<cols>');
     buf_add('<col min="1" max="1" width="12" customWidth="1"/>');
-    buf_add('<col min="2" max="6" width="16" customWidth="1"/>');
-    buf_add('<col min="7" max="15" width="22" customWidth="1"/>');
-    buf_add('<col min="16" max="19" width="24" customWidth="1"/>');
+    buf_add('<col min="2" max="5" width="16" customWidth="1"/>');
+    buf_add('<col min="6" max="6" width="32" customWidth="1"/>');
+    buf_add('<col min="7" max="19" width="22" customWidth="1"/>');
+    buf_add('<col min="20" max="24" width="24" customWidth="1"/>');
     buf_add('</cols>');
     buf_add('<sheetData>');
     buf_add('<row r="1">');
@@ -16825,35 +17462,46 @@ create or replace package body xxcr_rollout_pkg as
     add_str('C1', 'Detection_Source', 1);
     add_str('D1', 'SQL_Rule', 1);
     add_str('E1', 'Account_#', 1);
-    add_str('F1', 'Site_Ref', 1);
-    add_str('G1', 'Cand_Stg_ID', 1);
-    add_str('H1', 'Cand_Name', 1);
-    add_str('I1', 'Cand_Email', 1);
-    add_str('J1', 'Cand_Phone_Mobile', 1);
-    add_str('K1', 'Surv_Stg_ID', 1);
-    add_str('L1', 'Surv_Name', 1);
-    add_str('M1', 'Surv_Email', 1);
-    add_str('N1', 'Surv_Phone_Mobile', 1);
-    add_str('O1', 'Match_Classification', 1);
-    add_str('P1', 'Recommended_Decision', 1);
-    add_str('Q1', 'Final_User_Decision', 1);
-    add_str('R1', 'Reviewer_Notes', 1);
-    add_str('S1', 'Current_Merged_Status', 1);
+    add_str('F1', 'Party_Name', 1);
+    add_str('G1', 'Site_Ref', 1);
+    add_str('H1', 'Cand_Stg_ID', 1);
+    add_str('I1', 'Cand_Contact_Ref', 1);
+    add_str('J1', 'Cand_Name', 1);
+    add_str('K1', 'Cand_Email', 1);
+    add_str('L1', 'Cand_Phone_Mobile', 1);
+    add_str('M1', 'Cand_Responsibilities', 1);
+    add_str('N1', 'Surv_Stg_ID', 1);
+    add_str('O1', 'Surv_Contact_Ref', 1);
+    add_str('P1', 'Surv_Name', 1);
+    add_str('Q1', 'Surv_Email', 1);
+    add_str('R1', 'Surv_Phone_Mobile', 1);
+    add_str('S1', 'Surv_Responsibilities', 1);
+    add_str('T1', 'Match_Classification', 1);
+    add_str('U1', 'Recommended_Decision', 1);
+    add_str('V1', 'Final_User_Decision', 1);
+    add_str('W1', 'Reviewer_Notes', 1);
+    add_str('X1', 'Current_Merged_Status', 1);
     buf_add('</row>');
 
     l_row_num := 1;
     for r in (
       select d.dup_id, d.entity_level, d.detection_source, d.match_rule,
-             d.account_number, d.site_ref_code, d.stg_row_id, d.matched_stg_id,
+             d.account_number, c.tgt_party_name as party_name,
+             d.site_ref_code, d.stg_row_id, d.matched_stg_id,
+             ct1.contact_ref_code as cand_contact_ref,
              trim(ct1.tgt_first_name || ' ' || ct1.tgt_last_name) as cand_name,
              ct1.tgt_email_address as cand_email,
              trim(ct1.tgt_phone_number || case when ct1.tgt_mobile_number is not null then ' / ' || ct1.tgt_mobile_number end) as cand_phone,
+             ct1.tgt_responsibilities as cand_resp,
+             ct2.contact_ref_code as surv_contact_ref,
              trim(ct2.tgt_first_name || ' ' || ct2.tgt_last_name) as surv_name,
              ct2.tgt_email_address as surv_email,
              trim(ct2.tgt_phone_number || case when ct2.tgt_mobile_number is not null then ' / ' || ct2.tgt_mobile_number end) as surv_phone,
+             ct2.tgt_responsibilities as surv_resp,
              d.recommended_action, d.resolution_action, d.resolution_note, d.merged_yn
         from xxcr_duplicates d
         left join xxcr_stg_contacts ct1 on ct1.stg_contact_id = d.stg_row_id
+        left join xxcr_stg_customers c on c.stg_cust_id = ct1.stg_cust_id
         left join xxcr_stg_contacts ct2 on ct2.stg_contact_id = d.matched_stg_id
        where d.project_id = p_project_id
          and d.entity_level = 'CONTACT'
@@ -16867,28 +17515,37 @@ create or replace package body xxcr_rollout_pkg as
       add_str('C' || l_rn, r.detection_source, 3);
       add_str('D' || l_rn, r.match_rule);
       add_str('E' || l_rn, r.account_number);
-      add_str('F' || l_rn, r.site_ref_code);
-      add_num('G' || l_rn, r.stg_row_id, 6);
-      add_str('H' || l_rn, r.cand_name);
-      add_str('I' || l_rn, r.cand_email);
-      add_str('J' || l_rn, r.cand_phone);
-      add_num('K' || l_rn, r.matched_stg_id, 6);
-      add_str('L' || l_rn, r.surv_name);
-      add_str('M' || l_rn, r.surv_email);
-      add_str('N' || l_rn, r.surv_phone);
-      add_str('O' || l_rn, case when r.recommended_action = 'EXCLUDE_DUPLICATE' then 'EXACT_CLONE' else 'DISTINCT_PERSON_OR_PHONE' end);
-      add_str('P' || l_rn, map_dup_action_to_excel(r.recommended_action), 3);
-      add_str('Q' || l_rn, default_decision(r.resolution_action), 2);
-      add_str('R' || l_rn, r.resolution_note, 2);
-      add_str('S' || l_rn, case when r.merged_yn = 'Y' then 'MERGED (' || map_dup_action_to_excel(r.resolution_action) || ')' else 'OPEN' end);
+      add_str('F' || l_rn, r.party_name);
+      add_str('G' || l_rn, r.site_ref_code);
+      add_num('H' || l_rn, r.stg_row_id, 6);
+      add_str('I' || l_rn, r.cand_contact_ref);
+      add_str('J' || l_rn, r.cand_name);
+      add_str('K' || l_rn, r.cand_email);
+      add_str('L' || l_rn, r.cand_phone);
+      add_str('M' || l_rn, r.cand_resp);
+      add_num('N' || l_rn, r.matched_stg_id, 6);
+      add_str('O' || l_rn, r.surv_contact_ref);
+      add_str('P' || l_rn, r.surv_name);
+      add_str('Q' || l_rn, r.surv_email);
+      add_str('R' || l_rn, r.surv_phone);
+      add_str('S' || l_rn, r.surv_resp);
+      add_str('T' || l_rn, case
+        when r.match_rule = 'SHARED_EMAIL_DIFF_PERSON' then 'SHARED_EMAIL_DIFF_PERSON'
+        when r.recommended_action = 'EXCLUDE_DUPLICATE' then 'SAME_PERSON_CLONE'
+        else 'REVIEW_DIFF_PHONE_OR_RESP'
+      end);
+      add_str('U' || l_rn, map_dup_action_to_excel(r.recommended_action), 3);
+      add_str('V' || l_rn, default_decision(r.resolution_action), 2);
+      add_str('W' || l_rn, r.resolution_note, 2);
+      add_str('X' || l_rn, case when r.merged_yn = 'Y' then 'MERGED (' || map_dup_action_to_excel(r.resolution_action) || ')' else 'OPEN' end);
       buf_add('</row>');
     end loop;
 
     buf_add('</sheetData>');
-    buf_add('<autoFilter ref="A1:S' || greatest(l_row_num, 2) || '"/>');
+    buf_add('<autoFilter ref="A1:X' || greatest(l_row_num, 2) || '"/>');
     if l_row_num >= 2 then
       buf_add('<dataValidations count="1">');
-      buf_add('<dataValidation type="list" allowBlank="0" showErrorMessage="1" sqref="Q2:Q' || l_row_num || '"><formula1>''_Dup_LOVs''!$A$2:$A$4</formula1></dataValidation>');
+      buf_add('<dataValidation type="list" allowBlank="0" showErrorMessage="1" sqref="V2:V' || l_row_num || '"><formula1>''_Dup_LOVs''!$A$2:$A$4</formula1></dataValidation>');
       buf_add('</dataValidations>');
     end if;
     buf_add('</worksheet>');

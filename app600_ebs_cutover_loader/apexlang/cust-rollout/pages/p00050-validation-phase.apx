@@ -25,17 +25,92 @@ page 50 (
         }
     )
 
+    region val-filter-reg (
+        name: Filter Validation Findings
+        title: Filter Findings
+        type: staticContent
+        layout {
+            sequence: 15
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--hideHeader js-addHiddenHeadingRoleDesc
+                t-Region--scrollBody
+            ]
+        }
+        security {
+            authorizationScheme: @can-view-project
+        }
+    )
+
     region val-errors-ig (
         name: Errors & Warnings
         title: Errors (Must Fix in Excel) & Warnings (Finance Can Approve Below)
         type: interactiveGrid
         source {
             location: localDatabase
-            tableName: XXCR_VAL_ERRORS
-            whereClause: project_id = xxcr_security_pkg.resolve_active_project(to_number(:P0_PROJECT_ID default null on conversion error))
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select e.error_id,
+                       e.project_id,
+                       e.val_stage,
+                       e.severity,
+                       e.error_code,
+                       e.entity_level,
+                       e.stg_row_id,
+                       e.account_number,
+                       cp.party_name,
+                       e.site_ref_code,
+                       e.column_name,
+                       e.invalid_value,
+                       e.error_message,
+                       e.suggested_fix,
+                       e.ack_yn,
+                       e.ack_by,
+                       e.ack_at
+                  from xxcr_val_errors e
+                  left join (
+                    select project_id,
+                           tgt_account_number,
+                           max(tgt_party_name) as party_name
+                      from xxcr_stg_customers
+                     group by project_id, tgt_account_number
+                  ) cp
+                    on cp.project_id = e.project_id
+                   and cp.tgt_account_number = e.account_number
+                 where e.project_id = xxcr_security_pkg.resolve_active_project(
+                         to_number(:P0_PROJECT_ID default null on conversion error)
+                       )
+                   and (
+                     nvl(:P50_SEVERITY_FILTER, 'ERROR_WARN') = 'ALL'
+                     or (nvl(:P50_SEVERITY_FILTER, 'ERROR_WARN') = 'ERROR_WARN' and e.severity in ('ERROR', 'WARNING'))
+                     or (nvl(:P50_SEVERITY_FILTER, 'ERROR_WARN') = 'ERROR' and e.severity = 'ERROR')
+                     or (nvl(:P50_SEVERITY_FILTER, 'ERROR_WARN') = 'WARN_OPEN' and e.severity = 'WARNING' and nvl(e.ack_yn, 'N') <> 'Y')
+                     or (nvl(:P50_SEVERITY_FILTER, 'ERROR_WARN') = 'WARNING' and e.severity = 'WARNING')
+                     or (nvl(:P50_SEVERITY_FILTER, 'ERROR_WARN') = 'INFO' and e.severity = 'INFO')
+                   )
+                   and (:P50_RULE_FILTER is null or e.error_code = :P50_RULE_FILTER)
+                   and (
+                     trim(:P50_FIND_TEXT) is null
+                     or upper(e.account_number) like '%' || upper(trim(:P50_FIND_TEXT)) || '%'
+                     or upper(cp.party_name) like '%' || upper(trim(:P50_FIND_TEXT)) || '%'
+                     or upper(e.site_ref_code) like '%' || upper(trim(:P50_FIND_TEXT)) || '%'
+                     or upper(e.error_code) like '%' || upper(trim(:P50_FIND_TEXT)) || '%'
+                     or upper(e.column_name) like '%' || upper(trim(:P50_FIND_TEXT)) || '%'
+                     or upper(e.invalid_value) like '%' || upper(trim(:P50_FIND_TEXT)) || '%'
+                     or upper(e.error_message) like '%' || upper(trim(:P50_FIND_TEXT)) || '%'
+                   )
+                ```
             pageItemsToSubmit: [
                 P0_PROJECT_ID
                 P50_ADMIN_OVERRIDE_YN
+                P50_SEVERITY_FILTER
+                P50_RULE_FILTER
+                P50_FIND_TEXT
             ]
         }
         layout {
@@ -165,6 +240,13 @@ page 50 (
             )
 
             displayColumn (
+                column: @PARTY_NAME
+                layout {
+                    sequence: 75
+                }
+            )
+
+            displayColumn (
                 column: @SITE_REF_CODE
                 layout {
                     sequence: 80
@@ -218,6 +300,21 @@ page 50 (
             }
             source {
                 databaseColumn: ACCOUNT_NUMBER
+                dataType: varchar2
+                queryOnly: true
+            }
+        )
+
+        column PARTY_NAME (
+            type: displayOnly
+            heading {
+                heading: Party Name
+            }
+            layout {
+                sequence: 75
+            }
+            source {
+                databaseColumn: PARTY_NAME
                 dataType: varchar2
                 queryOnly: true
             }
@@ -431,6 +528,94 @@ page 50 (
 
     )
 
+    pageItem P50_SEVERITY_FILTER (
+        type: selectList
+        label {
+            label: Severity View
+        }
+        lov {
+            type: staticValues
+            staticValues: STATIC:Errors & Warnings (Actionable);ERROR_WARN,Errors Only;ERROR,Unapproved Warnings Only;WARN_OPEN,All Warnings;WARNING,Informational Only (INFO);INFO,All Findings;ALL
+            displayExtraValues: false
+            displayNullValue: false
+        }
+        layout {
+            sequence: 10
+            region: @val-filter-reg
+            slot: regionBody
+            columnSpan: 4
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        default {
+            type: static
+            staticValue: ERROR_WARN
+        }
+        advanced {
+            warnOnUnsavedChanges: ignore
+        }
+    )
+
+    pageItem P50_RULE_FILTER (
+        type: selectList
+        label {
+            label: Rule Code
+        }
+        lov {
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select e.error_code || ' (' || count(*) || ')' as d,
+                       e.error_code as r
+                  from xxcr_val_errors e
+                 where e.project_id = xxcr_security_pkg.resolve_active_project(
+                         to_number(:P0_PROJECT_ID default null on conversion error)
+                       )
+                 group by e.error_code
+                 order by e.error_code
+                ```
+            nullDisplayValue: — All Rule Codes —
+        }
+        layout {
+            sequence: 20
+            region: @val-filter-reg
+            slot: regionBody
+            startNewRow: false
+            columnSpan: 4
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        advanced {
+            warnOnUnsavedChanges: ignore
+        }
+    )
+
+    pageItem P50_FIND_TEXT (
+        type: textField
+        label {
+            label: Quick Filter (Account #, Party Name, Site, Value, Message)
+        }
+        layout {
+            sequence: 30
+            region: @val-filter-reg
+            slot: regionBody
+            startNewRow: false
+            columnSpan: 4
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+            valuePlaceholder: Type account #, party name, rule, or message...
+        }
+        advanced {
+            warnOnUnsavedChanges: ignore
+        }
+    )
+
     pageItem P50_ADMIN_OVERRIDE_YN (
         type: switch
         label {
@@ -552,6 +737,36 @@ page 50 (
         }
     )
 
+    dynamicAction da-filter-val-errors (
+        name: Refresh Validation Grid on Filter Change
+        execution {
+            sequence: 5
+        }
+        when {
+            event: change
+            selectionType: items
+            items: [
+                P50_SEVERITY_FILTER
+                P50_RULE_FILTER
+                P50_FIND_TEXT
+            ]
+        }
+
+        action act-refresh-val-errors-ig (
+            name: Refresh Validation Findings Grid
+            action: refresh
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+            affectedElements {
+                selectionType: region
+                region: @val-errors-ig
+            }
+        )
+
+    )
+
     dynamicAction da-confirm-exclude-val313 (
         name: Confirm Mass Exclusion of Pre-Existing Target-OU Records
         execution {
@@ -606,6 +821,7 @@ page 50 (
                     'Y'
                   );
                   :P50_ADMIN_OVERRIDE_YN := 'N';
+                  :P50_SEVERITY_FILTER   := nvl(:P50_SEVERITY_FILTER, 'ERROR_WARN');
                 end;
                 ```
         }

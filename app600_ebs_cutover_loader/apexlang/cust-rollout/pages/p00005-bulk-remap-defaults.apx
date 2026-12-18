@@ -94,7 +94,7 @@ page 5 (
         title: Set Default Values for All Customers (Data Editor)
         type: staticContent
         source {
-            htmlCode: <p style="margin:0 0 .75rem;color:var(--ut-component-text-muted-color);font-size:.9rem;">Only pick the fields you want to change across all active customers. Leave anything set to <strong>— Do Not Change —</strong> to keep existing values.</p>
+            htmlCode: <p style="margin:0 0 .75rem;color:var(--ut-component-text-muted-color);font-size:.9rem;">Only pick the fields you want to change across all active customers. Leave anything set to <strong>— Do Not Change —</strong> to keep existing values. TMS Site-Use ownership is enforced automatically: <strong>Payment Term, Order Type, Price List, and Tax Code apply to BILL_TO only</strong>; <strong>Warehouse applies to SHIP_TO only</strong>.</p>
         }
         layout {
             sequence: 30
@@ -188,7 +188,7 @@ page 5 (
     pageItem P5_BULK_PAYMENT_TERM (
         type: popupLov
         label {
-            label: Default Payment Term
+            label: Default Payment Term (Account & BILL_TO Only)
         }
         lov {
             type: sharedComponent
@@ -210,7 +210,7 @@ page 5 (
     pageItem P5_BULK_WAREHOUSE (
         type: popupLov
         label {
-            label: Default Warehouse
+            label: Default Warehouse (SHIP_TO Only)
         }
         lov {
             type: sharedComponent
@@ -233,7 +233,7 @@ page 5 (
     pageItem P5_BULK_ORDER_TYPE (
         type: popupLov
         label {
-            label: Default Order Type
+            label: Default Order Type (BILL_TO Only)
         }
         lov {
             type: sharedComponent
@@ -256,7 +256,7 @@ page 5 (
     pageItem P5_BULK_PRICE_LIST (
         type: popupLov
         label {
-            label: Default Price List
+            label: Default Price List (BILL_TO Only)
         }
         lov {
             type: sharedComponent
@@ -278,7 +278,7 @@ page 5 (
     pageItem P5_BULK_TAX_CODE (
         type: popupLov
         label {
-            label: Default Tax Code
+            label: Default Tax Code (BILL_TO Only)
         }
         lov {
             type: sharedComponent
@@ -295,6 +295,37 @@ page 5 (
         appearance {
             template: @/optional-floating
             templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P5_CLEAN_NON_TMS_YN (
+        type: switch
+        label {
+            label: Also Clear Legacy Non-TMS Cross-Type Fields (Clear Warehouse on BILL_TO; Clear Terms / Order Type / Price List / Tax Code on SHIP_TO)
+        }
+        settings {
+            useDefaults: false
+            onValue: Y
+            onLabel: Yes
+            offValue: N
+            offLabel: No
+        }
+        layout {
+            sequence: 60
+            region: @bulk-manipulate
+            slot: regionBody
+            columnSpan: 12
+        }
+        appearance {
+            template: @/optional-above
+            templateOptions: #DEFAULT#
+        }
+        default {
+            type: static
+            staticValue: N
+        }
+        advanced {
+            warnOnUnsavedChanges: ignore
         }
     )
 
@@ -430,9 +461,11 @@ page 5 (
                     :P5_BULK_ORDER_TYPE   := null;
                     :P5_BULK_PRICE_LIST   := null;
                     :P5_BULK_TAX_CODE     := null;
+                    :P5_CLEAN_NON_TMS_YN  := 'N';
                     :P5_TGT_ORG_ID        := null;
                     :P5_TGT_BSV           := null;
                   end if;
+                  :P5_CLEAN_NON_TMS_YN := nvl(:P5_CLEAN_NON_TMS_YN, 'N');
                   :P5_LOADED_PROJECT_ID := to_char(l_active_id);
 
                   for r in (
@@ -560,14 +593,16 @@ page 5 (
                     raise_application_error(-20555, 'A background EBS extract is currently running for this project. Wait for extraction to finish before applying bulk operational defaults.');
                   end if;
                   xxcr_rollout_pkg.bulk_manipulate_data(
-                    p_project_id     => l_proj_id,
-                    p_payment_term   => :P5_BULK_PAYMENT_TERM,
-                    p_warehouse_code => :P5_BULK_WAREHOUSE,
-                    p_order_type     => :P5_BULK_ORDER_TYPE,
-                    p_price_list     => :P5_BULK_PRICE_LIST,
-                    p_tax_code       => :P5_BULK_TAX_CODE,
-                    p_only_included  => 'Y'
+                    p_project_id       => l_proj_id,
+                    p_payment_term     => :P5_BULK_PAYMENT_TERM,
+                    p_warehouse_code   => :P5_BULK_WAREHOUSE,
+                    p_order_type       => :P5_BULK_ORDER_TYPE,
+                    p_price_list       => :P5_BULK_PRICE_LIST,
+                    p_tax_code         => :P5_BULK_TAX_CODE,
+                    p_only_included    => 'Y',
+                    p_clean_non_tms_yn => nvl(:P5_CLEAN_NON_TMS_YN, 'N')
                   );
+                  :P5_CLEAN_NON_TMS_YN := 'N';
                 end;
                 ```
         }

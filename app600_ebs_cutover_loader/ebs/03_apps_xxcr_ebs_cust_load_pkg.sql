@@ -659,6 +659,69 @@ create or replace package body xxcr_ebs_cust_load_pkg as
   end customer_row;
 
 
+  procedure copy_party_site_emails(p_src_party_site_id in number, p_new_party_site_id in number) is
+  l_empty_point hz_contact_point_v2pub.contact_point_rec_type;
+  l_empty_email hz_contact_point_v2pub.email_rec_type;
+  l_point hz_contact_point_v2pub.contact_point_rec_type;
+  l_email hz_contact_point_v2pub.email_rec_type;
+  l_point_id number;
+  l_msg t_api_msg;
+  l_prim_set boolean:=false;
+  begin
+    if p_src_party_site_id is null or p_new_party_site_id is null or p_src_party_site_id=p_new_party_site_id then
+      return;
+    end if;
+    for c in (
+      select hcp.contact_point_purpose,hcp.email_format,hcp.email_address,hcp.primary_flag
+      from hz_contact_points hcp
+      where hcp.owner_table_name='HZ_PARTY_SITES' and
+      hcp.owner_table_id=p_src_party_site_id and
+      hcp.contact_point_type='EMAIL' and
+      hcp.status='A' and
+      upper(trim(hcp.contact_point_purpose)) in ('TX-CUS-INV','TX-CUS-STM','TX-EXL-STMT') and
+      trim(hcp.email_address) is not null and
+      not exists (
+        select null
+        from hz_contact_points hcp2
+        where hcp2.owner_table_name='HZ_PARTY_SITES' and
+        hcp2.owner_table_id=p_new_party_site_id and
+        hcp2.contact_point_type='EMAIL' and
+        hcp2.status='A' and
+        upper(trim(hcp2.contact_point_purpose))=upper(trim(hcp.contact_point_purpose)) and
+        lower(trim(hcp2.email_address))=lower(trim(hcp.email_address))
+      )
+      order by decode(nvl(hcp.primary_flag,'N'),'Y',1,2),hcp.contact_point_id
+    ) loop
+      l_point:=l_empty_point;
+      l_email:=l_empty_email;
+      l_point.contact_point_type:='EMAIL';
+      l_point.status:='A';
+      l_point.owner_table_name:='HZ_PARTY_SITES';
+      l_point.owner_table_id:=p_new_party_site_id;
+      l_point.contact_point_purpose:=c.contact_point_purpose;
+      if nvl(c.primary_flag,'N')='Y' and not l_prim_set then
+        l_point.primary_flag:='Y';
+        l_prim_set:=true;
+      else
+        l_point.primary_flag:='N';
+      end if;
+      l_point.created_by_module:=g_created_by_mod;
+      l_point.application_id:=g_appl_id;
+      l_email.email_format:=nvl(c.email_format,'MAILTEXT');
+      l_email.email_address:=trim(c.email_address);
+      hz_contact_point_v2pub.create_email_contact_point(
+      p_init_msg_list=>fnd_api.g_true,
+      p_contact_point_rec=>l_point,
+      p_email_rec=>l_email,
+      x_contact_point_id=>l_point_id,
+      x_return_status=>l_msg.status,
+      x_msg_count=>l_msg.msg_count,
+      x_msg_data=>l_msg.msg_data
+      );
+      api_ok('Copy party site delivery email',l_msg);
+    end loop;
+  end copy_party_site_emails;
+
   procedure site_row(p_ctx in t_context, r in t_stg, p_result in out nocopy t_result) is
   -- Pass 2: resolve a party site and extend it into the target OU.
   l_parent t_stg;
@@ -837,6 +900,7 @@ create or replace package body xxcr_ebs_cust_load_pkg as
       x_msg_data=>l_msg.msg_data
       );
       api_ok('Create party site',l_msg);
+      copy_party_site_emails(coalesce(r.src_ebs_id_4,r.src_ebs_id_2),p_result.secondary_id);
     end if;
 
     l_site.cust_account_id:=l_parent.ebs_primary_id;

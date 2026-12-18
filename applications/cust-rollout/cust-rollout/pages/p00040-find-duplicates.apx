@@ -54,6 +54,7 @@ page 40 (
                        d.entity_level,
                        d.detection_source,
                        d.account_number,
+                       cp.party_name,
                        d.site_ref_code,
                        d.match_rule,
                        d.similarity_score,
@@ -79,6 +80,15 @@ page 40 (
                        d.merged_yn,
                        d.resolution_note
                   from xxcr_duplicates d
+                  left join (
+                    select project_id,
+                           tgt_account_number,
+                           max(tgt_party_name) as party_name
+                      from xxcr_stg_customers
+                     group by project_id, tgt_account_number
+                  ) cp
+                    on cp.project_id = d.project_id
+                   and cp.tgt_account_number = d.account_number
                   left join xxcr_ai_dup_suggestions s
                     on s.project_id = d.project_id
                    and s.entity_level = d.entity_level
@@ -169,6 +179,13 @@ page 40 (
                 column: @ACCOUNT_NUMBER
                 layout {
                     sequence: 30
+                }
+            )
+
+            displayColumn (
+                column: @PARTY_NAME
+                layout {
+                    sequence: 35
                 }
             )
 
@@ -296,6 +313,20 @@ page 40 (
             }
             source {
                 databaseColumn: ACCOUNT_NUMBER
+                dataType: varchar2
+            }
+        )
+
+        column PARTY_NAME (
+            type: displayOnly
+            heading {
+                heading: Party Name
+            }
+            layout {
+                sequence: 35
+            }
+            source {
+                databaseColumn: PARTY_NAME
                 dataType: varchar2
             }
         )

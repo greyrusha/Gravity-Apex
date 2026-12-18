@@ -461,7 +461,8 @@ create or replace package body xxcr_cutover_pkg as
     target_ou_valid_yn varchar2(1) := 'N',
     target_bsv_set_yn varchar2(1),
     validation_fresh_yn varchar2(1),
-    dup_scan_fresh_yn varchar2(1)
+    dup_scan_fresh_yn varchar2(1),
+    open_contact_dup_cnt number := 0
   );
 
   function current_actor return varchar2 is
@@ -963,8 +964,10 @@ create or replace package body xxcr_cutover_pkg as
     l_result.val_err_cnt        := nvl(l_result.val_err_cnt, 0);
     l_result.val_warn_unack_cnt := nvl(l_result.val_warn_unack_cnt, 0);
 
-    select count(*)
-      into l_result.open_dup_cnt
+    select count(case when d.entity_level in ('CUSTOMER', 'ADDRESS_SITE', 'SITE_USE') then 1 end),
+           count(case when d.entity_level = 'CONTACT' then 1 end)
+      into l_result.open_dup_cnt,
+           l_result.open_contact_dup_cnt
       from xxcr_duplicates d
      where d.project_id = p_project_id
        and d.resolution_action = 'OPEN';
@@ -1086,7 +1089,8 @@ create or replace package body xxcr_cutover_pkg as
   begin
     return 'Validation errors=' || p_ready.val_err_cnt
       || ', unacknowledged warnings=' || p_ready.val_warn_unack_cnt
-      || ', open duplicates=' || p_ready.open_dup_cnt
+      || ', open blocking duplicates=' || p_ready.open_dup_cnt
+      || ' (info contact dups=' || p_ready.open_contact_dup_cnt || ')'
       || ', customers outside EXTEND_OU or missing source IDs=' || p_ready.invalid_customer_cnt
       || ', included rows pending validation or in error=' || p_ready.invalid_status_cnt
       || ', unsynced BILL_TO limits=' || p_ready.unsynced_limit_cnt

@@ -565,7 +565,7 @@ page 1 (
     pageItem P1_AWP_SEG7_RE (
         type: textField
         label {
-            label: Product Line Filter (Default = AWP)
+            label: "Product Line Filter (e.g. 1% for AWP, 4% for MP)"
         }
         layout {
             sequence: 30
@@ -577,6 +577,7 @@ page 1 (
         appearance {
             template: @/optional-floating
             templateOptions: #DEFAULT#
+            valuePlaceholder: "e.g. 1%, 4%, 4010, or ^1[0-9]{3}$"
         }
     )
 
@@ -690,7 +691,7 @@ page 1 (
     pageItem P1_NEW_SEG7_RE (
         type: textField
         label {
-            label: "Product Line Filter (Leave default for AWP, or type .* for All)"
+            label: "Product Line Filter (e.g. 1% for AWP, 4% for MP, .* for All)"
         }
         layout {
             sequence: 30
@@ -702,7 +703,7 @@ page 1 (
         appearance {
             template: @/optional-floating
             templateOptions: #DEFAULT#
-            valuePlaceholder: "^1[0-9]{3}$"
+            valuePlaceholder: "e.g. 1%, 4%, 4010, or ^1[0-9]{3}$"
         }
         default {
             type: static
@@ -1454,7 +1455,7 @@ page 1 (
             plsqlExpression: xxcr_rollout_pkg.is_valid_regex(:P1_AWP_SEG7_RE)
         }
         error {
-            errorMessage: Enter a valid Oracle regular expression for AWP Segment 7 (e.g. ^1[0-9]{3}$ or .*).
+            errorMessage: "Enter a valid Product Line filter (e.g. 4%, 4010, 4%, 5%, .* or ^1[0-9]{3}$ — normalized max 60 chars)."
             associatedItem: @P1_AWP_SEG7_RE
         }
         serverSideCondition {
@@ -1472,7 +1473,7 @@ page 1 (
             plsqlExpression: xxcr_rollout_pkg.is_valid_regex(:P1_NEW_SEG7_RE)
         }
         error {
-            errorMessage: Enter a valid Oracle regular expression for Product Segment 7 (e.g. ^1[0-9]{3}$ or .*).
+            errorMessage: "Enter a valid Product Line filter (e.g. 4%, 4010, 4%, 5%, .* or ^1[0-9]{3}$ — normalized max 60 chars)."
             associatedItem: @P1_NEW_SEG7_RE
         }
         serverSideCondition {
@@ -1781,7 +1782,7 @@ page 1 (
                   end if;
 
                   update xxcr_projects
-                     set filter_awp_seg7_re    = nvl(trim(:P1_AWP_SEG7_RE), '^1[0-9]{3}$'),
+                     set filter_awp_seg7_re    = xxcr_rollout_pkg.normalize_product_line_filter(:P1_AWP_SEG7_RE),
                          filter_active_months  = nvl(:P1_ACTIVE_MONTHS, 36),
                          filter_cust_name_like = trim(:P1_NAME_FILTER),
                          max_customers         = :P1_MAX_CUSTOMERS

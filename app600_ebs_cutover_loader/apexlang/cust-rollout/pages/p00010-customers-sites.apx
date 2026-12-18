@@ -1243,7 +1243,7 @@ page 10 (
         column SCOPE_CLASS (
             type: displayOnly
             heading {
-                heading: AWP Scope Class
+                heading: Product Scope
             }
             layout {
                 sequence: 45
@@ -1258,7 +1258,7 @@ page 10 (
         column SRC_OPEN_AR_AMT (
             type: displayOnly
             heading {
-                heading: Source Open AR
+                heading: Open AR (&P10_SRC_CURR.)
                 alignment: end
             }
             layout {
@@ -2785,6 +2785,20 @@ page 10 (
             )
 
             displayColumn (
+                column: @TGT_CREDIT_CHECKING
+                layout {
+                    sequence: 107
+                }
+            )
+
+            displayColumn (
+                column: @TGT_CREDIT_HOLD
+                layout {
+                    sequence: 108
+                }
+            )
+
+            displayColumn (
                 column: @TGT_ORDER_TYPE_NAME
                 layout {
                     sequence: 110
@@ -3048,7 +3062,7 @@ page 10 (
         column SCOPE_CLASS (
             type: displayOnly
             heading {
-                heading: AWP Scope Class
+                heading: Product Scope
             }
             layout {
                 sequence: 35
@@ -3108,7 +3122,7 @@ page 10 (
         column SRC_OPEN_AR_AMT (
             type: displayOnly
             heading {
-                heading: Site Use Open AR
+                heading: Site Use Open AR (&P10_SRC_CURR.)
                 alignment: end
             }
             layout {
@@ -3268,6 +3282,36 @@ page 10 (
             source {
                 databaseColumn: TGT_CREDIT_CURRENCY
                 dataType: varchar2
+            }
+        )
+
+        column TGT_CREDIT_CHECKING (
+            type: displayOnly
+            heading {
+                heading: Credit Check
+            }
+            layout {
+                sequence: 107
+            }
+            source {
+                databaseColumn: TGT_CREDIT_CHECKING
+                dataType: varchar2
+                queryOnly: true
+            }
+        )
+
+        column TGT_CREDIT_HOLD (
+            type: displayOnly
+            heading {
+                heading: Credit Hold
+            }
+            layout {
+                sequence: 108
+            }
+            source {
+                databaseColumn: TGT_CREDIT_HOLD
+                dataType: varchar2
+                queryOnly: true
             }
         )
 
@@ -3579,7 +3623,7 @@ page 10 (
         column TGT_TAX_REFERENCE (
             type: textField
             heading {
-                heading: Site Tax Ref (ABN)
+                heading: Site Tax Registration
             }
             layout {
                 sequence: 131
@@ -3872,6 +3916,20 @@ page 10 (
             )
 
             displayColumn (
+                column: @SRC_INVOICE_EMAIL
+                layout {
+                    sequence: 147
+                }
+            )
+
+            displayColumn (
+                column: @SRC_STATEMENT_EMAIL
+                layout {
+                    sequence: 148
+                }
+            )
+
+            displayColumn (
                 column: @ADDR_CHANGED_YN
                 layout {
                     sequence: 150
@@ -4043,10 +4101,40 @@ page 10 (
             }
         )
 
+        column SRC_INVOICE_EMAIL (
+            type: displayOnly
+            heading {
+                heading: Invoice Email (TX-CUS-INV)
+            }
+            layout {
+                sequence: 147
+            }
+            source {
+                databaseColumn: SRC_INVOICE_EMAIL
+                dataType: varchar2
+                queryOnly: true
+            }
+        )
+
+        column SRC_STATEMENT_EMAIL (
+            type: displayOnly
+            heading {
+                heading: Statement Email (TX-CUS-STM)
+            }
+            layout {
+                sequence: 148
+            }
+            source {
+                databaseColumn: SRC_STATEMENT_EMAIL
+                dataType: varchar2
+                queryOnly: true
+            }
+        )
+
         column SRC_OPEN_AR_AMT (
             type: displayOnly
             heading {
-                heading: Site Open AR
+                heading: Site Open AR (&P10_SRC_CURR.)
                 alignment: end
             }
             layout {
@@ -4389,6 +4477,18 @@ page 10 (
         }
     )
 
+    pageItem P10_SRC_CURR (
+        type: hidden
+        layout {
+            sequence: 35
+            region: @cust-xls-status-reg
+            slot: regionBody
+        }
+        advanced {
+            warnOnUnsavedChanges: ignore
+        }
+    )
+
     pageItem P10_EXCEL_FILE (
         type: fileUpload
         label {
@@ -4586,7 +4686,7 @@ page 10 (
                         window.xxcrDownloadFile(
                           dlUrl,
                           "Generating Customer Excel Workbook (.xlsx)...",
-                          "Building 9-tab workbook with live formulas, EBS dropdowns, and validation rules...",
+                          "Building 10-tab workbook with live formulas, EBS dropdowns, delivery emails, and validation rules...",
                           "Customer_Master_Workbook.xlsx"
                         );
                       } else {
@@ -4693,6 +4793,14 @@ page 10 (
                   );
                   :P0_PROJECT_ID := l_proj_id;
                   if l_proj_id is not null then
+                    :P10_SRC_CURR := 'Ledger';
+                    for r_c in (
+                      select nvl(src_currency_code, 'Ledger') as src_curr
+                        from xxcr_projects
+                       where project_id = l_proj_id
+                    ) loop
+                      :P10_SRC_CURR := r_c.src_curr;
+                    end loop;
                     :P10_CUST_XLS_NOTICE := xxcr_rollout_pkg.workbook_checkout_status(l_proj_id, 'CUST');
                     :P10_CUST_XLS_WARN   := xxcr_rollout_pkg.workbook_other_user_warning(l_proj_id, 'CUST');
                     :P10_CUST_DL_URL     := apex_page.get_url(
@@ -4702,6 +4810,7 @@ page 10 (
                       p_values  => to_char(l_proj_id)
                     );
                   else
+                    :P10_SRC_CURR        := 'Ledger';
                     :P10_CUST_XLS_NOTICE := null;
                     :P10_CUST_XLS_WARN   := null;
                     :P10_CUST_DL_URL     := null;
