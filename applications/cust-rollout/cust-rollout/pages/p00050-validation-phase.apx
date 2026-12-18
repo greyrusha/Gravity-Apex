@@ -72,10 +72,30 @@ page 50 (
             ]
         }
         enableUsersTo {
-            download: false
+            download: true
+        }
+        download {
+            formats: [
+                csv
+                excel
+                html
+            ]
+            sendAsEmail: false
         }
         advanced {
             savedReportMappingIdentifier: 60005001
+        }
+        componentAdvanced {
+            initJavaScriptFunction:
+                ```javascript-browser
+                function(config) {
+                    config.defaultGridViewOptions = Object.assign({}, config.defaultGridViewOptions, {
+                        selectCells: true,
+                        copyToClipboard: true
+                    });
+                    return config;
+                }
+                ```
         }
 
         savedReport 60005002 (
@@ -127,6 +147,13 @@ page 50 (
                 column: @ENTITY_LEVEL
                 layout {
                     sequence: 60
+                }
+            )
+
+            displayColumn (
+                column: @STG_ROW_ID
+                layout {
+                    sequence: 65
                 }
             )
 
@@ -355,6 +382,23 @@ page 50 (
             }
         )
 
+        column STG_ROW_ID (
+            type: displayOnly
+            heading {
+                heading: Stg Row ID
+                alignment: end
+            }
+            layout {
+                sequence: 65
+                columnAlignment: end
+            }
+            source {
+                databaseColumn: STG_ROW_ID
+                dataType: number
+                queryOnly: true
+            }
+        )
+
         column SUGGESTED_FIX (
             type: displayOnly
             heading {
@@ -470,6 +514,86 @@ page 50 (
         }
     )
 
+    button btn-exclude-val313 (
+        buttonName: EXCLUDE_VAL313
+        label: Exclude Pre-Existing Target-OU Records (VAL-313)
+        layout {
+            sequence: 15
+            region: @buttons
+            slot: edit
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-ban
+        }
+        behavior {
+            action: definedByDynamicAction
+        }
+        security {
+            authorizationScheme: @can-edit-data
+        }
+        serverSideCondition {
+            type: rowsReturned
+            sqlQuery:
+                ```sql
+                select 1
+                  from xxcr_val_errors e
+                 where e.project_id = xxcr_security_pkg.resolve_active_project(
+                         to_number(:P0_PROJECT_ID default null on conversion error)
+                       )
+                   and e.error_code = 'VAL-313'
+                   and e.severity = 'ERROR'
+                   and e.column_name in ('TARGET_OU_SITE_USE', 'TARGET_OU_SITE')
+                ```
+        }
+    )
+
+    dynamicAction da-confirm-exclude-val313 (
+        name: Confirm Mass Exclusion of Pre-Existing Target-OU Records
+        execution {
+            sequence: 10
+        }
+        when {
+            event: click
+            selectionType: button
+            button: @btn-exclude-val313
+        }
+
+        action confirm-exclude-val313 (
+            name: Confirm VAL-313 Mass Exclusion
+            action: confirm
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+            settings {
+                title: Exclude Pre-Existing Target-OU Records (VAL-313)?
+                message: This sets Include = N on all site uses (and inactive sites) that already exist in the Target Business Unit (VAL-313), cascades exclusions to their child credit/payment rows and any parent sites or customers with nothing left to create, advances Snapshot Revision, and re-checks all errors. You can re-include any row later in Excel. Proceed?
+                style: warning
+                confirmLabel: Exclude Pre-Existing Records
+                cancelLabel: Cancel
+            }
+        )
+
+        action submit-exclude-val313 (
+            name: Submit EXCLUDE_VAL313
+            action: submitPage
+            execution {
+                sequence: 20
+                fireOnInit: false
+            }
+            settings {
+                requestButtonName: EXCLUDE_VAL313
+                showProcessing: true
+            }
+        )
+
+    )
+
     process init-active-project-p50 (
         name: Resolve Active Conversion Project
         type: executeCode
@@ -504,12 +628,16 @@ page 50 (
                   l_proj_id number := xxcr_security_pkg.resolve_active_project(
                     to_number(:P0_PROJECT_ID default null on conversion error)
                   );
-                  l_acked   number := 0;
-                  l_skipped number := 0;
-                  l_ovr_yn  varchar2(1) := case
-                                             when xxcr_security_pkg.is_admin then nvl(:P50_ADMIN_OVERRIDE_YN, 'N')
-                                             else 'N'
-                                           end;
+                  l_acked     number := 0;
+                  l_skipped   number := 0;
+                  l_excl_su   number := 0;
+                  l_excl_site number := 0;
+                  l_excl_cust number := 0;
+                  l_cascaded  number := 0;
+                  l_ovr_yn    varchar2(1) := case
+                                               when xxcr_security_pkg.is_admin then nvl(:P50_ADMIN_OVERRIDE_YN, 'N')
+                                               else 'N'
+                                             end;
                 begin
                   if l_proj_id is not null then
                     if :REQUEST = 'ACK_ALL_WARNINGS' and xxcr_security_pkg.can_approve_finance(l_proj_id) then
@@ -527,6 +655,24 @@ page 50 (
                       else
                         apex_application.g_print_success_message :=
                           'Approved all ' || l_acked || ' warning(s) for this project.';
+                      end if;
+                    elsif :REQUEST = 'EXCLUDE_VAL313' and xxcr_security_pkg.can_edit_data(l_proj_id) then
+                      xxcr_rollout_pkg.exclude_target_ou_existing(
+                        p_project_id        => l_proj_id,
+                        p_excl_site_use_cnt => l_excl_su,
+                        p_excl_site_cnt     => l_excl_site,
+                        p_excl_cust_cnt     => l_excl_cust,
+                        p_cascaded_cnt      => l_cascaded
+                      );
+                      if (l_excl_su + l_excl_site + l_excl_cust) > 0 then
+                        apex_application.g_print_success_message :=
+                          'Excluded ' || l_excl_su || ' pre-existing Target-OU site use(s), '
+                          || l_excl_site || ' site(s), and ' || l_excl_cust || ' customer(s) with nothing left to create'
+                          || case when l_cascaded > 0 then ' (plus ' || l_cascaded || ' child row(s))' end
+                          || ', and refreshed all error checks.';
+                      else
+                        apex_application.g_print_success_message :=
+                          'No pre-existing Target-OU site or site-use conflicts (VAL-313) were found to exclude.';
                       end if;
                     elsif :REQUEST = 'REVALIDATE' and xxcr_security_pkg.can_edit_or_approve(l_proj_id) then
                       xxcr_rollout_pkg.validate_project(l_proj_id);

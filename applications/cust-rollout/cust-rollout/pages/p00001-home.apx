@@ -80,6 +80,18 @@ page 1 (
                 ```sql
                 select p.project_id,
                        case when p.project_id = :P0_PROJECT_ID then '★ ' || p.project_code || ' (' || p.status || ')' else p.project_code || ' (' || p.status || ')' end as project_code,
+                       case
+                         when p.extracted_db_link_name is not null
+                              and xxcr_rollout_pkg.normalize_db_link(p.extracted_db_link_name)
+                                  <> xxcr_rollout_pkg.normalize_db_link(nvl(p.db_link_name, 'ADG'))
+                           then xxcr_rollout_pkg.ebs_instance_code(p.extracted_db_link_name)
+                                || ' -> ' || xxcr_rollout_pkg.ebs_instance_code(p.db_link_name) || ' (Reload Needed)'
+                         when p.extracted_db_link_name is not null
+                           then xxcr_rollout_pkg.ebs_instance_code(p.extracted_db_link_name)
+                                || ' (@' || xxcr_rollout_pkg.normalize_db_link(p.extracted_db_link_name) || ')'
+                         else xxcr_rollout_pkg.ebs_instance_code(nvl(p.db_link_name, 'TMS'))
+                              || ' (Not Loaded Yet)'
+                       end as ebs_instance,
                        p.src_ou_name || ' (' || p.src_org_id || ')' as source_operating_unit,
                        nvl(p.tgt_legal_entity_name, 'TBD (Not Set)') as target_legal_entity,
                        case when p.tgt_ledger_name is not null then p.tgt_ledger_name || ' (' || p.tgt_currency_code || ')' else 'TBD (Not Set)' end as target_ledger,
@@ -132,6 +144,18 @@ page 1 (
         advanced {
             savedReportMappingIdentifier: 60000101
         }
+        componentAdvanced {
+            initJavaScriptFunction:
+                ```javascript-browser
+                function(config) {
+                    config.defaultGridViewOptions = Object.assign({}, config.defaultGridViewOptions, {
+                        selectCells: true,
+                        copyToClipboard: true
+                    });
+                    return config;
+                }
+                ```
+        }
 
         savedReport 60000102 (
             visibility: primary
@@ -154,6 +178,13 @@ page 1 (
                 column: @PROJECT_CODE
                 layout {
                     sequence: 10
+                }
+            )
+
+            displayColumn (
+                column: @EBS_INSTANCE
+                layout {
+                    sequence: 15
                 }
             )
 
@@ -356,6 +387,20 @@ page 1 (
             }
             source {
                 databaseColumn: PROJECT_CODE
+                dataType: varchar2
+            }
+        )
+
+        column EBS_INSTANCE (
+            type: textField
+            heading {
+                heading: EBS Instance
+            }
+            layout {
+                sequence: 25
+            }
+            source {
+                databaseColumn: EBS_INSTANCE
                 dataType: varchar2
             }
         )
@@ -665,6 +710,44 @@ page 1 (
         }
     )
 
+    pageItem P1_NEW_DB_LINK (
+        type: selectList
+        label {
+            label: EBS Instance
+        }
+        lov {
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select i.d, i.r
+                  from (
+                    select 'TTRXI — Test / UAT (Weekly Prod Clone)' as d, 'TMS' as r, 1 as display_order from dual
+                    union all
+                    select 'DTRXI4 — Dev (Monthly Prod Clone)', 'TMS_DTRXI4', 2 from dual
+                    union all
+                    select 'PTRXI — Production (@ADG Read-Only)', 'ADG', 3 from dual
+                  ) i
+                 order by i.display_order
+                ```
+            displayExtraValues: false
+            displayNullValue: false
+        }
+        layout {
+            sequence: 35
+            region: @create-project-reg
+            slot: regionBody
+            columnSpan: 6
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        default {
+            type: static
+            staticValue: TMS
+        }
+    )
+
     pageItem P1_NEW_SRC_ORG_ID (
         type: selectList
         label {
@@ -677,9 +760,15 @@ page 1 (
                 select operating_unit_name || ' (OU ' || org_id || ' | Ledger: ' || ledger_name || ' | ' || currency_code || ')' as d,
                        org_id as r
                   from xxcr_ebs_ou_cache
+                 where db_link_name = xxcr_rollout_pkg.normalize_db_link(nvl(:P1_NEW_DB_LINK, 'TMS'))
                  order by operating_unit_name
                 ```
             nullDisplayValue: — Select Source Operating Unit —
+        }
+        cascadingLov {
+            parentItems: P1_NEW_DB_LINK
+            itemsToSubmit: P1_NEW_DB_LINK
+            parentRequired: false
         }
         layout {
             sequence: 40
@@ -724,9 +813,15 @@ page 1 (
                 select operating_unit_name || ' (OU ' || org_id || ' | LE: ' || legal_entity_name || ' | Ledger: ' || ledger_name || ')' as d,
                        org_id as r
                   from xxcr_ebs_ou_cache
+                 where db_link_name = xxcr_rollout_pkg.normalize_db_link(nvl(:P1_NEW_DB_LINK, 'TMS'))
                  order by operating_unit_name
                 ```
             nullDisplayValue: — Not Set Yet (Will Pick Later) —
+        }
+        cascadingLov {
+            parentItems: P1_NEW_DB_LINK
+            itemsToSubmit: P1_NEW_DB_LINK
+            parentRequired: false
         }
         layout {
             sequence: 50
@@ -750,10 +845,47 @@ page 1 (
         }
     )
 
+    pageItem P1_DB_LINK_NAME (
+        type: selectList
+        label {
+            label: EBS Instance (Set on Project)
+        }
+        lov {
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select i.d, i.r
+                  from (
+                    select 'TTRXI — Test / UAT (Weekly Prod Clone)' as d, 'TMS' as r, 1 as display_order from dual
+                    union all
+                    select 'DTRXI4 — Dev (Monthly Prod Clone)', 'TMS_DTRXI4', 2 from dual
+                    union all
+                    select 'PTRXI — Production (@ADG Read-Only)', 'ADG', 3 from dual
+                  ) i
+                 order by i.display_order
+                ```
+            displayExtraValues: false
+            displayNullValue: false
+        }
+        layout {
+            sequence: 15
+            region: @extract-config
+            slot: regionBody
+            columnSpan: 6
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        readOnly {
+            type: always
+        }
+    )
+
     pageItem P1_SRC_ORG_ID (
         type: selectList
         label {
-            label: Copy Customers From (Source Business Unit)
+            label: Copy Customers From (Source Business Unit — Set on Project)
         }
         lov {
             type: sqlQuery
@@ -762,8 +894,10 @@ page 1 (
                 select operating_unit_name || ' (OU ' || org_id || ' | Ledger: ' || ledger_name || ' | ' || currency_code || ')' as d,
                        org_id as r
                   from xxcr_ebs_ou_cache
+                 where db_link_name = xxcr_rollout_pkg.normalize_db_link(nvl(:P1_DB_LINK_NAME, 'TMS'))
                  order by operating_unit_name
                 ```
+            displayExtraValues: true
             displayNullValue: false
         }
         layout {
@@ -775,6 +909,9 @@ page 1 (
         appearance {
             template: @/required-floating
             templateOptions: #DEFAULT#
+        }
+        readOnly {
+            type: always
         }
     )
 
@@ -818,6 +955,30 @@ page 1 (
         appearance {
             template: @/optional-above
             templateOptions: #DEFAULT#
+        }
+    )
+
+    button btn-refresh-new-ebs-cache (
+        buttonName: REFRESH_NEW_EBS_CACHE
+        label: Refresh Business Units (Selected Instance)
+        layout {
+            sequence: 5
+            region: @create-project-reg
+            slot: edit
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-cloud
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+        security {
+            authorizationScheme: @rollout-admin
         }
     )
 
@@ -876,7 +1037,7 @@ page 1 (
 
     button btn-refresh-ebs-cache (
         buttonName: REFRESH_EBS_CACHE
-        label: Update Business Unit List
+        label: Refresh Business Units (Project Instance)
         layout {
             sequence: 10
             region: @extract-config
@@ -1028,6 +1189,7 @@ page 1 (
             action: submitPage
             settings {
                 requestButtonName: EXTRACT_ADG
+                showProcessing: true
             }
             execution {
                 sequence: 20
@@ -1067,6 +1229,7 @@ page 1 (
             action: submitPage
             settings {
                 requestButtonName: CATCHUP_ADG
+                showProcessing: true
             }
             execution {
                 sequence: 20
@@ -1106,6 +1269,7 @@ page 1 (
             action: submitPage
             settings {
                 requestButtonName: CLEAR_EXTRACT
+                showProcessing: true
             }
             execution {
                 sequence: 20
@@ -1145,10 +1309,65 @@ page 1 (
             action: submitPage
             settings {
                 requestButtonName: DELETE_PROJECT
+                showProcessing: true
             }
             execution {
                 sequence: 20
                 fireOnInit: false
+            }
+        )
+
+    )
+
+    dynamicAction da-auto-load-new-instance-lists (
+        name: Auto-Load Business Units for Selected New-Project EBS Instance
+        execution {
+            sequence: 40
+        }
+        when {
+            event: change
+            selectionType: items
+            items: P1_NEW_DB_LINK
+        }
+        security {
+            authorizationScheme: @rollout-admin
+        }
+
+        action act-ensure-new-instance-cache (
+            name: Load EBS Business Unit & LOV Cache for Selected Instance If Missing
+            action: executeServerSideCode
+            settings {
+                showProcessing: true
+                language: plsql
+                plsqlCode:
+                    ```plsql
+                    begin
+                      if xxcr_security_pkg.is_admin then
+                        xxcr_rollout_pkg.ensure_ebs_caches(
+                          xxcr_rollout_pkg.normalize_db_link(nvl(:P1_NEW_DB_LINK, 'TMS'))
+                        );
+                      end if;
+                    end;
+                    ```
+                itemsToSubmit: P1_NEW_DB_LINK
+            }
+            execution {
+                sequence: 10
+                fireOnInit: true
+                waitForResult: true
+            }
+        )
+
+        action act-refresh-new-ou-lovs (
+            name: Refresh New-Project Business Unit Lists
+            action: refresh
+            affectedElements {
+                selectionType: items
+                items: P1_NEW_SRC_ORG_ID,P1_NEW_TGT_ORG_ID
+            }
+            execution {
+                sequence: 20
+                fireOnInit: true
             }
         )
 
@@ -1279,7 +1498,8 @@ page 1 (
                     p_tgt_bsv        => :P1_NEW_TGT_BSV,
                     p_awp_seg7_re    => nvl(trim(:P1_NEW_SEG7_RE), '^1[0-9]{3}$'),
                     p_active_months  => 36,
-                    p_new_project_id => l_new_id
+                    p_new_project_id => l_new_id,
+                    p_db_link_name   => nvl(:P1_NEW_DB_LINK, 'TMS')
                   );
                   :P0_PROJECT_ID   := l_new_id;
                   :P1_PROJECT_ID   := l_new_id;
@@ -1307,16 +1527,26 @@ page 1 (
     )
 
     process run-refresh-ebs-cache (
-        name: Refresh EBS Operating Units & Reference LOV Cache from @ADG
+        name: Refresh EBS Operating Units & Reference LOV Cache
         type: executeCode
         source {
             plsqlCode:
                 ```plsql
                 declare
                   l_running pls_integer := 0;
+                  l_link    varchar2(128) := xxcr_rollout_pkg.normalize_db_link(
+                    case
+                      when :REQUEST = 'REFRESH_NEW_EBS_CACHE' then nvl(:P1_NEW_DB_LINK, 'TMS')
+                      else nvl(:P1_DB_LINK_NAME, 'TMS')
+                    end
+                  );
                   l_ou_cnt  number := 0;
                   l_lov_cnt number := 0;
                 begin
+                  if :REQUEST not in ('REFRESH_EBS_CACHE', 'REFRESH_NEW_EBS_CACHE') then
+                    return;
+                  end if;
+
                   select count(*)
                     into l_running
                     from user_scheduler_jobs
@@ -1326,13 +1556,14 @@ page 1 (
                     raise_application_error(-20555, 'A background EBS data load is currently running. Wait for it to finish before updating the Business Unit list.');
                   end if;
 
-                  xxcr_rollout_pkg.refresh_ou_cache;
-                  xxcr_rollout_pkg.refresh_ebs_ref_lovs;
+                  xxcr_rollout_pkg.refresh_ou_cache(p_db_link_name => l_link);
+                  xxcr_rollout_pkg.refresh_ebs_ref_lovs(p_db_link_name => l_link);
 
-                  select count(*) into l_ou_cnt from xxcr_ebs_ou_cache;
-                  select count(*) into l_lov_cnt from xxcr_ebs_ref_lovs;
+                  select count(*) into l_ou_cnt from xxcr_ebs_ou_cache where db_link_name = l_link;
+                  select count(*) into l_lov_cnt from xxcr_ebs_ref_lovs where db_link_name = l_link;
                   apex_application.g_print_success_message :=
-                    'Updated EBS lists: ' || to_char(l_ou_cnt, 'FM999G999')
+                    'Updated EBS lists from ' || xxcr_rollout_pkg.ebs_instance_code(l_link)
+                    || ': ' || to_char(l_ou_cnt, 'FM999G999')
                     || ' active Business Units and ' || to_char(l_lov_cnt, 'FM999G999')
                     || ' dropdown values ready.';
                 end;
@@ -1345,7 +1576,8 @@ page 1 (
             executionMappingIdentifier: 60000119
         }
         serverSideCondition {
-            whenButtonPressed: @btn-refresh-ebs-cache
+            type: requestIsContainedInValue
+            value: REFRESH_EBS_CACHE,REFRESH_NEW_EBS_CACHE
         }
         security {
             authorizationScheme: @rollout-admin
@@ -1372,20 +1604,31 @@ page 1 (
                   :P0_PROJECT_ID       := l_active_id;
                   :P1_PROJECT_ID       := l_active_id;
                   :P1_FORCE_DISCARD_YN := 'N';
+                  :P1_NEW_DB_LINK      := nvl(:P1_NEW_DB_LINK, 'TMS');
 
                   if l_active_id is not null then
-                    for r in (
+                    for l_proj in (
                       select src_org_id, filter_awp_seg7_re,
-                             filter_active_months, filter_cust_name_like, max_customers
+                             filter_active_months, filter_cust_name_like, max_customers, db_link_name
                         from xxcr_projects
                        where project_id = l_active_id
                     ) loop
-                      :P1_SRC_ORG_ID    := r.src_org_id;
-                      :P1_AWP_SEG7_RE   := nvl(r.filter_awp_seg7_re, '^1[0-9]{3}$');
-                      :P1_ACTIVE_MONTHS := r.filter_active_months;
-                      :P1_NAME_FILTER   := r.filter_cust_name_like;
-                      :P1_MAX_CUSTOMERS := r.max_customers;
+                      :P1_SRC_ORG_ID    := l_proj.src_org_id;
+                      :P1_AWP_SEG7_RE   := nvl(l_proj.filter_awp_seg7_re, '^1[0-9]{3}$');
+                      :P1_ACTIVE_MONTHS := l_proj.filter_active_months;
+                      :P1_NAME_FILTER   := l_proj.filter_cust_name_like;
+                      :P1_MAX_CUSTOMERS := l_proj.max_customers;
+                      :P1_DB_LINK_NAME  := nvl(l_proj.db_link_name, 'ADG');
                     end loop;
+
+                    if xxcr_security_pkg.is_admin or xxcr_security_pkg.can_admin_project(l_active_id) then
+                      begin
+                        xxcr_rollout_pkg.ensure_ebs_caches(xxcr_rollout_pkg.normalize_db_link(:P1_DB_LINK_NAME));
+                      exception
+                        when others then
+                          apex_debug.warn('XXCR ensure_ebs_caches failed for %s: %s', :P1_DB_LINK_NAME, sqlerrm);
+                      end;
+                    end if;
 
                     xxcr_rollout_pkg.get_project_work_counts(
                       p_project_id  => l_active_id,
@@ -1414,6 +1657,7 @@ page 1 (
                   else
                     :P1_WORK_SUMMARY := 'No active project yet — click "+ Create a New Project" below to get started.';
                     :P1_EXTRACT_STATUS := null;
+                    :P1_DB_LINK_NAME   := 'TMS';
                   end if;
                 end;
                 ```
@@ -1428,56 +1672,36 @@ page 1 (
     )
 
     process run-adg-extract (
-        name: Save Scope & Extract Customers from @ADG
+        name: Save Scope & Extract Customers from EBS
         type: executeCode
         source {
             plsqlCode:
                 ```plsql
                 declare
-                  l_proj_id     number := xxcr_security_pkg.resolve_active_project(
+                  l_proj_id number := xxcr_security_pkg.resolve_active_project(
                     to_number(:P0_PROJECT_ID default null on conversion error)
                   );
-                  l_mod_cnt     number := 0;
-                  l_dup_res_cnt number := 0;
-                  l_ack_cnt     number := 0;
+                  l_src_org_id   xxcr_projects.src_org_id%type;
+                  l_db_link_name xxcr_projects.db_link_name%type;
                 begin
                   if l_proj_id is null then
                     raise_application_error(-20545, 'Open a project first before loading customers from EBS.');
                   end if;
 
-                  if xxcr_rollout_pkg.is_extract_running(l_proj_id) = 'Y' then
-                    raise_application_error(-20555, 'A background EBS data load is already running for this project. Click "Check Status" to see when it is done.');
-                  end if;
+                  -- EBS Instance and Source Business Unit always come from the saved project definition.
+                  select p.src_org_id, p.db_link_name
+                    into l_src_org_id, l_db_link_name
+                    from xxcr_projects p
+                   where p.project_id = l_proj_id;
 
-                  -- Check re-extract work guard BEFORE mutating project settings or queueing background job
-                  xxcr_rollout_pkg.get_project_work_counts(
-                    p_project_id  => l_proj_id,
-                    p_mod_cnt     => l_mod_cnt,
-                    p_dup_res_cnt => l_dup_res_cnt,
-                    p_ack_cnt     => l_ack_cnt
-                  );
-                  if upper(trim(nvl(:P1_FORCE_DISCARD_YN, 'N'))) <> 'Y'
-                     and (l_mod_cnt + l_dup_res_cnt + l_ack_cnt) > 0 then
-                    raise_application_error(
-                      -20530,
-                      'Data Load Blocked: This project has saved work ('
-                      || l_mod_cnt || ' edited row(s), '
-                      || l_dup_res_cnt || ' duplicate choice(s), '
-                      || l_ack_cnt || ' approved warning(s)). '
-                      || 'Switch "Allow Erasing Existing Work?" to Yes first.'
-                    );
-                  end if;
-
-                  update xxcr_projects
-                     set src_org_id            = :P1_SRC_ORG_ID,
-                         filter_awp_seg7_re    = nvl(trim(:P1_AWP_SEG7_RE), '^1[0-9]{3}$'),
-                         filter_active_months  = nvl(:P1_ACTIVE_MONTHS, 36),
-                         filter_cust_name_like = trim(:P1_NAME_FILTER),
-                         max_customers         = :P1_MAX_CUSTOMERS
-                   where project_id = l_proj_id;
-
-                  xxcr_rollout_pkg.start_extract_job(
+                  xxcr_rollout_pkg.prepare_and_start_extract_job(
                     p_project_id       => l_proj_id,
+                    p_src_org_id       => l_src_org_id,
+                    p_db_link_name     => l_db_link_name,
+                    p_awp_seg7_re      => nvl(trim(:P1_AWP_SEG7_RE), '^1[0-9]{3}$'),
+                    p_active_months    => nvl(to_number(:P1_ACTIVE_MONTHS), 36),
+                    p_cust_name_like   => trim(:P1_NAME_FILTER),
+                    p_max_customers    => to_number(:P1_MAX_CUSTOMERS),
                     p_force_discard_yn => nvl(:P1_FORCE_DISCARD_YN, 'N')
                   );
                   :P1_FORCE_DISCARD_YN := 'N';
@@ -1488,7 +1712,7 @@ page 1 (
             sequence: 10
         }
         successMessage {
-            successMessage: Data load started in the background! You can keep working or click "Check Status" in a minute to see when it is ready.
+            successMessage: Data load started in the background! Live progress updates automatically at the top of this page and refreshes when ready.
         }
         advanced {
             executionMappingIdentifier: 60000112
@@ -1512,8 +1736,9 @@ page 1 (
                   l_proj_id     number := xxcr_security_pkg.resolve_active_project(
                     to_number(:P0_PROJECT_ID default null on conversion error)
                   );
-                  l_src_org_id  number;
-                  l_cust_cnt    number := 0;
+                  l_src_org_id   number;
+                  l_db_link_name varchar2(128);
+                  l_cust_cnt     number := 0;
                 begin
                   if l_proj_id is null then
                     raise_application_error(-20545, 'Open a project first before pulling new customers from EBS.');
@@ -1523,10 +1748,18 @@ page 1 (
                     raise_application_error(-20555, 'A background EBS data load is already running for this project. Click "Check Status" to see when it is done.');
                   end if;
 
-                  select src_org_id
-                    into l_src_org_id
+                  select src_org_id, db_link_name
+                    into l_src_org_id, l_db_link_name
                     from xxcr_projects
                    where project_id = l_proj_id;
+
+                  if :P1_DB_LINK_NAME is not null
+                     and xxcr_rollout_pkg.normalize_db_link(:P1_DB_LINK_NAME) <> xxcr_rollout_pkg.normalize_db_link(nvl(l_db_link_name, 'ADG')) then
+                    raise_application_error(
+                      -20533,
+                      'Cannot change the EBS Instance during a Catch-Up load. Create a new project or run a full "Load Customers from EBS" to switch EBS instances.'
+                    );
+                  end if;
 
                   if :P1_SRC_ORG_ID is not null and to_number(:P1_SRC_ORG_ID) <> l_src_org_id then
                     raise_application_error(
@@ -1563,7 +1796,7 @@ page 1 (
             sequence: 11
         }
         successMessage {
-            successMessage: Catch-Up load started in the background! All of your saved work is safe. Click "Check Status" in a minute to see how many new customers were added.
+            successMessage: Catch-Up load started in the background! All of your saved work is safe — live progress updates automatically at the top of this page.
         }
         advanced {
             executionMappingIdentifier: 60000120
@@ -1667,6 +1900,31 @@ page 1 (
         }
         security {
             authorizationScheme: @rollout-admin
+        }
+    )
+
+    process poll-bg-status-p1 (
+        name: POLL_BG_STATUS
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                begin
+                  xxcr_rollout_pkg.write_bg_status_json(
+                    p_project_id => xxcr_security_pkg.resolve_active_project(
+                      to_number(:P0_PROJECT_ID default null on conversion error)
+                    ),
+                    p_page_id    => 1
+                  );
+                end;
+                ```
+        }
+        execution {
+            sequence: 90
+            point: ajaxCallback
+        }
+        security {
+            authorizationScheme: @can-view-project
         }
     )
 

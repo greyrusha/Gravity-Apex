@@ -109,6 +109,15 @@ page 5 (
         }
     )
 
+    pageItem P5_LOADED_PROJECT_ID (
+        type: hidden
+        layout {
+            sequence: 5
+            region: @target-scope-reg
+            slot: regionBody
+        }
+    )
+
     pageItem P5_TGT_ORG_ID (
         type: selectList
         label {
@@ -121,6 +130,9 @@ page 5 (
                 select operating_unit_name || ' (OU ' || org_id || ' | LE: ' || legal_entity_name || ' | Ledger: ' || ledger_name || ')' as d,
                        org_id as r
                   from xxcr_ebs_ou_cache
+                 where db_link_name = xxcr_rollout_pkg.active_project_db_link(
+                   to_number(:P0_PROJECT_ID default null on conversion error)
+                 )
                  order by operating_unit_name
                 ```
             nullDisplayValue: — Not Set Yet (Will Pick Later) —
@@ -411,6 +423,18 @@ page 5 (
                   );
                   :P0_PROJECT_ID := l_active_id;
 
+                  if nvl(:P5_LOADED_PROJECT_ID, '-1') <> nvl(to_char(l_active_id), '-1') then
+                    :P5_BULK_BSV          := null;
+                    :P5_BULK_PAYMENT_TERM := null;
+                    :P5_BULK_WAREHOUSE    := null;
+                    :P5_BULK_ORDER_TYPE   := null;
+                    :P5_BULK_PRICE_LIST   := null;
+                    :P5_BULK_TAX_CODE     := null;
+                    :P5_TGT_ORG_ID        := null;
+                    :P5_TGT_BSV           := null;
+                  end if;
+                  :P5_LOADED_PROJECT_ID := to_char(l_active_id);
+
                   for r in (
                     select tgt_org_id, tgt_bsv
                       from xxcr_projects
@@ -446,7 +470,7 @@ page 5 (
                     raise_application_error(-20545, 'Select an authorized active conversion project first.');
                   end if;
                   if xxcr_rollout_pkg.is_extract_running(l_proj_id) = 'Y' then
-                    raise_application_error(-20555, 'A background @ADG extract is currently running for this project. Wait for extraction to finish before updating target scope.');
+                    raise_application_error(-20555, 'A background EBS extract is currently running for this project. Wait for extraction to finish before updating target scope.');
                   end if;
                   xxcr_rollout_pkg.update_target_scope(
                     p_project_id => l_proj_id,
@@ -488,7 +512,7 @@ page 5 (
                     raise_application_error(-20545, 'Select an authorized active conversion project first.');
                   end if;
                   if xxcr_rollout_pkg.is_extract_running(l_proj_id) = 'Y' then
-                    raise_application_error(-20555, 'A background @ADG extract is currently running for this project. Wait for extraction to finish before applying GL BSV remap.');
+                    raise_application_error(-20555, 'A background EBS extract is currently running for this project. Wait for extraction to finish before applying GL BSV remap.');
                   end if;
                   if trim(:P5_BULK_BSV) is not null then
                     xxcr_rollout_pkg.bulk_manipulate_data(
@@ -533,7 +557,7 @@ page 5 (
                     raise_application_error(-20545, 'Select an authorized active conversion project first.');
                   end if;
                   if xxcr_rollout_pkg.is_extract_running(l_proj_id) = 'Y' then
-                    raise_application_error(-20555, 'A background @ADG extract is currently running for this project. Wait for extraction to finish before applying bulk operational defaults.');
+                    raise_application_error(-20555, 'A background EBS extract is currently running for this project. Wait for extraction to finish before applying bulk operational defaults.');
                   end if;
                   xxcr_rollout_pkg.bulk_manipulate_data(
                     p_project_id     => l_proj_id,

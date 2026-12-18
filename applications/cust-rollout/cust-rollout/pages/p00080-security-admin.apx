@@ -76,6 +76,18 @@ page 80 (
         advanced {
             savedReportMappingIdentifier: 60008005
         }
+        componentAdvanced {
+            initJavaScriptFunction:
+                ```javascript-browser
+                function(config) {
+                    config.defaultGridViewOptions = Object.assign({}, config.defaultGridViewOptions, {
+                        selectCells: true,
+                        copyToClipboard: true
+                    });
+                    return config;
+                }
+                ```
+        }
 
         savedReport 60008006 (
             visibility: primary
@@ -343,6 +355,18 @@ page 80 (
         }
         advanced {
             savedReportMappingIdentifier: 60008003
+        }
+        componentAdvanced {
+            initJavaScriptFunction:
+                ```javascript-browser
+                function(config) {
+                    config.defaultGridViewOptions = Object.assign({}, config.defaultGridViewOptions, {
+                        selectCells: true,
+                        copyToClipboard: true
+                    });
+                    return config;
+                }
+                ```
         }
 
         savedReport 60008004 (
@@ -931,6 +955,18 @@ page 80 (
         }
         advanced {
             savedReportMappingIdentifier: 60008001
+        }
+        componentAdvanced {
+            initJavaScriptFunction:
+                ```javascript-browser
+                function(config) {
+                    config.defaultGridViewOptions = Object.assign({}, config.defaultGridViewOptions, {
+                        selectCells: true,
+                        copyToClipboard: true
+                    });
+                    return config;
+                }
+                ```
         }
 
         savedReport 60008002 (

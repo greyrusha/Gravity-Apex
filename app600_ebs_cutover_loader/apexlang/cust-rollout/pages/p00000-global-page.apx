@@ -1,0 +1,605 @@
+page 0 (
+    name: Global Page
+
+    region global-project-bar (
+        name: Current Project & Your Role
+        title: Current Project & Your Role
+        type: staticContent
+        source {
+            htmlCode:
+                ```html
+                <style>
+                  #xxcr-working-overlay {
+                    position: fixed;
+                    inset: 0;
+                    z-index: 20000;
+                    display: none;
+                    align-items: center;
+                    justify-content: center;
+                    background: rgba(15, 23, 42, 0.56);
+                    backdrop-filter: blur(2px);
+                  }
+                  #xxcr-working-overlay.is-visible {
+                    display: flex;
+                  }
+                  .xxcr-work-card {
+                    width: min(460px, 92vw);
+                    background: #ffffff;
+                    color: #1f2937;
+                    border-radius: 10px;
+                    border-top: 4px solid #1b365d;
+                    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.28);
+                    padding: 22px 24px 18px;
+                    font-family: inherit;
+                  }
+                  .xxcr-work-head {
+                    display: flex;
+                    align-items: center;
+                    gap: 12px;
+                    margin-bottom: 10px;
+                  }
+                  .xxcr-work-spin {
+                    width: 24px;
+                    height: 24px;
+                    border: 3px solid #dbeafe;
+                    border-top-color: #174ea6;
+                    border-radius: 50%;
+                    flex-shrink: 0;
+                    animation: xxcr-spin 0.85s linear infinite;
+                  }
+                  .xxcr-work-title {
+                    font-size: 16px;
+                    font-weight: 700;
+                    color: #1b365d;
+                    line-height: 1.3;
+                  }
+                  .xxcr-work-detail {
+                    font-size: 13.5px;
+                    color: #374151;
+                    line-height: 1.5;
+                    margin: 0 0 14px;
+                  }
+                  .xxcr-work-bar {
+                    position: relative;
+                    height: 6px;
+                    border-radius: 999px;
+                    background: #e5e7eb;
+                    overflow: hidden;
+                    margin-bottom: 12px;
+                  }
+                  .xxcr-work-bar::after {
+                    content: "";
+                    position: absolute;
+                    top: 0;
+                    left: -40%;
+                    width: 40%;
+                    height: 100%;
+                    border-radius: 999px;
+                    background: linear-gradient(90deg, #174ea6, #3b82f6);
+                    animation: xxcr-indet 1.35s ease-in-out infinite;
+                  }
+                  .xxcr-work-foot {
+                    display: flex;
+                    align-items: center;
+                    justify-content: space-between;
+                    gap: 10px;
+                    font-size: 12.5px;
+                    color: #4b5563;
+                  }
+                  .xxcr-work-timer {
+                    font-variant-numeric: tabular-nums;
+                    font-weight: 700;
+                    color: #1b365d;
+                  }
+                  .xxcr-work-dismiss {
+                    display: none;
+                    background: none;
+                    border: none;
+                    color: #174ea6;
+                    text-decoration: underline;
+                    cursor: pointer;
+                    font-size: 12px;
+                    padding: 0;
+                  }
+                  #xxcr-live-bg-banner {
+                    display: none;
+                    margin: 0 0 12px;
+                    padding: 12px 16px;
+                    border-radius: 8px;
+                    border: 1px solid #93c5fd;
+                    border-left: 5px solid #174ea6;
+                    background: #eff6ff;
+                    color: #1e3a8a;
+                    box-shadow: 0 2px 6px rgba(23, 78, 166, 0.08);
+                  }
+                  #xxcr-live-bg-banner.is-visible {
+                    display: flex;
+                    align-items: center;
+                    justify-content: space-between;
+                    gap: 14px;
+                    flex-wrap: wrap;
+                  }
+                  .xxcr-bg-left {
+                    display: flex;
+                    align-items: center;
+                    gap: 12px;
+                    min-width: 240px;
+                    flex: 1 1 auto;
+                  }
+                  .xxcr-bg-dot {
+                    width: 12px;
+                    height: 12px;
+                    border-radius: 50%;
+                    background: #174ea6;
+                    flex-shrink: 0;
+                    animation: xxcr-pulse 1.3s ease-in-out infinite;
+                  }
+                  .xxcr-bg-title {
+                    font-weight: 700;
+                    font-size: 14px;
+                    color: #1b365d;
+                  }
+                  .xxcr-bg-step {
+                    font-size: 13px;
+                    color: #1e40af;
+                    margin-top: 2px;
+                  }
+                  .xxcr-bg-right {
+                    text-align: right;
+                    font-size: 12.5px;
+                    color: #1e3a8a;
+                    white-space: nowrap;
+                  }
+                  .xxcr-bg-elapsed {
+                    font-variant-numeric: tabular-nums;
+                    font-weight: 700;
+                    font-size: 13.5px;
+                  }
+                  @keyframes xxcr-spin { to { transform: rotate(360deg); } }
+                  @keyframes xxcr-indet { 0% { left: -40%; } 100% { left: 100%; } }
+                  @keyframes xxcr-pulse {
+                    0%, 100% { transform: scale(0.85); opacity: 0.55; }
+                    50% { transform: scale(1.18); opacity: 1; }
+                  }
+                </style>
+                <div id="xxcr-working-overlay" role="status" aria-live="polite" aria-busy="true">
+                  <div class="xxcr-work-card">
+                    <div class="xxcr-work-head">
+                      <div class="xxcr-work-spin" aria-hidden="true"></div>
+                      <div id="xxcr-working-title" class="xxcr-work-title">Working...</div>
+                    </div>
+                    <p id="xxcr-working-detail" class="xxcr-work-detail">Please wait while Oracle finishes processing your request.</p>
+                    <div class="xxcr-work-bar" aria-hidden="true"></div>
+                    <div class="xxcr-work-foot">
+                      <span>Elapsed: <span id="xxcr-working-timer" class="xxcr-work-timer">00:00</span></span>
+                      <span id="xxcr-working-hint">Running in Oracle — keep this tab open</span>
+                      <button type="button" id="xxcr-working-dismiss" class="xxcr-work-dismiss">Hide</button>
+                    </div>
+                  </div>
+                </div>
+                <script>
+                (function() {
+                  if (window.xxcrUiInitialized) { return; }
+                  window.xxcrUiInitialized = true;
+
+                  var REQUEST_META = {
+                    SWITCH_PROJECT:        ['Switching Active Project...', 'Loading project settings, permissions, and staged counts...'],
+                    CREATE_PROJECT:        ['Creating New Conversion Project...', 'Verifying EBS instance caches and initializing project workspace...'],
+                    REFRESH_EBS_CACHE:     ['Refreshing EBS Business Units & LOVs...', 'Querying active Operating Units, payment terms, tax codes, and price lists over the EBS database link...'],
+                    REFRESH_NEW_EBS_CACHE: ['Refreshing EBS Business Units & LOVs...', 'Querying active Operating Units and reference dropdowns for the selected EBS instance...'],
+                    EXTRACT_ADG:           ['Starting EBS Customer Data Load...', 'Validating project scope and queuing the background Oracle EBS extract job...'],
+                    CATCHUP_ADG:           ['Starting Incremental EBS Catch-Up...', 'Validating project scope and queuing the background catch-up job (all saved work stays safe)...'],
+                    CLEAR_EXTRACT:         ['Clearing Staged Project Data...', 'Removing staged customers, addresses, duplicates, and validation rows for this project...'],
+                    DELETE_PROJECT:        ['Deleting Project...', 'Permanently removing project records and switching to your next authorized project...'],
+                    SAVE_TARGET_SCOPE:     ['Updating Target Business Unit & Company Code...', 'Remapping GL balancing segments and re-checking all EBS validation rules...'],
+                    APPLY_BSV_REMAP:       ['Remapping GL Company Code (BSV)...', 'Updating Receivable, Revenue, Tax, and Freight GL accounts and refreshing validation...'],
+                    APPLY_BULK:            ['Applying Bulk Defaults...', 'Updating active customer sites and refreshing all EBS validation rules...'],
+                    UPLOAD_EXCEL:          ['Uploading & Checking Customer Excel (.xlsx)...', 'Verifying workbook version, saving edits, cascading exclusions, and validating against EBS (projects > 1,000 customers run automatically in background)...'],
+                    CLEAR_CUST_NOTICE:     ['Clearing Editing Notice...', 'Updating Customer Excel checkout status...'],
+                    RESCAN_DUPS:           ['Scanning for Duplicates...', 'Matching customer names, tax IDs, addresses, billing/shipping sites, and contacts (projects > 1,000 customers run automatically in background)...'],
+                    RUN_AI_REVIEW:         ['Starting Optional AI Duplicate Check...', 'Launching background AI review workers...'],
+                    UPLOAD_DUP_XLSX:       ['Uploading & Applying Duplicate Choices (.xlsx)...', 'Verifying workbook version, merging Final_User_Decision choices, cascading exclusions, and refreshing validation (projects > 1,000 customers run in background)...'],
+                    CLEAR_DUP_NOTICE:      ['Clearing Editing Notice...', 'Updating Duplicate Excel checkout status...'],
+                    REVALIDATE:            ['Re-Checking All Data Against EBS Rules...', 'Validating GL code combinations, Target-OU conflicts, credit limits, and mandatory fields...'],
+                    EXCLUDE_VAL313:        ['Excluding Pre-Existing Target-OU Records (VAL-313)...', 'Excluding conflicting Target-OU site uses/sites, cascading child rows, pruning empty parents, and refreshing validation...'],
+                    ACK_ALL_WARNINGS:      ['Approving Warnings (Finance)...', 'Applying maker-checker acknowledgements and refreshing cutover readiness...'],
+                    GENERATE_EXPORT:       ['Generating 120-Column EBS Export Batch (.dat)...', 'Checking Target-OU footprint, building hierarchical .dat file, and computing SHA-256 checksum...'],
+                    PREPARE_DOWNLOAD_DAT:  ['Preparing Export .dat Download...', 'Verifying batch readiness and streaming the UTF-8 tab-delimited .dat file...'],
+                    RECONCILE_BATCH:       ['Reconciling Batch Against Live Oracle EBS...', 'Checking EBS staging results and verifying live TCA, AR, and IBY records over the database link...'],
+                    GENERATE_DELTA_RETRY:  ['Generating Delta Retry Batch (.dat)...', 'Collecting unresolved lines with required parent customer and site hierarchy...'],
+                    SELECT_BATCH:          ['Refreshing Export Batch View...', 'Loading Operator Run Card and reconciliation details...']
+                  };
+
+                  function fmtElapsed(sec) {
+                    var s = Math.max(0, Math.floor(sec || 0));
+                    var m = Math.floor(s / 60);
+                    var r = s % 60;
+                    return (m < 10 ? '0' : '') + m + ':' + (r < 10 ? '0' : '') + r;
+                  }
+
+                  var timerHandle = null;
+                  var dismissHandle = null;
+                  var autoHideHandle = null;
+                  var startMs = 0;
+                  var isShown = false;
+
+                  function clearModalTimers() {
+                    if (timerHandle) { clearInterval(timerHandle); timerHandle = null; }
+                    if (dismissHandle) { clearTimeout(dismissHandle); dismissHandle = null; }
+                    if (autoHideHandle) { clearTimeout(autoHideHandle); autoHideHandle = null; }
+                  }
+
+                  window.xxcrProgress = {
+                    isActive: function() { return isShown; },
+                    show: function(titleText, detailText, autoHideMs) {
+                      var ov = document.getElementById('xxcr-working-overlay');
+                      if (!ov) { return; }
+                      clearModalTimers();
+                      isShown = true;
+                      startMs = Date.now();
+                      var tEl = document.getElementById('xxcr-working-title');
+                      var dEl = document.getElementById('xxcr-working-detail');
+                      var tmEl = document.getElementById('xxcr-working-timer');
+                      var disBtn = document.getElementById('xxcr-working-dismiss');
+                      if (tEl) { tEl.textContent = titleText || 'Working...'; }
+                      if (dEl) { dEl.textContent = detailText || 'Please wait while Oracle finishes processing your request.'; }
+                      if (tmEl) { tmEl.textContent = '00:00'; }
+                      if (disBtn) { disBtn.style.display = 'none'; }
+                      ov.classList.add('is-visible');
+                      timerHandle = setInterval(function() {
+                        if (tmEl) { tmEl.textContent = fmtElapsed((Date.now() - startMs) / 1000); }
+                      }, 1000);
+                      dismissHandle = setTimeout(function() {
+                        if (disBtn) { disBtn.style.display = 'inline'; }
+                      }, 8000);
+                      if (autoHideMs && autoHideMs > 0) {
+                        autoHideHandle = setTimeout(function() {
+                          window.xxcrProgress.hide();
+                        }, autoHideMs);
+                      }
+                    },
+                    hide: function() {
+                      clearModalTimers();
+                      isShown = false;
+                      var ov = document.getElementById('xxcr-working-overlay');
+                      if (ov) { ov.classList.remove('is-visible'); }
+                    }
+                  };
+
+                  function parseFilename(cdHeader, fallbackName) {
+                    if (!cdHeader) { return fallbackName; }
+                    var mStar = cdHeader.match(/filename\*\s*=\s*UTF-8''([^;]+)/i);
+                    if (mStar && mStar[1]) {
+                      try { return decodeURIComponent(mStar[1].trim().replace(/^["']|["']$/g, '')); } catch (e) {}
+                    }
+                    var mPlain = cdHeader.match(/filename\s*=\s*("?)([^";]+)\1/i);
+                    if (mPlain && mPlain[2]) { return mPlain[2].trim(); }
+                    return fallbackName;
+                  }
+
+                  function extractErrorFromHtml(htmlText) {
+                    try {
+                      var doc = new DOMParser().parseFromString(htmlText, 'text/html');
+                      var msgEl = doc.querySelector('.a-Notification-message, .t-Alert-body, .a-AlertMessage-details, .t-Error-body');
+                      if (msgEl && msgEl.textContent && msgEl.textContent.trim()) {
+                        return msgEl.textContent.trim().replace(/\s+/g, ' ').slice(0, 450);
+                      }
+                      var oraMatch = htmlText.match(/ORA-\d{5}:[^<\n]{3,350}/);
+                      if (oraMatch) { return oraMatch[0].trim(); }
+                    } catch (e) {}
+                    return 'Could not generate the Excel workbook. Verify that no background job is running for this project and refresh the page.';
+                  }
+
+                  window.xxcrDownloadFile = function(dlUrl, titleText, detailText, fallbackName) {
+                    if (!dlUrl || window.xxcrProgress.isActive()) { return; }
+                    window.xxcrProgress.show(
+                      titleText || 'Generating Excel Workbook (.xlsx)...',
+                      detailText || 'Building your workbook in Oracle. Your download will start automatically when ready...'
+                    );
+                    fetch(dlUrl, { method: 'GET', credentials: 'same-origin' })
+                      .then(function(resp) {
+                        var ct = (resp.headers.get('content-type') || '').toLowerCase();
+                        var cd = resp.headers.get('content-disposition') || '';
+                        if (!resp.ok || ct.indexOf('text/html') !== -1) {
+                          return resp.text().then(function(txt) {
+                            throw new Error(extractErrorFromHtml(txt));
+                          });
+                        }
+                        var fileName = parseFilename(cd, fallbackName || 'Workbook.xlsx');
+                        return resp.blob().then(function(blob) {
+                          return { blob: blob, fileName: fileName };
+                        });
+                      })
+                      .then(function(res) {
+                        var objUrl = URL.createObjectURL(res.blob);
+                        var a = document.createElement('a');
+                        a.href = objUrl;
+                        a.download = res.fileName;
+                        document.body.appendChild(a);
+                        a.click();
+                        setTimeout(function() {
+                          URL.revokeObjectURL(objUrl);
+                          if (a.parentNode) { a.parentNode.removeChild(a); }
+                        }, 1500);
+                        window.xxcrProgress.hide();
+                        if (typeof window.xxcrRefreshStatusOnce === 'function') {
+                          setTimeout(window.xxcrRefreshStatusOnce, 450);
+                        }
+                      })
+                      .catch(function(err) {
+                        window.xxcrProgress.hide();
+                        var msg = (err && err.message) ? err.message : 'Download failed. Please refresh and try again.';
+                        if (window.apex && apex.message && apex.message.alert) {
+                          apex.message.alert(msg);
+                        } else {
+                          alert(msg);
+                        }
+                      });
+                  };
+
+                  // Live Auto-Polling Background Banner on Pages 1, 10, and 40
+                  var pollTimer = null;
+                  var bannerClock = null;
+                  var wasRunning = false;
+                  var bgStartMs = 0;
+
+                  function setDisplayItem(itemId, val) {
+                    if (val === undefined || val === null) { return; }
+                    var dispEl = document.getElementById(itemId + '_DISPLAY');
+                    if (dispEl) { dispEl.textContent = val; }
+                    if (window.apex && apex.item) {
+                      var itm = apex.item(itemId);
+                      if (itm && itm.node && !dispEl) {
+                        try { itm.setValue(val); } catch (e) {}
+                      }
+                    }
+                  }
+
+                  function ensureBgBanner() {
+                    var el = document.getElementById('xxcr-live-bg-banner');
+                    if (el) { return el; }
+                    el = document.createElement('div');
+                    el.id = 'xxcr-live-bg-banner';
+                    el.setAttribute('role', 'status');
+                    el.setAttribute('aria-live', 'polite');
+
+                    var left = document.createElement('div');
+                    left.className = 'xxcr-bg-left';
+                    var dot = document.createElement('span');
+                    dot.className = 'xxcr-bg-dot';
+                    var txtWrap = document.createElement('div');
+                    var title = document.createElement('div');
+                    title.id = 'xxcr-bg-title';
+                    title.className = 'xxcr-bg-title';
+                    var step = document.createElement('div');
+                    step.id = 'xxcr-bg-step';
+                    step.className = 'xxcr-bg-step';
+                    txtWrap.appendChild(title);
+                    txtWrap.appendChild(step);
+                    left.appendChild(dot);
+                    left.appendChild(txtWrap);
+
+                    var right = document.createElement('div');
+                    right.className = 'xxcr-bg-right';
+                    var elapsed = document.createElement('div');
+                    elapsed.id = 'xxcr-bg-elapsed';
+                    elapsed.className = 'xxcr-bg-elapsed';
+                    var sub = document.createElement('div');
+                    sub.textContent = 'Auto-updating every 4s — page reloads when done';
+                    right.appendChild(elapsed);
+                    right.appendChild(sub);
+
+                    el.appendChild(left);
+                    el.appendChild(right);
+
+                    var host = document.getElementById('global-project-bar');
+                    if (host && host.parentNode) {
+                      host.parentNode.insertBefore(el, host.nextSibling);
+                    } else {
+                      var body = document.querySelector('.t-Body-contentInner') || document.body;
+                      body.insertBefore(el, body.firstChild);
+                    }
+                    return el;
+                  }
+
+                  function updateBannerView(data) {
+                    setDisplayItem('P1_EXTRACT_STATUS', data.p1ExtractStatus);
+                    setDisplayItem('P10_CUST_XLS_NOTICE', data.p10CustNotice);
+                    setDisplayItem('P40_AI_STATUS', data.p40AiStatus);
+                    setDisplayItem('P40_DUP_XLS_NOTICE', data.p40DupNotice);
+
+                    var banner = ensureBgBanner();
+                    var titleEl = document.getElementById('xxcr-bg-title');
+                    var stepEl = document.getElementById('xxcr-bg-step');
+                    var elEl = document.getElementById('xxcr-bg-elapsed');
+
+                    if (data.running) {
+                      wasRunning = true;
+                      bgStartMs = Date.now() - ((Number(data.elapsedSec) || 0) * 1000);
+                      if (titleEl) { titleEl.textContent = 'Running in Background: ' + (data.jobTitle || data.jobType || 'Task'); }
+                      if (stepEl) { stepEl.textContent = data.stepNote || 'Processing in Oracle...'; }
+                      if (elEl) { elEl.textContent = 'Elapsed: ' + fmtElapsed(data.elapsedSec); }
+                      banner.classList.add('is-visible');
+                      if (!bannerClock) {
+                        bannerClock = setInterval(function() {
+                          var c = document.getElementById('xxcr-bg-elapsed');
+                          if (c && bgStartMs > 0) {
+                            c.textContent = 'Elapsed: ' + fmtElapsed((Date.now() - bgStartMs) / 1000);
+                          }
+                        }, 1000);
+                      }
+                      if (pollTimer) { clearTimeout(pollTimer); }
+                      pollTimer = setTimeout(pollOnce, 4000);
+                    } else {
+                      if (bannerClock) { clearInterval(bannerClock); bannerClock = null; }
+                      if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+                      if (wasRunning) {
+                        wasRunning = false;
+                        if (titleEl) { titleEl.textContent = 'Background Task Finished!'; }
+                        if (stepEl) { stepEl.textContent = 'Reloading page with your latest results...'; }
+                        banner.classList.add('is-visible');
+                        setTimeout(function() {
+                          window.location.replace(window.location.pathname + window.location.search);
+                        }, 700);
+                      } else {
+                        banner.classList.remove('is-visible');
+                      }
+                    }
+                  }
+
+                  function isPollPage() {
+                    var stepInput = document.getElementById('pFlowStepId');
+                    var pid = stepInput ? String(stepInput.value).trim() : '';
+                    return pid === '1' || pid === '10' || pid === '40';
+                  }
+
+                  function pollOnce() {
+                    if (!isPollPage() || !window.apex || !apex.server || !apex.server.process) { return; }
+                    apex.server.process('POLL_BG_STATUS', {
+                      pageItems: '#P0_PROJECT_ID'
+                    }, {
+                      dataType: 'json',
+                      success: function(data) {
+                        if (data && typeof data === 'object') {
+                          updateBannerView(data);
+                        }
+                      },
+                      error: function() {
+                        if (wasRunning) {
+                          if (pollTimer) { clearTimeout(pollTimer); }
+                          pollTimer = setTimeout(pollOnce, 6000);
+                        }
+                      }
+                    });
+                  }
+
+                  window.xxcrRefreshStatusOnce = pollOnce;
+
+                  document.addEventListener('DOMContentLoaded', function() {
+                    var disBtn = document.getElementById('xxcr-working-dismiss');
+                    if (disBtn) {
+                      disBtn.addEventListener('click', function() { window.xxcrProgress.hide(); });
+                    }
+
+                    var sel = document.getElementById('P0_PROJECT_ID');
+                    if (sel && !sel.dataset.xxcrBound) {
+                      sel.dataset.xxcrBound = 'Y';
+                      sel.addEventListener('change', function() {
+                        apex.submit({ request: 'SWITCH_PROJECT', ignoreChange: true });
+                      });
+                    }
+
+                    var $ = window.apex && apex.jQuery ? apex.jQuery : window.jQuery;
+                    if ($) {
+                      $(document).on('apexbeforepagesubmit', function(e, request) {
+                        if (window.xxcrProgress.isActive()) {
+                          e.preventDefault();
+                          return false;
+                        }
+                        var req = String(request || '').trim();
+                        var meta = REQUEST_META[req] || ['Saving & Updating...', 'Please wait while Oracle finishes processing your request...'];
+                        var autoHideMs = (req === 'PREPARE_DOWNLOAD_DAT') ? 4000 : 0;
+                        window.xxcrProgress.show(meta[0], meta[1], autoHideMs);
+                      });
+                    }
+
+                    if (isPollPage()) {
+                      setTimeout(pollOnce, 250);
+                    }
+                  });
+
+                  window.addEventListener('pageshow', function() {
+                    window.xxcrProgress.hide();
+                  });
+                })();
+                </script>
+                ```
+        }
+        layout {
+            sequence: 1
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--removeHeader js-removeLandmark
+                t-Region--accent1
+            ]
+        }
+        serverSideCondition {
+            type: expression
+            plsqlExpression: :APP_PAGE_ID in (1, 5, 10, 40, 50, 60, 90)
+        }
+    )
+
+    pageItem P0_PROJECT_ID (
+        type: selectList
+        label {
+            label: Current Project (Pick one from the list to switch)
+        }
+        lov {
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select '[' || case
+                         when p.extracted_db_link_name is not null
+                              and xxcr_rollout_pkg.normalize_db_link(p.extracted_db_link_name)
+                                  <> xxcr_rollout_pkg.normalize_db_link(nvl(p.db_link_name, 'ADG'))
+                           then xxcr_rollout_pkg.ebs_instance_code(p.extracted_db_link_name)
+                                || '->' || xxcr_rollout_pkg.ebs_instance_code(p.db_link_name)
+                         else xxcr_rollout_pkg.ebs_instance_code(coalesce(p.extracted_db_link_name, p.db_link_name))
+                       end || '] ' || p.project_code
+                       || ' — Source: ' || nvl(p.src_ou_name, 'OU ' || p.src_org_id) || ' (' || p.src_org_id || ')'
+                       || ' -> Target: ' || nvl(p.tgt_ou_name, 'TBD')
+                       || ' [BSV: ' || nvl(p.tgt_bsv, 'TBD') || ']'
+                       || '  |  Role: ' || xxcr_security_pkg.role_label(xxcr_security_pkg.effective_role(p.project_id, :APP_USER)) as d,
+                       p.project_id as r
+                  from xxcr_projects p
+                 where xxcr_security_pkg.effective_role(p.project_id, :APP_USER) is not null
+                 order by p.project_id
+                ```
+            displayExtraValues: false
+            displayNullValue: false
+        }
+        layout {
+            sequence: 10
+            region: @global-project-bar
+            slot: regionBody
+            columnSpan: 10
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        advanced {
+            warnOnUnsavedChanges: ignore
+        }
+    )
+
+    button btn-switch-project (
+        buttonName: SWITCH_PROJECT
+        label: Switch Project
+        layout {
+            sequence: 20
+            region: @global-project-bar
+            slot: regionBody
+            startNewRow: false
+            columnSpan: 2
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+                t-Button--stretch
+                t-Button--padTop
+            ]
+            icon: fa-exchange
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+    )
+
+)

@@ -1,0 +1,1530 @@
+page 60 (
+    name: EBS Cutover & Reconciliation
+    alias: EBS-CUTOVER-RECON
+    title: 6. EBS Cutover & Reconciliation
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+
+    region readiness-export-card (
+        name: Cutover Readiness & Export (.dat)
+        title: Step 1 — Cutover Readiness & Generate 120-Column Tab-Delimited EBS Export (.dat)
+        type: staticContent
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+        security {
+            authorizationScheme: @can-view-project
+        }
+    )
+
+    region selected-batch-card (
+        name: Operator Run Card & Reconciliation Controls
+        title: Step 2 — Download .dat, Run EBS Concurrent Programs & Reconcile Target EBS
+        type: staticContent
+        layout {
+            sequence: 20
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+        security {
+            authorizationScheme: @can-view-project
+        }
+    )
+
+    region batches-ig (
+        name: Export Batches
+        title: Export Batch History (Immutable Snapshots & EBS Reconciliation Summary)
+        type: interactiveGrid
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select b.batch_id,
+                       b.target_ebs_env,
+                       b.export_mode,
+                       case
+                         when b.status = 'EXPORTED'
+                          and b.last_recon_at is null
+                          and nvl(b.snapshot_revision, -1) <> nvl(p.snapshot_revision, 1)
+                         then 'EXPORTED (STALE Rev ' || b.snapshot_revision || ')'
+                         else b.status || ' (Rev ' || b.snapshot_revision || ')'
+                       end as status,
+                       b.file_name,
+                       b.total_rows,
+                       b.cust_cnt,
+                       b.site_cnt,
+                       b.site_use_cnt,
+                       b.recon_verified_cnt,
+                       b.recon_error_cnt,
+                       b.recon_pending_cnt,
+                       b.recon_stg_source,
+                       b.file_sha256,
+                       b.exported_by,
+                       to_char(b.exported_at, 'YYYY-MM-DD HH24:MI') as exported_at_disp,
+                       to_char(b.last_recon_at, 'YYYY-MM-DD HH24:MI') as last_recon_at_disp
+                  from xxcr_export_batches b
+                  join xxcr_projects p on p.project_id = b.project_id
+                 where b.project_id = xxcr_security_pkg.resolve_active_project(
+                         to_number(:P0_PROJECT_ID default null on conversion error)
+                       )
+                 order by b.batch_id desc
+                ```
+            pageItemsToSubmit: P0_PROJECT_ID
+        }
+        layout {
+            sequence: 30
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--noPadding
+            ]
+        }
+        security {
+            authorizationScheme: @can-view-project
+        }
+        pagination {
+            type: page
+        }
+        toolbar {
+            controls: [
+                searchCol
+                searchField
+                actionsMenu
+                resetButton
+            ]
+        }
+        enableUsersTo {
+            download: false
+        }
+        advanced {
+            savedReportMappingIdentifier: 60006001
+        }
+        componentAdvanced {
+            initJavaScriptFunction:
+                ```javascript-browser
+                function(config) {
+                    config.defaultGridViewOptions = Object.assign({}, config.defaultGridViewOptions, {
+                        selectCells: true,
+                        copyToClipboard: true
+                    });
+                    return config;
+                }
+                ```
+        }
+
+        savedReport 60006002 (
+            visibility: primary
+            view {
+                default: grid
+                rowsPerPage: 15
+            }
+            singleRowView {
+                displayedColumns: true
+            }
+
+            displayColumn (
+                column: @BATCH_ID
+                layout {
+                    sequence: 10
+                }
+            )
+
+            displayColumn (
+                column: @TARGET_EBS_ENV
+                layout {
+                    sequence: 15
+                }
+            )
+
+            displayColumn (
+                column: @EXPORT_MODE
+                layout {
+                    sequence: 20
+                }
+            )
+
+            displayColumn (
+                column: @STATUS
+                layout {
+                    sequence: 30
+                }
+            )
+
+            displayColumn (
+                column: @FILE_NAME
+                layout {
+                    sequence: 40
+                }
+            )
+
+            displayColumn (
+                column: @TOTAL_ROWS
+                layout {
+                    sequence: 50
+                }
+            )
+
+            displayColumn (
+                column: @CUST_CNT
+                layout {
+                    sequence: 60
+                }
+            )
+
+            displayColumn (
+                column: @SITE_CNT
+                layout {
+                    sequence: 70
+                }
+            )
+
+            displayColumn (
+                column: @SITE_USE_CNT
+                layout {
+                    sequence: 80
+                }
+            )
+
+            displayColumn (
+                column: @RECON_VERIFIED_CNT
+                layout {
+                    sequence: 90
+                }
+            )
+
+            displayColumn (
+                column: @RECON_ERROR_CNT
+                layout {
+                    sequence: 100
+                }
+            )
+
+            displayColumn (
+                column: @RECON_PENDING_CNT
+                layout {
+                    sequence: 110
+                }
+            )
+
+            displayColumn (
+                column: @RECON_STG_SOURCE
+                layout {
+                    sequence: 120
+                }
+            )
+
+            displayColumn (
+                column: @EXPORTED_BY
+                layout {
+                    sequence: 130
+                }
+            )
+
+            displayColumn (
+                column: @EXPORTED_AT_DISP
+                layout {
+                    sequence: 140
+                }
+            )
+
+            displayColumn (
+                column: @LAST_RECON_AT_DISP
+                layout {
+                    sequence: 150
+                }
+            )
+
+            displayColumn (
+                column: @FILE_SHA256
+                layout {
+                    sequence: 160
+                }
+            )
+
+        )
+
+        column BATCH_ID (
+            type: displayOnly
+            heading {
+                heading: Batch ID
+                alignment: end
+            }
+            layout {
+                sequence: 10
+                columnAlignment: end
+            }
+            source {
+                databaseColumn: BATCH_ID
+                dataType: number
+                primaryKey: true
+            }
+        )
+
+        column CUST_CNT (
+            type: displayOnly
+            heading {
+                heading: Customers
+                alignment: end
+            }
+            layout {
+                sequence: 60
+                columnAlignment: end
+            }
+            source {
+                databaseColumn: CUST_CNT
+                dataType: number
+                queryOnly: true
+            }
+        )
+
+        column EXPORTED_AT_DISP (
+            type: displayOnly
+            heading {
+                heading: Exported At
+            }
+            layout {
+                sequence: 140
+            }
+            source {
+                databaseColumn: EXPORTED_AT_DISP
+                dataType: varchar2
+                queryOnly: true
+            }
+        )
+
+        column EXPORTED_BY (
+            type: displayOnly
+            heading {
+                heading: Exported By
+            }
+            layout {
+                sequence: 130
+            }
+            source {
+                databaseColumn: EXPORTED_BY
+                dataType: varchar2
+                queryOnly: true
+            }
+        )
+
+        column EXPORT_MODE (
+            type: displayOnly
+            heading {
+                heading: Export Mode
+            }
+            layout {
+                sequence: 20
+            }
+            source {
+                databaseColumn: EXPORT_MODE
+                dataType: varchar2
+                queryOnly: true
+            }
+        )
+
+        column FILE_NAME (
+            type: displayOnly
+            heading {
+                heading: Export File (.dat)
+            }
+            layout {
+                sequence: 40
+            }
+            source {
+                databaseColumn: FILE_NAME
+                dataType: varchar2
+                queryOnly: true
+            }
+        )
+
+        column FILE_SHA256 (
+            type: displayOnly
+            heading {
+                heading: SHA-256 Checksum
+            }
+            layout {
+                sequence: 160
+            }
+            source {
+                databaseColumn: FILE_SHA256
+                dataType: varchar2
+                queryOnly: true
+            }
+        )
+
+        column LAST_RECON_AT_DISP (
+            type: displayOnly
+            heading {
+                heading: Last Reconciled
+            }
+            layout {
+                sequence: 150
+            }
+            source {
+                databaseColumn: LAST_RECON_AT_DISP
+                dataType: varchar2
+                queryOnly: true
+            }
+        )
+
+        column RECON_ERROR_CNT (
+            type: displayOnly
+            heading {
+                heading: EBS Errors
+                alignment: end
+            }
+            layout {
+                sequence: 100
+                columnAlignment: end
+            }
+            source {
+                databaseColumn: RECON_ERROR_CNT
+                dataType: number
+                queryOnly: true
+            }
+        )
+
+        column RECON_PENDING_CNT (
+            type: displayOnly
+            heading {
+                heading: Pending
+                alignment: end
+            }
+            layout {
+                sequence: 110
+                columnAlignment: end
+            }
+            source {
+                databaseColumn: RECON_PENDING_CNT
+                dataType: number
+                queryOnly: true
+            }
+        )
+
+        column RECON_STG_SOURCE (
+            type: displayOnly
+            heading {
+                heading: Recon Source
+            }
+            layout {
+                sequence: 120
+            }
+            source {
+                databaseColumn: RECON_STG_SOURCE
+                dataType: varchar2
+                queryOnly: true
+            }
+        )
+
+        column RECON_VERIFIED_CNT (
+            type: displayOnly
+            heading {
+                heading: Verified in EBS
+                alignment: end
+            }
+            layout {
+                sequence: 90
+                columnAlignment: end
+            }
+            source {
+                databaseColumn: RECON_VERIFIED_CNT
+                dataType: number
+                queryOnly: true
+            }
+        )
+
+        column SITE_CNT (
+            type: displayOnly
+            heading {
+                heading: Sites
+                alignment: end
+            }
+            layout {
+                sequence: 70
+                columnAlignment: end
+            }
+            source {
+                databaseColumn: SITE_CNT
+                dataType: number
+                queryOnly: true
+            }
+        )
+
+        column SITE_USE_CNT (
+            type: displayOnly
+            heading {
+                heading: Site Uses
+                alignment: end
+            }
+            layout {
+                sequence: 80
+                columnAlignment: end
+            }
+            source {
+                databaseColumn: SITE_USE_CNT
+                dataType: number
+                queryOnly: true
+            }
+        )
+
+        column STATUS (
+            type: displayOnly
+            heading {
+                heading: Batch Status
+            }
+            layout {
+                sequence: 30
+            }
+            source {
+                databaseColumn: STATUS
+                dataType: varchar2
+                queryOnly: true
+            }
+        )
+
+        column TARGET_EBS_ENV (
+            type: displayOnly
+            heading {
+                heading: Target EBS
+            }
+            layout {
+                sequence: 15
+            }
+            source {
+                databaseColumn: TARGET_EBS_ENV
+                dataType: varchar2
+                queryOnly: true
+            }
+        )
+
+        column TOTAL_ROWS (
+            type: displayOnly
+            heading {
+                heading: Total Rows
+                alignment: end
+            }
+            layout {
+                sequence: 50
+                columnAlignment: end
+            }
+            source {
+                databaseColumn: TOTAL_ROWS
+                dataType: number
+                queryOnly: true
+            }
+        )
+
+    )
+
+    region recon-lines-ig (
+        name: Batch Reconciliation Lines
+        title: Selected Batch — Line-by-Line Target EBS Reconciliation & Errors
+        type: interactiveGrid
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select l.export_line_id,
+                       l.seq_no,
+                       l.record_type,
+                       l.action_mode,
+                       l.account_number,
+                       l.record_ref_code,
+                       l.site_use_code,
+                       l.location_code,
+                       l.recon_status,
+                       l.ebs_stg_status,
+                       l.ebs_primary_id,
+                       l.ebs_conc_req_id,
+                       l.ebs_error_message
+                  from xxcr_export_lines l
+                 where l.project_id = xxcr_security_pkg.resolve_active_project(
+                         to_number(:P0_PROJECT_ID default null on conversion error)
+                       )
+                   and l.batch_id = to_number(:P60_BATCH_ID default -1 on conversion error)
+                   and (
+                     nvl(:P60_RECON_FILTER, 'ALL') not in ('ISSUES', 'VERIFIED', 'PENDING')
+                     or (:P60_RECON_FILTER = 'ISSUES' and l.recon_status in ('EBS_ERROR', 'MISSING_IN_EBS', 'VALUE_MISMATCH', 'STG_LOADED', 'UNCONFIRMED_MATCH'))
+                     or (:P60_RECON_FILTER = 'VERIFIED' and l.recon_status = 'VERIFIED_IN_EBS')
+                     or (:P60_RECON_FILTER = 'PENDING' and l.recon_status in ('PENDING', 'STG_VALIDATED'))
+                   )
+                 order by l.seq_no
+                ```
+            pageItemsToSubmit: [
+                P0_PROJECT_ID
+                P60_BATCH_ID
+                P60_RECON_FILTER
+            ]
+        }
+        layout {
+            sequence: 40
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--noPadding
+            ]
+        }
+        security {
+            authorizationScheme: @can-view-project
+        }
+        pagination {
+            type: page
+        }
+        toolbar {
+            controls: [
+                searchCol
+                searchField
+                actionsMenu
+                resetButton
+            ]
+        }
+        enableUsersTo {
+            download: false
+        }
+        advanced {
+            savedReportMappingIdentifier: 60006003
+        }
+        componentAdvanced {
+            initJavaScriptFunction:
+                ```javascript-browser
+                function(config) {
+                    config.defaultGridViewOptions = Object.assign({}, config.defaultGridViewOptions, {
+                        selectCells: true,
+                        copyToClipboard: true
+                    });
+                    return config;
+                }
+                ```
+        }
+
+        savedReport 60006004 (
+            visibility: primary
+            view {
+                default: grid
+                rowsPerPage: 25
+            }
+            singleRowView {
+                displayedColumns: true
+            }
+
+            displayColumn (
+                column: @SEQ_NO
+                layout {
+                    sequence: 10
+                }
+            )
+
+            displayColumn (
+                column: @RECORD_TYPE
+                layout {
+                    sequence: 20
+                }
+            )
+
+            displayColumn (
+                column: @ACTION_MODE
+                layout {
+                    sequence: 30
+                }
+            )
+
+            displayColumn (
+                column: @ACCOUNT_NUMBER
+                layout {
+                    sequence: 40
+                }
+            )
+
+            displayColumn (
+                column: @RECORD_REF_CODE
+                layout {
+                    sequence: 50
+                }
+            )
+
+            displayColumn (
+                column: @SITE_USE_CODE
+                layout {
+                    sequence: 60
+                }
+            )
+
+            displayColumn (
+                column: @LOCATION_CODE
+                layout {
+                    sequence: 70
+                }
+            )
+
+            displayColumn (
+                column: @RECON_STATUS
+                layout {
+                    sequence: 80
+                }
+            )
+
+            displayColumn (
+                column: @EBS_STG_STATUS
+                layout {
+                    sequence: 90
+                }
+            )
+
+            displayColumn (
+                column: @EBS_PRIMARY_ID
+                layout {
+                    sequence: 100
+                }
+            )
+
+            displayColumn (
+                column: @EBS_CONC_REQ_ID
+                layout {
+                    sequence: 110
+                }
+            )
+
+            displayColumn (
+                column: @EBS_ERROR_MESSAGE
+                layout {
+                    sequence: 120
+                }
+            )
+
+        )
+
+        column ACCOUNT_NUMBER (
+            type: displayOnly
+            heading {
+                heading: Account #
+            }
+            layout {
+                sequence: 40
+            }
+            source {
+                databaseColumn: ACCOUNT_NUMBER
+                dataType: varchar2
+                queryOnly: true
+            }
+        )
+
+        column ACTION_MODE (
+            type: displayOnly
+            heading {
+                heading: Action Mode
+            }
+            layout {
+                sequence: 30
+            }
+            source {
+                databaseColumn: ACTION_MODE
+                dataType: varchar2
+                queryOnly: true
+            }
+        )
+
+        column EBS_CONC_REQ_ID (
+            type: displayOnly
+            heading {
+                heading: EBS Request ID
+                alignment: end
+            }
+            layout {
+                sequence: 110
+                columnAlignment: end
+            }
+            source {
+                databaseColumn: EBS_CONC_REQ_ID
+                dataType: number
+                queryOnly: true
+            }
+        )
+
+        column EBS_ERROR_MESSAGE (
+            type: displayOnly
+            heading {
+                heading: EBS Error Message
+            }
+            layout {
+                sequence: 120
+            }
+            source {
+                databaseColumn: EBS_ERROR_MESSAGE
+                dataType: varchar2
+                queryOnly: true
+            }
+        )
+
+        column EBS_PRIMARY_ID (
+            type: displayOnly
+            heading {
+                heading: EBS Created ID
+                alignment: end
+            }
+            layout {
+                sequence: 100
+                columnAlignment: end
+            }
+            source {
+                databaseColumn: EBS_PRIMARY_ID
+                dataType: number
+                queryOnly: true
+            }
+        )
+
+        column EBS_STG_STATUS (
+            type: displayOnly
+            heading {
+                heading: EBS Stg Status
+            }
+            layout {
+                sequence: 90
+            }
+            source {
+                databaseColumn: EBS_STG_STATUS
+                dataType: varchar2
+                queryOnly: true
+            }
+        )
+
+        column EXPORT_LINE_ID (
+            type: hidden
+            layout {
+                sequence: 5
+            }
+            source {
+                databaseColumn: EXPORT_LINE_ID
+                dataType: number
+                primaryKey: true
+            }
+        )
+
+        column LOCATION_CODE (
+            type: displayOnly
+            heading {
+                heading: Location Code
+            }
+            layout {
+                sequence: 70
+            }
+            source {
+                databaseColumn: LOCATION_CODE
+                dataType: varchar2
+                queryOnly: true
+            }
+        )
+
+        column RECORD_REF_CODE (
+            type: displayOnly
+            heading {
+                heading: Reference Code
+            }
+            layout {
+                sequence: 50
+            }
+            source {
+                databaseColumn: RECORD_REF_CODE
+                dataType: varchar2
+                queryOnly: true
+            }
+        )
+
+        column RECORD_TYPE (
+            type: displayOnly
+            heading {
+                heading: Record Type
+            }
+            layout {
+                sequence: 20
+            }
+            source {
+                databaseColumn: RECORD_TYPE
+                dataType: varchar2
+                queryOnly: true
+            }
+        )
+
+        column RECON_STATUS (
+            type: displayOnly
+            heading {
+                heading: Recon Status
+            }
+            layout {
+                sequence: 80
+            }
+            source {
+                databaseColumn: RECON_STATUS
+                dataType: varchar2
+                queryOnly: true
+            }
+        )
+
+        column SEQ_NO (
+            type: displayOnly
+            heading {
+                heading: Seq #
+                alignment: end
+            }
+            layout {
+                sequence: 10
+                columnAlignment: end
+            }
+            source {
+                databaseColumn: SEQ_NO
+                dataType: number
+                queryOnly: true
+            }
+        )
+
+        column SITE_USE_CODE (
+            type: displayOnly
+            heading {
+                heading: Site Use
+            }
+            layout {
+                sequence: 60
+            }
+            source {
+                databaseColumn: SITE_USE_CODE
+                dataType: varchar2
+                queryOnly: true
+            }
+        )
+
+    )
+
+    pageItem P60_LOADED_PROJECT_ID (
+        type: hidden
+        layout {
+            sequence: 5
+            region: @readiness-export-card
+            slot: regionBody
+        }
+    )
+
+    pageItem P60_READINESS_SUMMARY (
+        type: displayOnly
+        label {
+            label: Project Cutover Readiness & Scope
+        }
+        settings {
+            showLineBreaks: true
+        }
+        layout {
+            sequence: 10
+            region: @readiness-export-card
+            slot: regionBody
+            columnSpan: 12
+        }
+        appearance {
+            template: @/optional-above
+            templateOptions: #DEFAULT#
+        }
+        advanced {
+            warnOnUnsavedChanges: ignore
+        }
+    )
+
+    pageItem P60_EXPORT_MODE (
+        type: selectList
+        label {
+            label: Export Mode
+        }
+        lov {
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select d, r
+                  from (
+                    select 'Dry-Run / Clone Dress Rehearsal (Validate or Non-Prod Load)' as d, 'DRY_RUN' as r, 1 as seq_ord
+                      from dual
+                    union all
+                    select 'Production Cutover (.dat — PTRXI Only, 0 Blockers & Rollout Admin)' as d, 'CUTOVER' as r, 2 as seq_ord
+                      from xxcr_projects p
+                     where p.project_id = xxcr_security_pkg.resolve_active_project(
+                             to_number(:P0_PROJECT_ID default null on conversion error)
+                           )
+                       and xxcr_rollout_pkg.ebs_instance_code(p.db_link_name) = 'PTRXI'
+                       and xxcr_security_pkg.effective_role(p.project_id, :APP_USER) = 'ROLLOUT_ADMIN'
+                  )
+                 order by seq_ord
+                ```
+            displayExtraValues: false
+            displayNullValue: false
+        }
+        layout {
+            sequence: 20
+            region: @readiness-export-card
+            slot: regionBody
+            columnSpan: 5
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        default {
+            type: static
+            staticValue: DRY_RUN
+        }
+        advanced {
+            warnOnUnsavedChanges: ignore
+        }
+    )
+
+    pageItem P60_EXPORT_NOTES (
+        type: textField
+        label {
+            label: Batch Notes (Optional)
+        }
+        layout {
+            sequence: 30
+            region: @readiness-export-card
+            slot: regionBody
+            startNewRow: false
+            columnSpan: 7
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+            valuePlaceholder: e.g., Dress Rehearsal #1 on DTRXI4 or Go-Live Wave 1
+        }
+        advanced {
+            warnOnUnsavedChanges: ignore
+        }
+    )
+
+    pageItem P60_ALLOW_NONEMPTY_OU_YN (
+        type: switch
+        label {
+            label: Confirm Export into Non-Empty Target OU (Required When Target OU Already Has Existing Customers)
+        }
+        settings {
+            useDefaults: false
+            onValue: Y
+            onLabel: Yes
+            offValue: N
+            offLabel: No
+        }
+        layout {
+            sequence: 35
+            region: @readiness-export-card
+            slot: regionBody
+            columnSpan: 12
+        }
+        appearance {
+            template: @/optional-above
+            templateOptions: #DEFAULT#
+        }
+        default {
+            type: static
+            staticValue: N
+        }
+        advanced {
+            warnOnUnsavedChanges: ignore
+        }
+    )
+
+    pageItem P60_BATCH_ID (
+        type: selectList
+        label {
+            label: Selected Export Batch
+        }
+        lov {
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select 'Batch #' || b.batch_id || ' [' || b.target_ebs_env || ' | Rev ' || b.snapshot_revision
+                       || case
+                            when b.status <> 'SUPERSEDED'
+                             and nvl(b.snapshot_revision, -1) <> nvl(p.snapshot_revision, 1)
+                            then ' STALE -> Current Rev ' || nvl(p.snapshot_revision, 1)
+                            else ''
+                          end
+                       || '] — ' || b.export_mode
+                       || ' | ' || b.status
+                       || ' | ' || b.total_rows || ' rows'
+                       || ' (' || to_char(b.exported_at, 'YYYY-MM-DD HH24:MI') || ')' as d,
+                       b.batch_id as r
+                  from xxcr_export_batches b
+                  join xxcr_projects p on p.project_id = b.project_id
+                 where b.project_id = xxcr_security_pkg.resolve_active_project(
+                         to_number(:P0_PROJECT_ID default null on conversion error)
+                       )
+                 order by b.batch_id desc
+                ```
+            displayExtraValues: false
+            displayNullValue: true
+            nullDisplayValue: - No Current Export Batch (Click Generate or Download .dat) -
+        }
+        layout {
+            sequence: 10
+            region: @selected-batch-card
+            slot: regionBody
+            columnSpan: 8
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        advanced {
+            warnOnUnsavedChanges: ignore
+        }
+    )
+
+    pageItem P60_RECON_FILTER (
+        type: selectList
+        label {
+            label: Line Status Filter
+        }
+        lov {
+            type: staticValues
+            staticValues: STATIC:All Exported Lines;ALL,Errors / Mismatches & Unconfirmed;ISSUES,Verified in EBS Only;VERIFIED,Pending / Stage-Validated Only;PENDING
+            displayExtraValues: false
+            displayNullValue: false
+        }
+        layout {
+            sequence: 20
+            region: @selected-batch-card
+            slot: regionBody
+            startNewRow: false
+            columnSpan: 4
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        default {
+            type: static
+            staticValue: ALL
+        }
+        advanced {
+            warnOnUnsavedChanges: ignore
+        }
+    )
+
+    pageItem P60_RUN_CARD (
+        type: displayOnly
+        label {
+            label: EBS Operator Run Card (SQL*Loader & Concurrent Program Parameters)
+        }
+        settings {
+            showLineBreaks: true
+        }
+        layout {
+            sequence: 30
+            region: @selected-batch-card
+            slot: regionBody
+            columnSpan: 12
+        }
+        appearance {
+            template: @/optional-above
+            templateOptions: #DEFAULT#
+        }
+        advanced {
+            warnOnUnsavedChanges: ignore
+        }
+    )
+
+    button btn-generate-export (
+        buttonName: GENERATE_EXPORT
+        label: 1. Generate Export Batch (.dat)
+        layout {
+            sequence: 10
+            region: @readiness-export-card
+            slot: edit
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: true
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-cube
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+        security {
+            authorizationScheme: @can-edit-or-approve
+        }
+    )
+
+    button btn-select-batch (
+        buttonName: SELECT_BATCH
+        label: Refresh View
+        layout {
+            sequence: 10
+            region: @selected-batch-card
+            slot: edit
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-refresh
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+        security {
+            authorizationScheme: @can-view-project
+        }
+    )
+
+    button btn-download-batch-dat (
+        buttonName: PREPARE_DOWNLOAD_DAT
+        label: 2. Download .dat File
+        layout {
+            sequence: 20
+            region: @selected-batch-card
+            slot: edit
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: true
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-download
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+        security {
+            authorizationScheme: @can-edit-or-approve
+        }
+    )
+
+    button btn-reconcile-batch (
+        buttonName: RECONCILE_BATCH
+        label: 3. Run EBS Reconciliation
+        layout {
+            sequence: 30
+            region: @selected-batch-card
+            slot: edit
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-check-square-o
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+        security {
+            authorizationScheme: @can-edit-or-approve
+        }
+    )
+
+    button btn-delta-retry (
+        buttonName: GENERATE_DELTA_RETRY
+        label: 4. Generate Delta Retry (.dat)
+        layout {
+            sequence: 40
+            region: @selected-batch-card
+            slot: edit
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-repeat
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+        security {
+            authorizationScheme: @can-edit-or-approve
+        }
+    )
+
+    process init-active-project-p60 (
+        name: Resolve Active Project & Selected Batch
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                declare
+                  l_proj_id      number;
+                  l_batch_id     number;
+                  l_cnt          pls_integer := 0;
+                  l_proj_changed boolean := false;
+                begin
+                  l_proj_id := xxcr_security_pkg.resolve_active_project(
+                    to_number(:P0_PROJECT_ID default null on conversion error),
+                    'Y'
+                  );
+                  :P0_PROJECT_ID := l_proj_id;
+                  l_proj_changed := (:REQUEST = 'SWITCH_PROJECT'
+                                     or nvl(:P60_LOADED_PROJECT_ID, '-1') <> nvl(to_char(l_proj_id), '-1'));
+
+                  if l_proj_changed then
+                    :P60_EXPORT_MODE          := 'DRY_RUN';
+                    :P60_EXPORT_NOTES         := null;
+                    :P60_ALLOW_NONEMPTY_OU_YN := 'N';
+                    if :REQUEST <> 'DOWNLOAD_BATCH_DAT' then
+                      :P60_BATCH_ID := null;
+                    end if;
+                  elsif :P60_EXPORT_MODE = 'CUTOVER' and l_proj_id is not null then
+                    select count(*)
+                      into l_cnt
+                      from xxcr_projects p
+                     where p.project_id = l_proj_id
+                       and xxcr_rollout_pkg.ebs_instance_code(p.db_link_name) = 'PTRXI'
+                       and xxcr_security_pkg.effective_role(p.project_id, :APP_USER) = 'ROLLOUT_ADMIN';
+                    if l_cnt = 0 then
+                      :P60_EXPORT_MODE := 'DRY_RUN';
+                    end if;
+                  end if;
+                  :P60_LOADED_PROJECT_ID := to_char(l_proj_id);
+
+                  l_batch_id := to_number(:P60_BATCH_ID default null on conversion error);
+                  if l_batch_id is not null and l_proj_id is not null then
+                    if :REQUEST = 'DOWNLOAD_BATCH_DAT' then
+                      select count(*)
+                        into l_cnt
+                        from xxcr_export_batches b
+                       where b.batch_id = l_batch_id
+                         and b.project_id = l_proj_id;
+                    else
+                      select count(*)
+                        into l_cnt
+                        from xxcr_export_batches b
+                       where b.batch_id = l_batch_id
+                         and b.project_id = l_proj_id
+                         and b.status <> 'SUPERSEDED';
+                    end if;
+                    if l_cnt = 0 then
+                      l_batch_id := null;
+                    end if;
+                  else
+                    l_batch_id := null;
+                  end if;
+
+                  if :REQUEST = 'DOWNLOAD_BATCH_DAT' then
+                    if l_batch_id is null then
+                      raise_application_error(-20608, 'Requested export batch does not belong to the active project.');
+                    end if;
+                  elsif l_batch_id is null and l_proj_id is not null then
+                    begin
+                      select max(b.batch_id)
+                        into l_batch_id
+                        from xxcr_export_batches b
+                        join xxcr_projects p on p.project_id = b.project_id
+                       where b.project_id = l_proj_id
+                         and b.status <> 'SUPERSEDED'
+                         and not (
+                           b.status = 'EXPORTED'
+                           and b.last_recon_at is null
+                           and nvl(b.snapshot_revision, -1) <> nvl(p.snapshot_revision, 1)
+                         );
+                    exception
+                      when no_data_found then
+                        l_batch_id := null;
+                    end;
+                  end if;
+
+                  :P60_BATCH_ID          := l_batch_id;
+                  :P60_READINESS_SUMMARY := xxcr_cutover_pkg.readiness_summary_text(l_proj_id);
+                  :P60_RUN_CARD          := xxcr_cutover_pkg.operator_run_card_text(l_batch_id);
+                end;
+                ```
+        }
+        execution {
+            sequence: 1
+            point: beforeHeader
+        }
+        advanced {
+            executionMappingIdentifier: 60006010
+        }
+    )
+
+    process download-batch-dat (
+        name: Stream Selected Export Batch .dat File
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                declare
+                  l_batch_id  number := to_number(:P60_BATCH_ID default null on conversion error);
+                  l_file_name varchar2(255);
+                  l_mime_type varchar2(120);
+                  l_blob      blob;
+                begin
+                  if l_batch_id is null then
+                    raise_application_error(-20608, 'Select an export batch before downloading.');
+                  end if;
+
+                  xxcr_cutover_pkg.get_batch_download(
+                    p_batch_id  => l_batch_id,
+                    p_file_name => l_file_name,
+                    p_mime_type => l_mime_type,
+                    p_file_blob => l_blob
+                  );
+
+                  apex_http.download(
+                    p_blob         => l_blob,
+                    p_content_type => nvl(l_mime_type, 'text/tab-separated-values; charset=utf-8'),
+                    p_filename     => l_file_name
+                  );
+                end;
+                ```
+        }
+        execution {
+            sequence: 5
+            point: beforeHeader
+        }
+        advanced {
+            executionMappingIdentifier: 60006011
+        }
+        serverSideCondition {
+            type: request=Value
+            value: DOWNLOAD_BATCH_DAT
+        }
+        security {
+            authorizationScheme: @can-edit-or-approve
+        }
+    )
+
+    process handle-p60-actions (
+        name: Execute Cutover Export, Download or Target EBS Reconciliation
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                declare
+                  l_proj_id   number := xxcr_security_pkg.resolve_active_project(
+                    to_number(:P0_PROJECT_ID default null on conversion error)
+                  );
+                  l_batch_id  number := to_number(:P60_BATCH_ID default null on conversion error);
+                  l_cnt       pls_integer := 0;
+                  l_new_batch number;
+                  l_summary   varchar2(1000);
+                begin
+                  if l_proj_id is null then
+                    raise_application_error(-20600, 'Select an authorized active project first.');
+                  end if;
+
+                  if :REQUEST = 'GENERATE_EXPORT' then
+                    xxcr_cutover_pkg.generate_export_batch(
+                      p_project_id           => l_proj_id,
+                      p_export_mode          => nvl(:P60_EXPORT_MODE, 'DRY_RUN'),
+                      p_parent_batch_id      => null,
+                      p_notes                => :P60_EXPORT_NOTES,
+                      p_batch_id             => l_new_batch,
+                      p_allow_nonempty_ou_yn => nvl(:P60_ALLOW_NONEMPTY_OU_YN, 'N')
+                    );
+                    :P60_BATCH_ID             := l_new_batch;
+                    :P60_EXPORT_NOTES         := null;
+                    :P60_ALLOW_NONEMPTY_OU_YN := 'N';
+                    apex_application.g_print_success_message :=
+                      'Generated Export Batch #' || l_new_batch || ' (' || nvl(:P60_EXPORT_MODE, 'DRY_RUN')
+                      || '). Click "2. Download .dat File" and follow the Operator Run Card below.';
+
+                  elsif :REQUEST = 'PREPARE_DOWNLOAD_DAT' then
+                    if not xxcr_security_pkg.can_edit_or_approve(l_proj_id) then
+                      raise_application_error(-20601, 'You do not have permission to download cutover export files for this project.');
+                    end if;
+                    if l_batch_id is null then
+                      raise_application_error(-20608, 'Generate or select a current Export Batch (.dat) first using "1. Generate Export Batch (.dat)".');
+                    end if;
+                    select count(*)
+                      into l_cnt
+                      from xxcr_export_batches b
+                     where b.batch_id = l_batch_id
+                       and b.project_id = l_proj_id;
+                    if l_cnt = 0 then
+                      raise_application_error(-20608, 'Requested export batch does not belong to the active project.');
+                    end if;
+                    select count(*)
+                      into l_cnt
+                      from xxcr_export_batches b
+                      join xxcr_projects p on p.project_id = b.project_id
+                     where b.batch_id = l_batch_id
+                       and b.project_id = l_proj_id
+                       and (
+                         b.status = 'SUPERSEDED'
+                         or nvl(b.snapshot_revision, -1) <> nvl(p.snapshot_revision, 1)
+                       );
+                    if l_cnt > 0 then
+                      raise_application_error(-20618, 'Selected Export Batch #' || l_batch_id || ' is SUPERSEDED or belongs to an older Snapshot Revision. Generate a fresh Export Batch (.dat) first using "1. Generate Export Batch (.dat)".');
+                    end if;
+                    apex_util.redirect_url(
+                      apex_page.get_url(
+                        p_page    => 60,
+                        p_request => 'DOWNLOAD_BATCH_DAT',
+                        p_items   => 'P0_PROJECT_ID,P60_BATCH_ID',
+                        p_values  => to_char(l_proj_id) || ',' || to_char(l_batch_id)
+                      )
+                    );
+
+                  elsif :REQUEST = 'GENERATE_DELTA_RETRY' then
+                    if l_batch_id is null then
+                      raise_application_error(-20604, 'Select a parent batch first before generating a Delta Retry.');
+                    end if;
+                    xxcr_cutover_pkg.generate_export_batch(
+                      p_project_id      => l_proj_id,
+                      p_export_mode     => 'DELTA_RETRY',
+                      p_parent_batch_id => l_batch_id,
+                      p_notes           => nvl(:P60_EXPORT_NOTES, 'Delta retry of Batch #' || l_batch_id),
+                      p_batch_id        => l_new_batch
+                    );
+                    :P60_BATCH_ID := l_new_batch;
+                    :P60_EXPORT_NOTES := null;
+                    apex_application.g_print_success_message :=
+                      'Generated Delta Retry Batch #' || l_new_batch || ' from Parent Batch #' || l_batch_id || '.';
+
+                  elsif :REQUEST = 'RECONCILE_BATCH' then
+                    if l_batch_id is null then
+                      raise_application_error(-20606, 'Select an export batch before running EBS reconciliation.');
+                    end if;
+                    xxcr_cutover_pkg.reconcile_batch(
+                      p_batch_id   => l_batch_id,
+                      p_summary    => l_summary,
+                      p_project_id => l_proj_id
+                    );
+                    apex_application.g_print_success_message := l_summary;
+                  end if;
+                end;
+                ```
+        }
+        execution {
+            sequence: 10
+        }
+        advanced {
+            executionMappingIdentifier: 60006012
+        }
+        serverSideCondition {
+            type: requestIsContainedInValue
+            value: GENERATE_EXPORT,PREPARE_DOWNLOAD_DAT,GENERATE_DELTA_RETRY,RECONCILE_BATCH
+        }
+    )
+
+)

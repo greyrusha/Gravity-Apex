@@ -1,0 +1,127 @@
+list navigation-menu (
+    name: Navigation Menu
+
+    entry home (
+        label: 1. Projects & Load Data
+        icon {
+            imageIconCssClasses: fa-database
+        }
+        layout {
+            sequence: 10
+        }
+        link {
+            target: {
+                page: 1
+            }
+        }
+    )
+
+    entry find-duplicates (
+        label: 2. Find Duplicates
+        icon {
+            imageIconCssClasses: fa-copy
+        }
+        layout {
+            sequence: 20
+        }
+        link {
+            target: {
+                page: 40
+            }
+        }
+    )
+
+    entry bulk-remap (
+        label: 3. Bulk Updates
+        icon {
+            imageIconCssClasses: fa-magic
+        }
+        layout {
+            sequence: 30
+        }
+        link {
+            target: {
+                page: 5
+            }
+        }
+    )
+
+    entry customer-workbench (
+        label: 4. Customer List & Excel
+        icon {
+            imageIconCssClasses: fa-table
+        }
+        layout {
+            sequence: 40
+        }
+        link {
+            target: {
+                page: 10
+            }
+        }
+    )
+
+    entry validation-phase (
+        label: 5. Check Errors & Approve
+        icon {
+            imageIconCssClasses: fa-check-circle-o
+        }
+        layout {
+            sequence: 50
+        }
+        link {
+            target: {
+                page: 50
+            }
+        }
+    )
+
+    entry ebs-cutover (
+        label: 6. EBS Cutover & Reconcile
+        icon {
+            imageIconCssClasses: fa-cloud-upload
+        }
+        layout {
+            sequence: 60
+        }
+        link {
+            target: {
+                page: 60
+            }
+        }
+    )
+
+    entry security-admin (
+        label: 7. Users & Permissions
+        icon {
+            imageIconCssClasses: fa-shield
+        }
+        layout {
+            sequence: 70
+        }
+        link {
+            target: {
+                page: 80
+            }
+        }
+        security {
+            authorizationScheme: @rollout-admin
+        }
+    )
+
+    entry about-app (
+        label: Help & Guide
+        icon {
+            imageIconCssClasses: fa-info-circle
+        }
+        layout {
+            sequence: 90
+        }
+        link {
+            target: {
+                page: 90
+            }
+        }
+    )
+
+)

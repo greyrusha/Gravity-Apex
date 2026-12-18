@@ -1,0 +1,21 @@
+lov lov-ebs-countries (
+    name: EBS_ISO_COUNTRIES
+    source {
+        type: sqlQuery
+        sqlQuery:
+            ```sql
+            select distinct display_value, return_value
+              from xxcr_ebs_ref_lovs
+             where domain_code = 'COUNTRY'
+               and active_yn = 'Y'
+               and db_link_name = xxcr_rollout_pkg.active_project_db_link(
+                 to_number(:P0_PROJECT_ID default null on conversion error)
+               )
+            ```
+    }
+    columnMapping {
+        return: RETURN_VALUE
+        display: DISPLAY_VALUE
+        defaultSort: DISPLAY_VALUE
+    }
+)

@@ -54,6 +54,18 @@ page 10 (
         advanced {
             savedReportMappingIdentifier: 60001061
         }
+        componentAdvanced {
+            initJavaScriptFunction:
+                ```javascript-browser
+                function(config) {
+                    config.defaultGridViewOptions = Object.assign({}, config.defaultGridViewOptions, {
+                        selectCells: true,
+                        copyToClipboard: true
+                    });
+                    return config;
+                }
+                ```
+        }
 
         savedReport 60001062 (
             visibility: primary
@@ -433,6 +445,18 @@ page 10 (
         }
         advanced {
             savedReportMappingIdentifier: 60002003
+        }
+        componentAdvanced {
+            initJavaScriptFunction:
+                ```javascript-browser
+                function(config) {
+                    config.defaultGridViewOptions = Object.assign({}, config.defaultGridViewOptions, {
+                        selectCells: true,
+                        copyToClipboard: true
+                    });
+                    return config;
+                }
+                ```
         }
 
         savedReport 60002004 (
@@ -911,6 +935,18 @@ page 10 (
         advanced {
             savedReportMappingIdentifier: 60001001
         }
+        componentAdvanced {
+            initJavaScriptFunction:
+                ```javascript-browser
+                function(config) {
+                    config.defaultGridViewOptions = Object.assign({}, config.defaultGridViewOptions, {
+                        selectCells: true,
+                        copyToClipboard: true
+                    });
+                    return config;
+                }
+                ```
+        }
 
         savedReport 60001002 (
             visibility: primary
@@ -1093,14 +1129,9 @@ page 10 (
         )
 
         column ACTION_CODE (
-            type: selectList
+            type: displayOnly
             heading {
                 heading: Rollout Action
-            }
-            lov {
-                type: sharedComponent
-                lov: @lov-cust-action
-                displayNullValue: false
             }
             layout {
                 sequence: 40
@@ -1108,6 +1139,7 @@ page 10 (
             source {
                 databaseColumn: ACTION_CODE
                 dataType: varchar2
+                queryOnly: true
             }
         )
 
@@ -1363,7 +1395,7 @@ page 10 (
         )
 
         column TGT_OVERALL_CREDIT_LIMIT (
-            type: numberField
+            type: displayOnly
             heading {
                 heading: Overall Credit Limit
                 alignment: end
@@ -1375,6 +1407,7 @@ page 10 (
             source {
                 databaseColumn: TGT_OVERALL_CREDIT_LIMIT
                 dataType: number
+                queryOnly: true
             }
         )
 
@@ -1445,7 +1478,7 @@ page 10 (
         )
 
         column TGT_TRX_CREDIT_LIMIT (
-            type: numberField
+            type: displayOnly
             heading {
                 heading: Order Credit Limit
                 alignment: end
@@ -1457,6 +1490,7 @@ page 10 (
             source {
                 databaseColumn: TGT_TRX_CREDIT_LIMIT
                 dataType: number
+                queryOnly: true
             }
         )
 
@@ -1532,6 +1566,18 @@ page 10 (
         }
         advanced {
             savedReportMappingIdentifier: 60003001
+        }
+        componentAdvanced {
+            initJavaScriptFunction:
+                ```javascript-browser
+                function(config) {
+                    config.defaultGridViewOptions = Object.assign({}, config.defaultGridViewOptions, {
+                        selectCells: true,
+                        copyToClipboard: true
+                    });
+                    return config;
+                }
+                ```
         }
 
         savedReport 60003002 (
@@ -1800,6 +1846,18 @@ page 10 (
         advanced {
             savedReportMappingIdentifier: 60001071
         }
+        componentAdvanced {
+            initJavaScriptFunction:
+                ```javascript-browser
+                function(config) {
+                    config.defaultGridViewOptions = Object.assign({}, config.defaultGridViewOptions, {
+                        selectCells: true,
+                        copyToClipboard: true
+                    });
+                    return config;
+                }
+                ```
+        }
 
         savedReport 60001072 (
             visibility: primary
@@ -2054,7 +2112,7 @@ page 10 (
         column TGT_LOCATION_CODE (
             type: displayOnly
             heading {
-                heading: Bill-To Location
+                heading: Site-Use Location
             }
             layout {
                 sequence: 70
@@ -2179,6 +2237,18 @@ page 10 (
         }
         advanced {
             savedReportMappingIdentifier: 60001051
+        }
+        componentAdvanced {
+            initJavaScriptFunction:
+                ```javascript-browser
+                function(config) {
+                    config.defaultGridViewOptions = Object.assign({}, config.defaultGridViewOptions, {
+                        selectCells: true,
+                        copyToClipboard: true
+                    });
+                    return config;
+                }
+                ```
         }
 
         savedReport 60001052 (
@@ -2536,6 +2606,18 @@ page 10 (
         }
         advanced {
             savedReportMappingIdentifier: 60002001
+        }
+        componentAdvanced {
+            initJavaScriptFunction:
+                ```javascript-browser
+                function(config) {
+                    config.defaultGridViewOptions = Object.assign({}, config.defaultGridViewOptions, {
+                        selectCells: true,
+                        copyToClipboard: true
+                    });
+                    return config;
+                }
+                ```
         }
 
         savedReport 60002002 (
@@ -3334,7 +3416,7 @@ page 10 (
         )
 
         column TGT_OVERALL_CREDIT_LIMIT (
-            type: numberField
+            type: displayOnly
             heading {
                 heading: Overall Credit Limit
                 alignment: end
@@ -3346,6 +3428,7 @@ page 10 (
             source {
                 databaseColumn: TGT_OVERALL_CREDIT_LIMIT
                 dataType: number
+                queryOnly: true
             }
         )
 
@@ -3508,7 +3591,7 @@ page 10 (
         )
 
         column TGT_TRX_CREDIT_LIMIT (
-            type: numberField
+            type: displayOnly
             heading {
                 heading: Order Credit Limit
                 alignment: end
@@ -3520,6 +3603,7 @@ page 10 (
             source {
                 databaseColumn: TGT_TRX_CREDIT_LIMIT
                 dataType: number
+                queryOnly: true
             }
         )
 
@@ -3602,6 +3686,18 @@ page 10 (
         }
         advanced {
             savedReportMappingIdentifier: 60001003
+        }
+        componentAdvanced {
+            initJavaScriptFunction:
+                ```javascript-browser
+                function(config) {
+                    config.defaultGridViewOptions = Object.assign({}, config.defaultGridViewOptions, {
+                        selectCells: true,
+                        copyToClipboard: true
+                    });
+                    return config;
+                }
+                ```
         }
 
         savedReport 60001004 (
@@ -4484,12 +4580,25 @@ page 10 (
                     ```javascript
                     var warnMsg = apex.item("P10_CUST_XLS_WARN").getValue();
                     var dlUrl   = apex.item("P10_CUST_DL_URL").getValue();
+                    var goDownload = function() {
+                      if (!dlUrl) { return; }
+                      if (typeof window.xxcrDownloadFile === "function") {
+                        window.xxcrDownloadFile(
+                          dlUrl,
+                          "Generating Customer Excel Workbook (.xlsx)...",
+                          "Building 9-tab workbook with live formulas, EBS dropdowns, and validation rules...",
+                          "Customer_Master_Workbook.xlsx"
+                        );
+                      } else {
+                        apex.navigation.redirect(dlUrl);
+                      }
+                    };
                     if (warnMsg) {
                       apex.message.confirm(warnMsg, function(ok) {
-                        if (ok && dlUrl) { apex.navigation.redirect(dlUrl); }
+                        if (ok) { goDownload(); }
                       });
-                    } else if (dlUrl) {
-                      apex.navigation.redirect(dlUrl);
+                    } else {
+                      goDownload();
                     }
                     ```
             }
@@ -4522,13 +4631,16 @@ page 10 (
             plsqlCode:
                 ```plsql
                 declare
-                  l_proj_id  number := xxcr_security_pkg.resolve_active_project(
-                    to_number(:P0_PROJECT_ID default null on conversion error)
-                  );
+                  l_req_id   number := to_number(:P0_PROJECT_ID default null on conversion error);
+                  l_proj_id  number;
                   l_proj_cd  varchar2(60);
                   l_blob     blob;
                 begin
-                  if l_proj_id is null then
+                  if l_req_id is null then
+                    raise_application_error(-20545, 'Select an authorized active conversion project before downloading a workbook.');
+                  end if;
+                  l_proj_id := xxcr_security_pkg.resolve_active_project(l_req_id, 'N');
+                  if l_proj_id is null or l_proj_id <> l_req_id then
                     raise_application_error(-20545, 'Select an authorized active conversion project before downloading a workbook.');
                   end if;
 
@@ -4572,6 +4684,9 @@ page 10 (
                 declare
                   l_proj_id number;
                 begin
+                  if :REQUEST = 'DOWNLOAD_CONNECTED_XLSX' then
+                    return;
+                  end if;
                   l_proj_id := xxcr_security_pkg.resolve_active_project(
                     to_number(:P0_PROJECT_ID default null on conversion error),
                     'Y'
@@ -4580,7 +4695,12 @@ page 10 (
                   if l_proj_id is not null then
                     :P10_CUST_XLS_NOTICE := xxcr_rollout_pkg.workbook_checkout_status(l_proj_id, 'CUST');
                     :P10_CUST_XLS_WARN   := xxcr_rollout_pkg.workbook_other_user_warning(l_proj_id, 'CUST');
-                    :P10_CUST_DL_URL     := apex_page.get_url(p_page => 10, p_request => 'DOWNLOAD_CONNECTED_XLSX');
+                    :P10_CUST_DL_URL     := apex_page.get_url(
+                      p_page    => 10,
+                      p_request => 'DOWNLOAD_CONNECTED_XLSX',
+                      p_items   => 'P0_PROJECT_ID',
+                      p_values  => to_char(l_proj_id)
+                    );
                   else
                     :P10_CUST_XLS_NOTICE := null;
                     :P10_CUST_XLS_WARN   := null;
@@ -4639,11 +4759,10 @@ page 10 (
                   l_proj_id   number := xxcr_security_pkg.resolve_active_project(
                     to_number(:P0_PROJECT_ID default null on conversion error)
                   );
+                  l_mode      varchar2(20);
                   l_import_id number;
-                  l_rows      number := 0;
-                  l_cells     number := 0;
-                  l_errs      number := 0;
-                  l_status    varchar2(30) := 'APPLIED';
+                  l_msg       varchar2(1000);
+                  l_processed boolean := false;
                 begin
                   if l_proj_id is null then
                     raise_application_error(-20545, 'Select an authorized active conversion project before uploading a workbook.');
@@ -4654,35 +4773,26 @@ page 10 (
                       from apex_application_temp_files
                      where name = :P10_EXCEL_FILE
                   ) loop
-                    xxcr_rollout_pkg.process_excel_upload(
+                    xxcr_rollout_pkg.start_or_run_excel_upload(
                       p_project_id        => l_proj_id,
                       p_file_name         => r_file.filename,
                       p_mime_type         => r_file.mime_type,
                       p_file_blob         => r_file.blob_content,
                       p_target_sheet      => nvl(:P10_TARGET_SHEET, 'AUTO'),
+                      p_override_stale_yn => nvl(:P10_OVERRIDE_STALE_YN, 'N'),
+                      p_mode              => l_mode,
                       p_import_id         => l_import_id,
-                      p_override_stale_yn => nvl(:P10_OVERRIDE_STALE_YN, 'N')
+                      p_message           => l_msg
                     );
+                    l_processed := true;
                   end loop;
 
                   :P10_OVERRIDE_STALE_YN := 'N';
 
-                  if l_import_id is not null then
-                    select nvl(rows_parsed, 0), nvl(cells_modified, 0), nvl(status, 'APPLIED')
-                      into l_rows, l_cells, l_status
-                      from xxcr_xls_imports
-                     where import_id = l_import_id;
-
-                    select count(*)
-                      into l_errs
-                      from xxcr_xls_deltas
-                     where import_id = l_import_id
-                       and change_type = 'ERROR';
-
-                    apex_application.g_print_success_message :=
-                      'Excel uploaded (Status: ' || l_status
-                      || '): checked ' || l_rows || ' row(s), saved ' || l_cells || ' change(s), found '
-                      || l_errs || ' error(s).';
+                  if l_processed then
+                    apex_application.g_print_success_message := l_msg;
+                  else
+                    raise_application_error(-20544, 'Uploaded file could not be read from temporary storage. Please re-select the .xlsx file and retry.');
                   end if;
                 end;
                 ```
@@ -4698,6 +4808,31 @@ page 10 (
         }
         security {
             authorizationScheme: @can-edit-data
+        }
+    )
+
+    process poll-bg-status-p10 (
+        name: POLL_BG_STATUS
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                begin
+                  xxcr_rollout_pkg.write_bg_status_json(
+                    p_project_id => xxcr_security_pkg.resolve_active_project(
+                      to_number(:P0_PROJECT_ID default null on conversion error)
+                    ),
+                    p_page_id    => 10
+                  );
+                end;
+                ```
+        }
+        execution {
+            sequence: 90
+            point: ajaxCallback
+        }
+        security {
+            authorizationScheme: @can-view-project
         }
     )
 

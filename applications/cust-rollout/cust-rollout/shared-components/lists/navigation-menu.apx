@@ -76,13 +76,28 @@ list navigation-menu (
         }
     )
 
+    entry ebs-cutover (
+        label: 6. EBS Cutover & Reconcile
+        icon {
+            imageIconCssClasses: fa-cloud-upload
+        }
+        layout {
+            sequence: 60
+        }
+        link {
+            target: {
+                page: 60
+            }
+        }
+    )
+
     entry security-admin (
-        label: 6. Users & Permissions
+        label: 7. Users & Permissions
         icon {
             imageIconCssClasses: fa-shield
         }
         layout {
-            sequence: 60
+            sequence: 70
         }
         link {
             target: {

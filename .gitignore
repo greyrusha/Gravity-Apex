@@ -12,5 +12,6 @@ Desktop.ini
 .env
 .env.*
 
-# Agent scratch files
+# Agent scratch & validation temp folders
 scratch/
+.app600-apex-validate-*/

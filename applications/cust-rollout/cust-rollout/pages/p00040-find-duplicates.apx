@@ -121,6 +121,18 @@ page 40 (
         advanced {
             savedReportMappingIdentifier: 60004001
         }
+        componentAdvanced {
+            initJavaScriptFunction:
+                ```javascript-browser
+                function(config) {
+                    config.defaultGridViewOptions = Object.assign({}, config.defaultGridViewOptions, {
+                        selectCells: true,
+                        copyToClipboard: true
+                    });
+                    return config;
+                }
+                ```
+        }
 
         savedReport 60004002 (
             visibility: primary
@@ -698,6 +710,34 @@ page 40 (
         }
     )
 
+    button btn-check-dup-status (
+        buttonName: CHECK_DUP_STATUS
+        label: Check Status
+        layout {
+            sequence: 5
+            region: @buttons
+            slot: edit
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-refresh
+        }
+        behavior {
+            action: redirectThisApp
+            target: {
+                page: 40
+            }
+            warnOnUnsavedChanges: doNotCheck
+        }
+        security {
+            authorizationScheme: @can-view-project
+        }
+    )
+
     button btn-rescan-dups (
         buttonName: RESCAN_DUPS
         label: 1. Scan for Duplicates
@@ -886,12 +926,25 @@ page 40 (
                     ```javascript
                     var warnMsg = apex.item("P40_DUP_XLS_WARN").getValue();
                     var dlUrl   = apex.item("P40_DUP_DL_URL").getValue();
+                    var goDownload = function() {
+                      if (!dlUrl) { return; }
+                      if (typeof window.xxcrDownloadFile === "function") {
+                        window.xxcrDownloadFile(
+                          dlUrl,
+                          "Generating Duplicate Review Workbook (.xlsx)...",
+                          "Packaging duplicate candidates, survivor rankings, and AI recommendations...",
+                          "Duplicate_Review_WB1.xlsx"
+                        );
+                      } else {
+                        apex.navigation.redirect(dlUrl);
+                      }
+                    };
                     if (warnMsg) {
                       apex.message.confirm(warnMsg, function(ok) {
-                        if (ok && dlUrl) { apex.navigation.redirect(dlUrl); }
+                        if (ok) { goDownload(); }
                       });
-                    } else if (dlUrl) {
-                      apex.navigation.redirect(dlUrl);
+                    } else {
+                      goDownload();
                     }
                     ```
             }
@@ -924,6 +977,9 @@ page 40 (
             plsqlCode:
                 ```plsql
                 begin
+                  if :REQUEST = 'DOWNLOAD_DUP_XLSX' then
+                    return;
+                  end if;
                   :P0_PROJECT_ID := xxcr_security_pkg.resolve_active_project(
                     to_number(:P0_PROJECT_ID default null on conversion error),
                     'Y'
@@ -947,15 +1003,25 @@ page 40 (
             plsqlCode:
                 ```plsql
                 declare
-                  l_proj_id number := xxcr_security_pkg.resolve_active_project(
+                  l_proj_id number;
+                begin
+                  if :REQUEST = 'DOWNLOAD_DUP_XLSX' then
+                    return;
+                  end if;
+                  l_proj_id := xxcr_security_pkg.resolve_active_project(
                     to_number(:P0_PROJECT_ID default null on conversion error)
                   );
-                begin
                   if l_proj_id is not null then
-                    :P40_AI_STATUS      := xxcr_ai_pkg.review_status(l_proj_id);
+                    :P40_AI_STATUS      := xxcr_rollout_pkg.dup_scan_status(l_proj_id)
+                                           || ' | ' || xxcr_ai_pkg.review_status(l_proj_id);
                     :P40_DUP_XLS_NOTICE := xxcr_rollout_pkg.workbook_checkout_status(l_proj_id, 'DUP');
                     :P40_DUP_XLS_WARN   := xxcr_rollout_pkg.workbook_other_user_warning(l_proj_id, 'DUP');
-                    :P40_DUP_DL_URL     := apex_page.get_url(p_page => 40, p_request => 'DOWNLOAD_DUP_XLSX');
+                    :P40_DUP_DL_URL     := apex_page.get_url(
+                      p_page    => 40,
+                      p_request => 'DOWNLOAD_DUP_XLSX',
+                      p_items   => 'P0_PROJECT_ID',
+                      p_values  => to_char(l_proj_id)
+                    );
                   else
                     :P40_AI_STATUS      := 'Select an authorized active project in the top bar.';
                     :P40_DUP_XLS_NOTICE := null;
@@ -981,15 +1047,20 @@ page 40 (
             plsqlCode:
                 ```plsql
                 declare
-                  l_proj_id  number := xxcr_security_pkg.resolve_active_project(
-                    to_number(:P0_PROJECT_ID default null on conversion error)
-                  );
+                  l_req_id   number := to_number(:P0_PROJECT_ID default null on conversion error);
+                  l_proj_id  number;
                   l_proj_cd  varchar2(60);
                   l_blob     blob;
                 begin
-                  if l_proj_id is null then
+                  if l_req_id is null then
                     raise_application_error(-20545, 'Select an authorized active conversion project before downloading the Duplicate Review Workbook.');
                   end if;
+                  l_proj_id := xxcr_security_pkg.resolve_active_project(l_req_id, 'N');
+                  if l_proj_id is null or l_proj_id <> l_req_id then
+                    raise_application_error(-20545, 'Select an authorized active conversion project before downloading the Duplicate Review Workbook.');
+                  end if;
+
+                  xxcr_rollout_pkg.assert_no_running_dup_scan_job(l_proj_id);
 
                   select project_code
                     into l_proj_cd
@@ -1032,20 +1103,18 @@ page 40 (
                   l_proj_id number := xxcr_security_pkg.resolve_active_project(
                     to_number(:P0_PROJECT_ID default null on conversion error)
                   );
-                  l_open_cnt number := 0;
+                  l_mode    varchar2(20);
+                  l_msg     varchar2(500);
                 begin
                   if l_proj_id is null then
                     raise_application_error(-20545, 'Select an authorized active conversion project before running the duplicate scan.');
                   end if;
-                  xxcr_rollout_pkg.find_duplicates(p_project_id => l_proj_id, p_bump_rev => true);
-                  xxcr_rollout_pkg.validate_project(l_proj_id);
-                  select count(*)
-                    into l_open_cnt
-                    from xxcr_duplicates
-                   where project_id = l_proj_id
-                     and resolution_action = 'OPEN';
-                  apex_application.g_print_success_message :=
-                    'Duplicate scan complete: found ' || l_open_cnt || ' possible duplicate pair(s).';
+                  xxcr_rollout_pkg.start_or_run_dup_scan(
+                    p_project_id => l_proj_id,
+                    p_mode       => l_mode,
+                    p_message    => l_msg
+                  );
+                  apex_application.g_print_success_message := l_msg;
                 end;
                 ```
         }
@@ -1070,10 +1139,11 @@ page 40 (
             plsqlCode:
                 ```plsql
                 declare
-                  l_proj_id number := xxcr_security_pkg.resolve_active_project(
+                  l_proj_id number;
+                begin
+                  l_proj_id := xxcr_security_pkg.resolve_active_project(
                     to_number(:P0_PROJECT_ID default null on conversion error)
                   );
-                begin
                   if l_proj_id is not null then
                     xxcr_rollout_pkg.clear_workbook_checkout(l_proj_id, 'DUP');
                   end if;
@@ -1100,9 +1170,14 @@ page 40 (
         source {
             plsqlCode:
                 ```plsql
+                declare
+                  l_proj_id number := to_number(:P0_PROJECT_ID default null on conversion error);
                 begin
+                  xxcr_rollout_pkg.assert_no_running_dup_scan_job(
+                    xxcr_security_pkg.resolve_active_project(l_proj_id)
+                  );
                   xxcr_ai_pkg.start_review_jobs(
-                    p_project_id => to_number(:P0_PROJECT_ID default null on conversion error)
+                    p_project_id => l_proj_id
                   );
                 end;
                 ```
@@ -1111,7 +1186,7 @@ page 40 (
             sequence: 20
         }
         successMessage {
-            successMessage: Optional AI check started in the background! Refresh this page in a minute to follow progress in the status box above.
+            successMessage: Optional AI check started in the background! Live progress updates automatically at the top of this page and refreshes when finished.
         }
         advanced {
             executionMappingIdentifier: 60004020
@@ -1135,10 +1210,9 @@ page 40 (
                   l_proj_id   number := xxcr_security_pkg.resolve_active_project(
                     to_number(:P0_PROJECT_ID default null on conversion error)
                   );
+                  l_mode      varchar2(20);
                   l_imp_id    number := 0;
-                  l_merged    number := 0;
-                  l_reversed  number := 0;
-                  l_errors    number := 0;
+                  l_msg       varchar2(1000);
                   l_processed boolean := false;
                 begin
                   if l_proj_id is null then
@@ -1150,16 +1224,15 @@ page 40 (
                       from apex_application_temp_files
                      where name = :P40_DUP_XLSX_FILE
                   ) loop
-                    xxcr_rollout_pkg.process_dup_review_upload(
+                    xxcr_rollout_pkg.start_or_run_dup_upload(
                       p_project_id        => l_proj_id,
                       p_file_name         => r_file.filename,
                       p_mime_type         => r_file.mime_type,
                       p_file_blob         => r_file.blob_content,
                       p_override_stale_yn => nvl(:P40_OVERRIDE_STALE_YN, 'N'),
+                      p_mode              => l_mode,
                       p_dup_import_id     => l_imp_id,
-                      p_merged_cnt        => l_merged,
-                      p_reversed_cnt      => l_reversed,
-                      p_error_cnt         => l_errors
+                      p_message           => l_msg
                     );
                     l_processed := true;
                   end loop;
@@ -1167,10 +1240,7 @@ page 40 (
                   :P40_OVERRIDE_STALE_YN := 'N';
 
                   if l_processed then
-                    apex_application.g_print_success_message :=
-                      'Duplicate choices uploaded! Applied ' || l_merged || ' choice(s), undid '
-                      || l_reversed || ' choice(s), and found '
-                      || l_errors || ' issue(s).';
+                    apex_application.g_print_success_message := l_msg;
                   else
                     raise_application_error(-20544, 'Uploaded file could not be read from temporary storage. Please re-select the .xlsx file and retry.');
                   end if;
@@ -1188,6 +1258,31 @@ page 40 (
         }
         security {
             authorizationScheme: @can-edit-data
+        }
+    )
+
+    process poll-bg-status-p40 (
+        name: POLL_BG_STATUS
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                begin
+                  xxcr_rollout_pkg.write_bg_status_json(
+                    p_project_id => xxcr_security_pkg.resolve_active_project(
+                      to_number(:P0_PROJECT_ID default null on conversion error)
+                    ),
+                    p_page_id    => 40
+                  );
+                end;
+                ```
+        }
+        execution {
+            sequence: 90
+            point: ajaxCallback
+        }
+        security {
+            authorizationScheme: @can-view-project
         }
     )
 

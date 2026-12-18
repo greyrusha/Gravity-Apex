@@ -1,0 +1,591 @@
+page 5 (
+    name: Bulk Updates
+    alias: BULK-REMAP-DEFAULTS
+    title: 3. Bulk Updates — Customer Rollout Tool
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    navigation {
+        warnOnUnsavedChanges: false
+    }
+
+    region bulk-hero (
+        name: Set Target Business Unit & Apply Bulk Changes
+        title: 3. Set Target Business Unit & Apply Bulk Changes
+        type: staticContent
+        source {
+            htmlCode: Update settings across ALL active customers at once — like choosing the new Business Unit, changing the GL Company Code, or setting a default Payment Term or Warehouse. To edit individual customers, use Excel on "4. Customer List & Excel".
+        }
+        layout {
+            sequence: 10
+            slot: breadcrumbBar
+        }
+        appearance {
+            template: @/hero
+            templateOptions: #DEFAULT#
+            icon: fa-magic
+        }
+    )
+
+    region viewer-readonly-notice (
+        name: Read-Only Access
+        title: Read-Only Access
+        type: staticContent
+        source {
+            htmlCode: <p style="margin:0;color:var(--ut-component-text-muted-color);">You currently have <strong>View-Only</strong> access on this project. Changing the Target Business Unit or GL Company Code requires a <strong>Finance Approver</strong>, and applying bulk customer defaults requires a <strong>Data Editor</strong>. You can still view all customer data and download Excel files.</p>
+        }
+        layout {
+            sequence: 5
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+        serverSideCondition {
+            type: expression
+            plsqlExpression: not xxcr_security_pkg.can_approve_finance(to_number(:P0_PROJECT_ID default null on conversion error)) and not xxcr_security_pkg.can_edit_data(to_number(:P0_PROJECT_ID default null on conversion error))
+        }
+    )
+
+    region target-scope-reg (
+        name: New Business Unit & Company Code
+        title: New Business Unit & Company Code (Finance Approver)
+        type: staticContent
+        source {
+            htmlCode: <p style="margin:0 0 .75rem;color:var(--ut-component-text-muted-color);font-size:.9rem;">Choose the new Business Unit and/or Company Code (BSV) you are moving these customers into. You can update this anytime without losing your saved edits.</p>
+        }
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+        security {
+            authorizationScheme: @can-approve-finance
+        }
+    )
+
+    region bulk-bsv-remap (
+        name: Change GL Company Code (BSV) for All Customers
+        title: Change GL Company Code (BSV) for All Customers (Finance Approver)
+        type: staticContent
+        source {
+            htmlCode: <p style="margin:0 0 .75rem;color:var(--ut-component-text-muted-color);font-size:.9rem;">Updates the first segment (Company Code) on every active customer's Receivable, Revenue, Tax, and Freight GL accounts at once.</p>
+        }
+        layout {
+            sequence: 20
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+        security {
+            authorizationScheme: @can-approve-finance
+        }
+    )
+
+    region bulk-manipulate (
+        name: Set Default Values for All Customers
+        title: Set Default Values for All Customers (Data Editor)
+        type: staticContent
+        source {
+            htmlCode: <p style="margin:0 0 .75rem;color:var(--ut-component-text-muted-color);font-size:.9rem;">Only pick the fields you want to change across all active customers. Leave anything set to <strong>— Do Not Change —</strong> to keep existing values.</p>
+        }
+        layout {
+            sequence: 30
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+        security {
+            authorizationScheme: @can-edit-data
+        }
+    )
+
+    pageItem P5_LOADED_PROJECT_ID (
+        type: hidden
+        layout {
+            sequence: 5
+            region: @target-scope-reg
+            slot: regionBody
+        }
+    )
+
+    pageItem P5_TGT_ORG_ID (
+        type: selectList
+        label {
+            label: New Business Unit (Optional — Can Set Later)
+        }
+        lov {
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select operating_unit_name || ' (OU ' || org_id || ' | LE: ' || legal_entity_name || ' | Ledger: ' || ledger_name || ')' as d,
+                       org_id as r
+                  from xxcr_ebs_ou_cache
+                 where db_link_name = xxcr_rollout_pkg.active_project_db_link(
+                   to_number(:P0_PROJECT_ID default null on conversion error)
+                 )
+                 order by operating_unit_name
+                ```
+            nullDisplayValue: — Not Set Yet (Will Pick Later) —
+        }
+        layout {
+            sequence: 10
+            region: @target-scope-reg
+            slot: regionBody
+            columnSpan: 8
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P5_TGT_BSV (
+        type: textField
+        label {
+            label: New Company Code / BSV (Optional)
+        }
+        layout {
+            sequence: 20
+            region: @target-scope-reg
+            slot: regionBody
+            startNewRow: false
+            columnSpan: 4
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+            valuePlaceholder: TBD (Blank)
+        }
+    )
+
+    pageItem P5_BULK_BSV (
+        type: textField
+        label {
+            label: New GL Company Code (BSV)
+        }
+        layout {
+            sequence: 10
+            region: @bulk-bsv-remap
+            slot: regionBody
+            columnSpan: 4
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P5_BULK_PAYMENT_TERM (
+        type: popupLov
+        label {
+            label: Default Payment Term
+        }
+        lov {
+            type: sharedComponent
+            lov: @lov-ebs-payment-terms
+            nullDisplayValue: — Do Not Change —
+        }
+        layout {
+            sequence: 10
+            region: @bulk-manipulate
+            slot: regionBody
+            columnSpan: 4
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P5_BULK_WAREHOUSE (
+        type: popupLov
+        label {
+            label: Default Warehouse
+        }
+        lov {
+            type: sharedComponent
+            lov: @lov-ebs-warehouses
+            nullDisplayValue: — Do Not Change —
+        }
+        layout {
+            sequence: 20
+            region: @bulk-manipulate
+            slot: regionBody
+            startNewRow: false
+            columnSpan: 4
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P5_BULK_ORDER_TYPE (
+        type: popupLov
+        label {
+            label: Default Order Type
+        }
+        lov {
+            type: sharedComponent
+            lov: @lov-ebs-order-types
+            nullDisplayValue: — Do Not Change —
+        }
+        layout {
+            sequence: 30
+            region: @bulk-manipulate
+            slot: regionBody
+            startNewRow: false
+            columnSpan: 4
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P5_BULK_PRICE_LIST (
+        type: popupLov
+        label {
+            label: Default Price List
+        }
+        lov {
+            type: sharedComponent
+            lov: @lov-ebs-price-lists
+            nullDisplayValue: — Do Not Change —
+        }
+        layout {
+            sequence: 40
+            region: @bulk-manipulate
+            slot: regionBody
+            columnSpan: 4
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P5_BULK_TAX_CODE (
+        type: popupLov
+        label {
+            label: Default Tax Code
+        }
+        lov {
+            type: sharedComponent
+            lov: @lov-ebs-tax-codes
+            nullDisplayValue: — Do Not Change —
+        }
+        layout {
+            sequence: 50
+            region: @bulk-manipulate
+            slot: regionBody
+            startNewRow: false
+            columnSpan: 4
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    button btn-save-target-scope (
+        buttonName: SAVE_TARGET_SCOPE
+        label: Save Target Settings
+        layout {
+            sequence: 10
+            region: @target-scope-reg
+            slot: edit
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: true
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-check
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+        security {
+            authorizationScheme: @can-approve-finance
+        }
+    )
+
+    button btn-apply-bsv-remap (
+        buttonName: APPLY_BSV_REMAP
+        label: Update All GL Accounts
+        layout {
+            sequence: 10
+            region: @bulk-bsv-remap
+            slot: edit
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: true
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-magic
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+        security {
+            authorizationScheme: @can-approve-finance
+        }
+    )
+
+    button btn-apply-bulk (
+        buttonName: APPLY_BULK
+        label: Apply Defaults to All
+        layout {
+            sequence: 10
+            region: @bulk-manipulate
+            slot: edit
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: true
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-magic
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+        security {
+            authorizationScheme: @can-edit-data
+        }
+    )
+
+    validation val-p5-tgt-bsv-fmt (
+        name: Target BSV Format Valid
+        execution {
+            sequence: 10
+        }
+        validation {
+            plsqlExpression: "length(trim(:P5_TGT_BSV)) <= 30 and not regexp_like(trim(:P5_TGT_BSV), '[.[:space:]]')"
+        }
+        error {
+            errorMessage: Target BSV must be at most 30 characters with no dots or spaces.
+            associatedItem: @P5_TGT_BSV
+        }
+        serverSideCondition {
+            type: expression
+            plsqlExpression: ":REQUEST = 'SAVE_TARGET_SCOPE' and trim(:P5_TGT_BSV) is not null"
+        }
+    )
+
+    validation val-p5-bulk-bsv-fmt (
+        name: Bulk Remap BSV Required & Format Valid
+        execution {
+            sequence: 20
+        }
+        validation {
+            plsqlExpression: "trim(:P5_BULK_BSV) is not null and length(trim(:P5_BULK_BSV)) <= 30 and not regexp_like(trim(:P5_BULK_BSV), '[.[:space:]]')"
+        }
+        error {
+            errorMessage: Enter a valid Target BSV (1-30 characters, no dots or spaces) before applying Bulk GL BSV Remap.
+            associatedItem: @P5_BULK_BSV
+        }
+        serverSideCondition {
+            whenButtonPressed: @btn-apply-bsv-remap
+        }
+    )
+
+    process init-p5-context (
+        name: Resolve Active Project & Target Scope
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                declare
+                  l_active_id number;
+                begin
+                  l_active_id := xxcr_security_pkg.resolve_active_project(
+                    to_number(:P0_PROJECT_ID default null on conversion error),
+                    'Y'
+                  );
+                  :P0_PROJECT_ID := l_active_id;
+
+                  if nvl(:P5_LOADED_PROJECT_ID, '-1') <> nvl(to_char(l_active_id), '-1') then
+                    :P5_BULK_BSV          := null;
+                    :P5_BULK_PAYMENT_TERM := null;
+                    :P5_BULK_WAREHOUSE    := null;
+                    :P5_BULK_ORDER_TYPE   := null;
+                    :P5_BULK_PRICE_LIST   := null;
+                    :P5_BULK_TAX_CODE     := null;
+                    :P5_TGT_ORG_ID        := null;
+                    :P5_TGT_BSV           := null;
+                  end if;
+                  :P5_LOADED_PROJECT_ID := to_char(l_active_id);
+
+                  for r in (
+                    select tgt_org_id, tgt_bsv
+                      from xxcr_projects
+                     where project_id = l_active_id
+                  ) loop
+                    :P5_TGT_ORG_ID := r.tgt_org_id;
+                    :P5_TGT_BSV    := r.tgt_bsv;
+                  end loop;
+                end;
+                ```
+        }
+        execution {
+            sequence: 10
+            point: beforeHeader
+        }
+        advanced {
+            executionMappingIdentifier: 60000510
+        }
+    )
+
+    process save-target-scope-only (
+        name: Update Target OU & Target BSV Without Re-Extracting
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                declare
+                  l_proj_id number := xxcr_security_pkg.resolve_active_project(
+                    to_number(:P0_PROJECT_ID default null on conversion error)
+                  );
+                begin
+                  if l_proj_id is null then
+                    raise_application_error(-20545, 'Select an authorized active conversion project first.');
+                  end if;
+                  if xxcr_rollout_pkg.is_extract_running(l_proj_id) = 'Y' then
+                    raise_application_error(-20555, 'A background EBS extract is currently running for this project. Wait for extraction to finish before updating target scope.');
+                  end if;
+                  xxcr_rollout_pkg.update_target_scope(
+                    p_project_id => l_proj_id,
+                    p_tgt_org_id => :P5_TGT_ORG_ID,
+                    p_tgt_bsv    => :P5_TGT_BSV
+                  );
+                end;
+                ```
+        }
+        execution {
+            sequence: 10
+        }
+        successMessage {
+            successMessage: Target Business Unit and Company Code saved! GL accounts and error checks have been updated.
+        }
+        advanced {
+            executionMappingIdentifier: 60000511
+        }
+        serverSideCondition {
+            whenButtonPressed: @btn-save-target-scope
+        }
+        security {
+            authorizationScheme: @can-approve-finance
+        }
+    )
+
+    process run-bulk-bsv-remap (
+        name: Apply GL Balancing Segment (BSV) Remap
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                declare
+                  l_proj_id number := xxcr_security_pkg.resolve_active_project(
+                    to_number(:P0_PROJECT_ID default null on conversion error)
+                  );
+                begin
+                  if l_proj_id is null then
+                    raise_application_error(-20545, 'Select an authorized active conversion project first.');
+                  end if;
+                  if xxcr_rollout_pkg.is_extract_running(l_proj_id) = 'Y' then
+                    raise_application_error(-20555, 'A background EBS extract is currently running for this project. Wait for extraction to finish before applying GL BSV remap.');
+                  end if;
+                  if trim(:P5_BULK_BSV) is not null then
+                    xxcr_rollout_pkg.bulk_manipulate_data(
+                      p_project_id    => l_proj_id,
+                      p_new_bsv       => :P5_BULK_BSV,
+                      p_only_included => 'Y'
+                    );
+                    :P5_TGT_BSV := trim(:P5_BULK_BSV);
+                  end if;
+                end;
+                ```
+        }
+        execution {
+            sequence: 20
+        }
+        successMessage {
+            successMessage: GL Company Code updated across all active customers and error checks refreshed!
+        }
+        advanced {
+            executionMappingIdentifier: 60000512
+        }
+        serverSideCondition {
+            whenButtonPressed: @btn-apply-bsv-remap
+        }
+        security {
+            authorizationScheme: @can-approve-finance
+        }
+    )
+
+    process run-bulk-manipulation (
+        name: Apply Bulk Operational Defaults to Staging Rows
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                declare
+                  l_proj_id number := xxcr_security_pkg.resolve_active_project(
+                    to_number(:P0_PROJECT_ID default null on conversion error)
+                  );
+                begin
+                  if l_proj_id is null then
+                    raise_application_error(-20545, 'Select an authorized active conversion project first.');
+                  end if;
+                  if xxcr_rollout_pkg.is_extract_running(l_proj_id) = 'Y' then
+                    raise_application_error(-20555, 'A background EBS extract is currently running for this project. Wait for extraction to finish before applying bulk operational defaults.');
+                  end if;
+                  xxcr_rollout_pkg.bulk_manipulate_data(
+                    p_project_id     => l_proj_id,
+                    p_payment_term   => :P5_BULK_PAYMENT_TERM,
+                    p_warehouse_code => :P5_BULK_WAREHOUSE,
+                    p_order_type     => :P5_BULK_ORDER_TYPE,
+                    p_price_list     => :P5_BULK_PRICE_LIST,
+                    p_tax_code       => :P5_BULK_TAX_CODE,
+                    p_only_included  => 'Y'
+                  );
+                end;
+                ```
+        }
+        execution {
+            sequence: 30
+        }
+        successMessage {
+            successMessage: Default values applied to all active customers and error checks refreshed!
+        }
+        advanced {
+            executionMappingIdentifier: 60000513
+        }
+        serverSideCondition {
+            whenButtonPressed: @btn-apply-bulk
+        }
+        security {
+            authorizationScheme: @can-edit-data
+        }
+    )
+
+)

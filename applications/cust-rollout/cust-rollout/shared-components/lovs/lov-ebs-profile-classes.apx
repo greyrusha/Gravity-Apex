@@ -8,6 +8,9 @@ lov lov-ebs-profile-classes (
               from xxcr_ebs_ref_lovs
              where domain_code = 'PROFILE_CLASS'
                and active_yn = 'Y'
+               and db_link_name = xxcr_rollout_pkg.active_project_db_link(
+                 to_number(:P0_PROJECT_ID default null on conversion error)
+               )
             ```
     }
     columnMapping {
@@ -16,4 +19,3 @@ lov lov-ebs-profile-classes (
         defaultSort: DISPLAY_VALUE
     }
 )
-

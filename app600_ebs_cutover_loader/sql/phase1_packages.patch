@@ -1,0 +1,2204 @@
+--- upstream/sql/02_xxcr_packages.sql
++++ sql/02_xxcr_packages.sql
+@@ -3,5 +3,5 @@
+ -- Oracle APEX 26.2 Customer Rollout Workbench (XXCR_ROLLOUT_PKG)
+ -- Target Schema: GL_ACCOUNTS on APEXQ_AWS (Oracle AI Database 26ai)
+--- Source EBS DB Link: @ADG (using /*+ DRIVING_SITE(...) */ for all remote SQL)
++-- Source EBS DB link is selected per project. Remote SQL retains its DRIVING_SITE hints.
+ -- =============================================================================
+ 
+@@ -37,5 +37,13 @@
+   ) return varchar2 deterministic;
+ 
+-  function get_balancing_segment_num(p_coa_id in number) return pls_integer;
++  function normalize_db_link(p_db_link_name in varchar2) return varchar2;
++  function ebs_instance_code(p_db_link_name in varchar2) return varchar2;
++  procedure assert_db_link_exists(p_db_link_name in varchar2);
++  procedure update_project_db_link(p_project_id in number, p_db_link_name in varchar2);
++
++  function get_balancing_segment_num(
++    p_coa_id in number,
++    p_db_link_name in varchar2 default 'ADG'
++  ) return pls_integer;
+ 
+   function remap_gl_bsv(
+@@ -48,6 +56,6 @@
+ 
+   -- Project & OU Metadata Management
+-  procedure refresh_ou_cache;
+-  procedure refresh_ebs_ref_lovs;
++  procedure refresh_ou_cache(p_db_link_name in varchar2 default 'ADG');
++  procedure refresh_ebs_ref_lovs(p_db_link_name in varchar2 default 'ADG');
+   procedure sync_project_metadata(p_project_id in number);
+ 
+@@ -142,5 +150,6 @@
+     p_active_months   in  number   default 36,
+     p_description     in  varchar2 default null,
+-    p_new_project_id  out number
++    p_new_project_id  out number,
++    p_db_link_name    in  varchar2 default 'ADG'
+   );
+   procedure update_target_scope(
+@@ -150,5 +159,5 @@
+   );
+ 
+-  -- Project Work Guard & Core Extract from @ADG (100% DRIVING_SITE remote execution)
++  -- Project Work Guard & Core Extract from the project EBS link (100% DRIVING_SITE remote execution)
+   procedure get_project_work_counts(
+     p_project_id  in  number,
+@@ -305,5 +314,5 @@
+ create or replace package body xxcr_rollout_pkg as
+ 
+-  type t_coa_seg_cache is table of pls_integer index by varchar2(40);
++  type t_coa_seg_cache is table of pls_integer index by varchar2(128);
+   g_coa_bsv_seg t_coa_seg_cache;
+ 
+@@ -518,6 +527,60 @@
+   end get_gl_segment;
+ 
+-  function get_balancing_segment_num(p_coa_id in number) return pls_integer is
+-    l_key varchar2(40);
++  function normalize_db_link(p_db_link_name in varchar2) return varchar2 is
++    l_name varchar2(32767) := upper(trim(p_db_link_name));
++  begin
++    if l_name in ('ADG', 'PTRXI') then
++      return 'ADG';
++    elsif l_name in ('TMS', 'TTRXI') then
++      return 'TMS';
++    elsif l_name in ('TMS_DTRXI4', 'DTRXI4') then
++      return 'TMS_DTRXI4';
++    end if;
++    raise_application_error(-20590, 'Use EBS instance PTRXI, TTRXI or DTRXI4 (DB link ADG, TMS or TMS_DTRXI4).');
++  end normalize_db_link;
++
++  function ebs_instance_code(p_db_link_name in varchar2) return varchar2 is
++  begin
++    return case normalize_db_link(p_db_link_name)
++      when 'ADG' then 'PTRXI'
++      when 'TMS' then 'TTRXI'
++      when 'TMS_DTRXI4' then 'DTRXI4'
++    end;
++  end ebs_instance_code;
++
++  procedure assert_db_link_exists(p_db_link_name in varchar2) is
++    l_link varchar2(128) := normalize_db_link(p_db_link_name);
++    l_count pls_integer;
++  begin
++    select count(*)
++      into l_count
++      from all_db_links adl
++     where upper(adl.db_link) = l_link
++        or upper(adl.db_link) like replace(l_link, '_', '\_') || '.%' escape '\';
++    if l_count = 0 then
++      raise_application_error(-20591, 'EBS database link ' || l_link || ' is missing.');
++    end if;
++  end assert_db_link_exists;
++
++  procedure update_project_db_link(p_project_id in number, p_db_link_name in varchar2) is
++    l_link varchar2(128) := normalize_db_link(p_db_link_name);
++  begin
++    if p_project_id is null or not xxcr_security_pkg.can_admin_project(p_project_id) then
++      raise_application_error(-20520, 'Administrator access on the active project is required to change its EBS instance.');
++    end if;
++
++    assert_db_link_exists(l_link);
++    update xxcr_projects p
++       set db_link_name = l_link,
++           updated_at = systimestamp
++     where p.project_id = p_project_id;
++  end update_project_db_link;
++
++  function get_balancing_segment_num(
++    p_coa_id in number,
++    p_db_link_name in varchar2 default 'ADG'
++  ) return pls_integer is
++    l_key varchar2(128);
++    l_link varchar2(128) := normalize_db_link(p_db_link_name);
+     l_pos pls_integer;
+   begin
+@@ -525,5 +588,6 @@
+       raise_application_error(-20540, 'Chart of Accounts ID is NULL; cannot resolve GL_BALANCING segment position.');
+     end if;
+-    l_key := to_char(p_coa_id);
++    assert_db_link_exists(l_link);
++    l_key := l_link || ':' || p_coa_id;
+     if g_coa_bsv_seg.exists(l_key) then
+       return g_coa_bsv_seg(l_key);
+@@ -531,28 +595,31 @@
+ 
+     begin
++      execute immediate replace(q'~
+       select /*+ driving_site(sav) */ s.rn
+-        into l_pos
+         from (
+           select seg.application_column_name,
+                  row_number() over (order by seg.segment_num) as rn
+-            from apps.fnd_id_flex_segments@adg seg
++            from apps.fnd_id_flex_segments@#LINK# seg
+            where seg.application_id = 101
+              and seg.id_flex_code = 'GL#'
+-             and seg.id_flex_num = p_coa_id
++             and seg.id_flex_num = :coa_id
+              and seg.enabled_flag = 'Y'
+         ) s,
+-        apps.fnd_segment_attribute_values@adg sav
++        apps.fnd_segment_attribute_values@#LINK# sav
+        where sav.application_id = 101
+          and sav.id_flex_code = 'GL#'
+-         and sav.id_flex_num = p_coa_id
++         and sav.id_flex_num = :coa_id
+          and sav.application_column_name = s.application_column_name
+          and sav.segment_attribute_type = 'GL_BALANCING'
+          and sav.attribute_value = 'Y'
+-       fetch first 1 row only;
++       fetch first 1 row only
++      ~', '@#LINK#', '@' || lower(l_link))
++        into l_pos
++        using p_coa_id, p_coa_id;
+     exception
+       when no_data_found then
+-        raise_application_error(-20540, 'No enabled GL_BALANCING segment found in EBS (@ADG) for Chart of Accounts ID ' || p_coa_id || '.');
++        raise_application_error(-20540, 'No enabled GL_BALANCING segment found in EBS (@' || l_link || ') for Chart of Accounts ID ' || p_coa_id || '.');
+       when others then
+-        raise_application_error(-20540, 'Unable to resolve GL_BALANCING segment for COA ' || p_coa_id || ' over @ADG: ' || substr(sqlerrm, 1, 200));
++        raise_application_error(-20540, 'Unable to resolve GL_BALANCING segment for COA ' || p_coa_id || ' over @' || l_link || ': ' || substr(sqlerrm, 1, 200));
+     end;
+ 
+@@ -604,8 +671,11 @@
+   -- 2. Project & OU Metadata Management
+   ------------------------------------------------------------------------------
+-  procedure refresh_ou_cache is
++  procedure refresh_ou_cache(p_db_link_name in varchar2 default 'ADG') is
+     type t_ou_tab is table of xxcr_ebs_ou_cache%rowtype;
+     l_tab t_ou_tab;
++    l_link varchar2(128) := normalize_db_link(p_db_link_name);
+   begin
++    assert_db_link_exists(l_link);
++    execute immediate replace(q'~
+     select /*+ driving_site(hou) */
+            hou.organization_id,
+@@ -619,11 +689,12 @@
+            xep.name,
+            systimestamp
+-      bulk collect into l_tab
+-      from apps.hr_operating_units@adg hou
+-      left join apps.gl_ledgers@adg gl
++      from apps.hr_operating_units@#LINK# hou
++      left join apps.gl_ledgers@#LINK# gl
+         on gl.ledger_id = hou.set_of_books_id
+-      left join apps.xle_entity_profiles@adg xep
++      left join apps.xle_entity_profiles@#LINK# xep
+         on xep.legal_entity_id = hou.default_legal_context_id
+-     where nvl(hou.date_to, sysdate + 1) >= sysdate;
++     where nvl(hou.date_to, sysdate + 1) >= sysdate
++    ~', '@#LINK#', '@' || lower(l_link))
++      bulk collect into l_tab;
+ 
+     delete from xxcr_ebs_ou_cache;
+@@ -632,5 +703,5 @@
+   end refresh_ou_cache;
+ 
+-  procedure refresh_ebs_ref_lovs is
++  procedure refresh_ebs_ref_lovs(p_db_link_name in varchar2 default 'ADG') is
+     type r_lov is record (
+       domain_code   varchar2(40),
+@@ -642,7 +713,9 @@
+     type t_lov_tab is table of r_lov;
+     l_lovs t_lov_tab;
++    l_link varchar2(128) := normalize_db_link(p_db_link_name);
+   begin
++    assert_db_link_exists(l_link);
++    execute immediate replace(q'~
+     select domain_code, org_id, return_value, display_value, extra_info
+-      bulk collect into l_lovs
+       from (
+         -- 1. Payment Terms
+@@ -653,6 +726,6 @@
+                substr(t.name || case when t.description is not null then ' — ' || t.description end, 1, 500) as display_value,
+                to_char(b.term_id) as extra_info
+-          from apps.ra_terms_b@adg b,
+-               apps.ra_terms_tl@adg t
++          from apps.ra_terms_b@#LINK# b,
++               apps.ra_terms_tl@#LINK# t
+          where t.term_id = b.term_id
+            and t.language = 'US'
+@@ -666,5 +739,5 @@
+                substr(c.name || case when c.description is not null then ' — ' || c.description end, 1, 500),
+                to_char(c.collector_id)
+-          from apps.ar_collectors@adg c
++          from apps.ar_collectors@#LINK# c
+          where c.status = 'A'
+            and nvl(c.inactive_date, trunc(sysdate) + 1) >= trunc(sysdate)
+@@ -677,5 +750,5 @@
+                substr(pc.name || case when pc.description is not null then ' — ' || pc.description end, 1, 500),
+                to_char(pc.profile_class_id)
+-          from apps.hz_cust_profile_classes@adg pc
++          from apps.hz_cust_profile_classes@#LINK# pc
+          where nvl(pc.status, 'A') = 'A'
+         union all
+@@ -687,5 +760,5 @@
+                substr(l.lookup_code || ' — ' || l.meaning, 1, 500),
+                null
+-          from apps.ar_lookups@adg l
++          from apps.ar_lookups@#LINK# l
+          where l.lookup_type = 'CUSTOMER CLASS'
+            and l.enabled_flag = 'Y'
+@@ -699,5 +772,5 @@
+                substr(fc.currency_code, 1, 500),
+                to_char(fc.precision)
+-          from apps.fnd_currencies@adg fc
++          from apps.fnd_currencies@#LINK# fc
+          where fc.enabled_flag = 'Y'
+            and fc.currency_flag = 'Y'
+@@ -711,5 +784,5 @@
+                substr(ft.territory_code || ' — ' || ft.territory_short_name, 1, 500),
+                null
+-          from apps.fnd_territories_tl@adg ft
++          from apps.fnd_territories_tl@#LINK# ft
+          where ft.language = 'US'
+         union all
+@@ -721,5 +794,5 @@
+                substr(ood.organization_code || ' — ' || ood.organization_name, 1, 500),
+                to_char(ood.organization_id)
+-          from apps.org_organization_definitions@adg ood
++          from apps.org_organization_definitions@#LINK# ood
+          where nvl(ood.disable_date, trunc(sysdate) + 1) >= trunc(sysdate)
+         union all
+@@ -731,6 +804,6 @@
+                substr(ott.name || case when max(ott.description) is not null then ' — ' || max(ott.description) end, 1, 500),
+                to_char(min(ot.transaction_type_id))
+-          from apps.oe_transaction_types_all@adg ot,
+-               apps.oe_transaction_types_tl@adg ott
++          from apps.oe_transaction_types_all@#LINK# ot,
++               apps.oe_transaction_types_tl@#LINK# ott
+          where ott.transaction_type_id = ot.transaction_type_id
+            and ott.language = 'US'
+@@ -746,6 +819,6 @@
+                substr(plt.name, 1, 500),
+                to_char(min(plb.list_header_id))
+-          from apps.qp_list_headers_b@adg plb,
+-               apps.qp_list_headers_tl@adg plt
++          from apps.qp_list_headers_b@#LINK# plb,
++               apps.qp_list_headers_tl@#LINK# plt
+          where plt.list_header_id = plb.list_header_id
+            and plt.language = 'US'
+@@ -762,5 +835,5 @@
+                substr(l.lookup_code || ' — ' || l.meaning, 1, 500),
+                null
+-          from apps.ar_lookups@adg l
++          from apps.ar_lookups@#LINK# l
+          where l.lookup_type = 'FOB'
+            and l.enabled_flag = 'Y'
+@@ -773,5 +846,5 @@
+                substr(ol.lookup_code || ' — ' || ol.meaning, 1, 500),
+                null
+-          from apps.oe_lookups@adg ol
++          from apps.oe_lookups@#LINK# ol
+          where ol.lookup_type = 'FREIGHT_TERMS'
+            and ol.enabled_flag = 'Y'
+@@ -784,7 +857,7 @@
+                substr(zr.tax_rate_code || ' — ' || max(zr.tax_regime_code), 1, 500),
+                to_char(min(zr.tax_rate_id))
+-          from apps.zx_rates_b@adg zr,
+-               apps.zx_subscription_details@adg zsd,
+-               apps.zx_party_tax_profile@adg ptp
++          from apps.zx_rates_b@#LINK# zr,
++               apps.zx_subscription_details@#LINK# zsd,
++               apps.zx_party_tax_profile@#LINK# ptp
+          where zsd.parent_first_pty_org_id = zr.content_owner_id
+            and zsd.tax_regime_code = zr.tax_regime_code
+@@ -804,5 +877,5 @@
+                substr(sc.name || case when sc.description is not null then ' — ' || sc.description end, 1, 500),
+                to_char(sc.statement_cycle_id)
+-          from apps.ar_statement_cycles@adg sc
++          from apps.ar_statement_cycles@#LINK# sc
+          where sc.status = 'A'
+         union all
+@@ -814,5 +887,5 @@
+                substr(ah.hierarchy_name || case when ah.description is not null then ' — ' || ah.description end, 1, 500),
+                to_char(ah.autocash_hierarchy_id)
+-          from apps.ar_autocash_hierarchies@adg ah
++          from apps.ar_autocash_hierarchies@#LINK# ah
+          where ah.status = 'A'
+         union all
+@@ -824,5 +897,5 @@
+                substr(gr.name || case when gr.description is not null then ' — ' || gr.description end, 1, 500),
+                to_char(gr.grouping_rule_id)
+-          from apps.ra_grouping_rules@adg gr
++          from apps.ra_grouping_rules@#LINK# gr
+         union all
+         -- 16. AR Dunning Letter Sets
+@@ -833,5 +906,5 @@
+                substr(dl.name || case when dl.description is not null then ' — ' || dl.description end, 1, 500),
+                to_char(dl.dunning_letter_set_id)
+-          from apps.ar_dunning_letter_sets@adg dl
++          from apps.ar_dunning_letter_sets@#LINK# dl
+          where dl.status = 'A'
+         union all
+@@ -843,11 +916,13 @@
+                substr(rm.name, 1, 500),
+                to_char(min(rm.receipt_method_id))
+-          from apps.ar_receipt_methods@adg rm,
+-               apps.ar_receipt_method_accounts_all@adg rma
++          from apps.ar_receipt_methods@#LINK# rm,
++               apps.ar_receipt_method_accounts_all@#LINK# rma
+          where rma.receipt_method_id = rm.receipt_method_id
+            and trunc(sysdate) between rm.start_date and nvl(rm.end_date, trunc(sysdate))
+            and trunc(sysdate) between rma.start_date and nvl(rma.end_date, trunc(sysdate))
+          group by rma.org_id, rm.name
+-      );
++      )
++    ~', '@#LINK#', '@' || lower(l_link))
++      bulk collect into l_lovs;
+ 
+     delete from xxcr_ebs_ref_lovs;
+@@ -1018,6 +1093,6 @@
+       return 'Include must be Y or N.';
+     end if;
+-    if upper(trim(nvl(p_action_code, 'X'))) not in ('EXTEND_OU', 'NEW_ACCT', 'SKIP') then
+-      return 'Action must be EXTEND_OU or NEW_ACCT.';
++    if upper(trim(nvl(p_action_code, 'X'))) not in ('EXTEND_OU', 'SKIP') then
++      return 'Action must be EXTEND_OU or SKIP.';
+     end if;
+     if upper(trim(p_include_yn)) = 'Y' and trim(p_tgt_party_name) is null then
+@@ -1329,4 +1404,5 @@
+     l_coa_id  number;
+     l_bsv_pos pls_integer := 1;
++    l_link varchar2(128);
+     l_began   boolean := false;
+   begin
+@@ -1347,9 +1423,9 @@
+     sync_project_metadata(p_project_id);
+ 
+-    select coalesce(tgt_coa_id, src_coa_id)
+-      into l_coa_id
++    select coalesce(tgt_coa_id, src_coa_id), db_link_name
++      into l_coa_id, l_link
+       from xxcr_projects
+      where project_id = p_project_id;
+-    l_bsv_pos := get_balancing_segment_num(l_coa_id);
++    l_bsv_pos := get_balancing_segment_num(l_coa_id, l_link);
+ 
+     update xxcr_stg_sites
+@@ -1429,5 +1505,5 @@
+       'AU_AWP_17001_ROLLOUT',
+       'Australia AWP (Ledger 17001) to New OU Customer Rollout',
+-      'Extracts AWP customers, addresses, site uses, GL accounts, credit limits, and contacts from Terex Australia (OU 14474 / Ledger 17001) over @ADG. Target OU and Target BSV are optional until configured.',
++      'Extracts AWP customers, addresses, site uses, GL accounts, credit limits, and contacts from Terex Australia (OU 14474 / Ledger 17001) over the ADG link. Target OU and Target BSV are optional until configured.',
+       'ADG',
+       14474,
+@@ -1453,5 +1529,6 @@
+     p_active_months   in  number   default 36,
+     p_description     in  varchar2 default null,
+-    p_new_project_id  out number
++    p_new_project_id  out number,
++    p_db_link_name    in  varchar2 default 'ADG'
+   ) is
+     l_raw_code varchar2(4000) := upper(regexp_replace(trim(p_project_code), '[^A-Za-z0-9_-]+', '_'));
+@@ -1464,5 +1541,7 @@
+     l_cnt      pls_integer;
+     l_id       number;
++    l_link varchar2(128) := normalize_db_link(p_db_link_name);
+   begin
++    assert_db_link_exists(l_link);
+     if l_raw_code is null or l_raw_name is null or p_src_org_id is null then
+       raise_application_error(-20410, 'Project Code, Project Name, and Source Operating Unit are required to create a conversion project.');
+@@ -1509,6 +1588,6 @@
+       l_code,
+       l_name,
+-      nvl(trim(p_description), 'Concurrent Customer OU Rollout project extracted from Source OU ' || p_src_org_id || ' over @ADG.'),
+-      'ADG',
++      nvl(trim(p_description), 'Concurrent Customer OU Rollout project extracted from Source OU ' || p_src_org_id || ' over @' || l_link || '.'),
++      l_link,
+       p_src_org_id,
+       p_tgt_org_id,
+@@ -1538,5 +1617,5 @@
+ 
+   ------------------------------------------------------------------------------
+-  -- 3. Core Extract from @ADG (100% DRIVING_SITE Remote Execution)
++  -- 3. Core Extract from the project EBS link (100% DRIVING_SITE Remote Execution)
+   --    Extracts ALL Customers, Sites, Site Uses, GL Accounts & Contacts related
+   --    to AWP (Segment 7 matching filter_awp_seg7_re, default ^1[0-9]{3}$)
+@@ -1669,5 +1748,5 @@
+       raise_application_error(
+         -20555,
+-        'A background @ADG extract is already running for this project. Click "Refresh Status" on Page 1 to monitor progress.'
++        'A background EBS extract is already running for this project. Click "Refresh Status" on Page 1 to monitor progress.'
+       );
+     end if;
+@@ -1920,4 +1999,5 @@
+   ) is
+     l_proj xxcr_projects%rowtype;
++    l_link varchar2(128);
+     l_mod_cnt     number := 0;
+     l_dup_res_cnt number := 0;
+@@ -2123,4 +2203,6 @@
+     sync_project_metadata(p_project_id);
+     select * into l_proj from xxcr_projects where project_id = p_project_id;
++    l_link := normalize_db_link(l_proj.db_link_name);
++    assert_db_link_exists(l_link);
+ 
+     l_max_cust      := l_proj.max_customers; -- NULL means ALL qualifying customers
+@@ -2150,5 +2232,5 @@
+ 
+     -- =========================================================================
+-    -- STEP 0: Single-Pass AWP Scope Discovery on @ADG (/*+ DRIVING_SITE(su) */)
++    -- STEP 0: Single-Pass AWP Scope Discovery on the project EBS link (/*+ DRIVING_SITE(su) */)
+     -- Finds ALL Site Uses, Sites, and Customers in Ledger 17001 / Source OU
+     -- with AWP (Segment 7 matching l_awp_re, e.g. 1000-1999) activity in:
+@@ -2157,4 +2239,5 @@
+     --   3. Active Service / Warranty Contracts
+     -- =========================================================================
++    execute immediate replace(q'~
+     select /*+ driving_site(su) */
+            su.site_use_id,
+@@ -2165,5 +2248,4 @@
+            case when x.other_cnt = 0 then 'AERIALS_ONLY' else 'SHARED' end
+            || case when regexp_like(hp.party_name, '(^|[^A-Z])(TEREX|GENIE)([^A-Z]|$)', 'i') then ' / TEREX IC' end as scope_class
+-      bulk collect into l_scope_remote
+       from (
+         select su_id,
+@@ -2179,18 +2261,18 @@
+                        trx.bill_to_site_use_id,
+                        trx.ship_to_site_use_id,
+-                       sum(case when regexp_like(cc.segment7, l_awp_re) then 1 else 0 end) as aer_lines,
++                       sum(case when regexp_like(cc.segment7, :awp_re) then 1 else 0 end) as aer_lines,
+                        sum(case when regexp_like(cc.segment7, '^[2-9]') then 1 else 0 end) as oth_lines
+-                  from apps.ra_customer_trx_all@adg trx,
++                  from apps.ra_customer_trx_all@#LINK# trx,
+                        (select customer_trx_id
+-                          from apps.ar_payment_schedules_all@adg
++                          from apps.ar_payment_schedules_all@#LINK#
+                          where status = 'OP'
+-                           and org_id = l_proj.src_org_id
++                           and org_id = :src_org_id
+                            and customer_trx_id is not null
+                          group by customer_trx_id) op,
+-                       apps.ra_cust_trx_line_gl_dist_all@adg gd,
+-                       apps.gl_code_combinations@adg cc
+-                 where trx.org_id = l_proj.src_org_id
++                       apps.ra_cust_trx_line_gl_dist_all@#LINK# gd,
++                       apps.gl_code_combinations@#LINK# cc
++                 where trx.org_id = :src_org_id
+                    and op.customer_trx_id(+) = trx.customer_trx_id
+-                   and (trx.trx_date >= l_cutoff_date or op.customer_trx_id is not null)
++                   and (trx.trx_date >= :cutoff_dt or op.customer_trx_id is not null)
+                    and gd.customer_trx_id = trx.customer_trx_id
+                    and gd.account_class = 'REV'
+@@ -2199,16 +2281,16 @@
+                  group by trx.customer_trx_id, trx.bill_to_site_use_id, trx.ship_to_site_use_id
+               ) t,
+-              (select 1 as n from sys.dual@adg union all select 2 from sys.dual@adg) g
++              (select 1 as n from sys.dual@#LINK# union all select 2 from sys.dual@#LINK#) g
+             union all
+             -- 2. Open Sales Order Lines with Item Sales / COGS Segment 7 matching AWP
+             select decode(g.n, 1, l.invoice_to_org_id, l.ship_to_org_id) as su_id,
+-                   case when regexp_like(nvl(cs.segment7, ss.segment7), l_awp_re) then 1 else 0 end as aer_cnt,
++                   case when regexp_like(nvl(cs.segment7, ss.segment7), :awp_re) then 1 else 0 end as aer_cnt,
+                    case when regexp_like(nvl(cs.segment7, ss.segment7), '^[2-9]') then 1 else 0 end as oth_cnt
+-              from apps.oe_order_lines_all@adg l,
+-                   apps.mtl_system_items_b@adg msi,
+-                   apps.gl_code_combinations@adg cs,
+-                   apps.gl_code_combinations@adg ss,
+-                   (select 1 as n from sys.dual@adg union all select 2 from sys.dual@adg) g
+-             where l.org_id = l_proj.src_org_id
++              from apps.oe_order_lines_all@#LINK# l,
++                   apps.mtl_system_items_b@#LINK# msi,
++                   apps.gl_code_combinations@#LINK# cs,
++                   apps.gl_code_combinations@#LINK# ss,
++                   (select 1 as n from sys.dual@#LINK# union all select 2 from sys.dual@#LINK#) g
++             where l.org_id = :src_org_id
+                and l.open_flag = 'Y'
+                and nvl(l.cancelled_flag, 'N') = 'N'
+@@ -2226,13 +2308,13 @@
+                        h.bill_to_site_use_id,
+                        h.ship_to_site_use_id,
+-                       sum(case when regexp_like(cc.segment7, l_awp_re) then 1 else 0 end) as aer_cnt,
++                       sum(case when regexp_like(cc.segment7, :awp_re) then 1 else 0 end) as aer_cnt,
+                        sum(case when regexp_like(cc.segment7, '^[2-9]') then 1 else 0 end) as oth_cnt
+-                  from apps.okc_k_headers_all_b@adg h,
+-                       apps.okc_statuses_b@adg st,
+-                       apps.okc_k_items@adg ki,
+-                       apps.csi_item_instances@adg cii,
+-                       apps.mtl_system_items_b@adg msi,
+-                       apps.gl_code_combinations@adg cc
+-                 where h.authoring_org_id = l_proj.src_org_id
++                  from apps.okc_k_headers_all_b@#LINK# h,
++                       apps.okc_statuses_b@#LINK# st,
++                       apps.okc_k_items@#LINK# ki,
++                       apps.csi_item_instances@#LINK# cii,
++                       apps.mtl_system_items_b@#LINK# msi,
++                       apps.gl_code_combinations@#LINK# cc
++                 where h.authoring_org_id = :src_org_id
+                    and h.scs_code in ('SERVICE', 'WARRANTY')
+                    and st.code = h.sts_code
+@@ -2247,5 +2329,5 @@
+                  group by h.id, h.bill_to_site_use_id, h.ship_to_site_use_id
+               ) k,
+-              (select 1 as n from sys.dual@adg union all select 2 from sys.dual@adg) g
++              (select 1 as n from sys.dual@#LINK# union all select 2 from sys.dual@#LINK#) g
+           )
+          where su_id is not null
+@@ -2253,16 +2335,21 @@
+         having sum(aer_cnt) > 0
+       ) x
+-      join apps.hz_cust_site_uses_all@adg su
++      join apps.hz_cust_site_uses_all@#LINK# su
+         on su.site_use_id = x.su_id
+-      join apps.hz_cust_acct_sites_all@adg cas
++      join apps.hz_cust_acct_sites_all@#LINK# cas
+         on cas.cust_acct_site_id = su.cust_acct_site_id
+-      join apps.hz_cust_accounts@adg ca
++      join apps.hz_cust_accounts@#LINK# ca
+         on ca.cust_account_id = cas.cust_account_id
+-      join apps.hz_parties@adg hp
++      join apps.hz_parties@#LINK# hp
+         on hp.party_id = ca.party_id
+-      left join apps.hz_cust_site_uses_all@adg su_bt
++      left join apps.hz_cust_site_uses_all@#LINK# su_bt
+         on su_bt.site_use_id = su.bill_to_site_use_id
+-       and su_bt.org_id = l_proj.src_org_id
+-     where (l_name_filter is null or upper(hp.party_name) like '%' || l_name_filter || '%' or upper(ca.account_number) like '%' || l_name_filter || '%');
++       and su_bt.org_id = :src_org_id
++     where (:name_filter is null or upper(hp.party_name) like '%' || :name_filter || '%' or upper(ca.account_number) like '%' || :name_filter || '%')
++    ~', '@#LINK#', '@' || lower(l_link))
++      bulk collect into l_scope_remote
++      using l_awp_re, l_proj.src_org_id, l_proj.src_org_id, l_cutoff_date,
++            l_awp_re, l_proj.src_org_id, l_awp_re, l_proj.src_org_id,
++            l_proj.src_org_id, l_name_filter, l_name_filter, l_name_filter;
+ 
+     -- Build deduplicated ID lists in memory (respecting optional l_max_cust cap if set)
+@@ -2331,5 +2418,5 @@
+ 
+     -- =========================================================================
+-    -- STEP 1: Batch-Extract AWP Customers & Account Profiles (@ADG DRIVING_SITE)
++    -- STEP 1: Batch-Extract AWP Customers & Account Profiles (DRIVING_SITE)
+     -- =========================================================================
+     l_first := 1;
+@@ -2338,5 +2425,5 @@
+       l_csv  := build_id_csv(l_cust_ids, l_first, l_last);
+ 
+-      l_sql := replace(to_clob(q'~
++      l_sql := replace(replace(to_clob(q'~
+         select /*+ driving_site(hca) */
+                hp.party_id,
+@@ -2366,27 +2453,30 @@
+                nvl(ar_act.trx_cnt, 0) as trx_cnt_recent,
+                ar_act.last_trx_date
+-          from apps.hz_cust_accounts@adg hca
+-          join apps.hz_parties@adg hp
++          from apps.hz_cust_accounts@#LINK# hca
++          join apps.hz_parties@#LINK# hp
+             on hp.party_id = hca.party_id
+-          left join apps.hz_customer_profiles@adg hcp
++          left join apps.hz_customer_profiles@#LINK# hcp
+             on hcp.cust_account_id = hca.cust_account_id
+            and hcp.site_use_id is null
+            and hcp.status = 'A'
+-          left join apps.hz_cust_profile_classes@adg hcpc
++          left join apps.hz_cust_profile_classes@#LINK# hcpc
+             on hcpc.profile_class_id = hcp.profile_class_id
+-          left join apps.ra_terms_tl@adg rt
++          left join apps.ra_terms_tl@#LINK# rt
+             on rt.term_id = hcp.standard_terms
+            and rt.language = 'US'
+-          left join apps.ar_collectors@adg ac
++          left join apps.ar_collectors@#LINK# ac
+             on ac.collector_id = hcp.collector_id
+           left join (
+-            select cust_account_id,
+-                   max(currency_code) keep (dense_rank first order by decode(currency_code, :src_curr, 1, 2), cust_acct_profile_amt_id) as currency_code,
+-                   max(overall_credit_limit) keep (dense_rank first order by decode(currency_code, :src_curr, 1, 2), cust_acct_profile_amt_id) as overall_credit_limit,
+-                   max(trx_credit_limit) keep (dense_rank first order by decode(currency_code, :src_curr, 1, 2), cust_acct_profile_amt_id) as trx_credit_limit
+-              from apps.hz_cust_profile_amts@adg
+-             where site_use_id is null
+-               and cust_account_id in (#IDS#)
+-             group by cust_account_id
++            select cpa.cust_account_id,
++                   max(cpa.currency_code) keep (dense_rank first order by decode(cpa.currency_code, :src_curr, 1, 2), cpa.cust_acct_profile_amt_id) as currency_code,
++                   max(cpa.overall_credit_limit) keep (dense_rank first order by decode(cpa.currency_code, :src_curr, 1, 2), cpa.cust_acct_profile_amt_id) as overall_credit_limit,
++                   max(cpa.trx_credit_limit) keep (dense_rank first order by decode(cpa.currency_code, :src_curr, 1, 2), cpa.cust_acct_profile_amt_id) as trx_credit_limit
++              from apps.hz_cust_profile_amts@#LINK# cpa
++               join apps.hz_customer_profiles@#LINK# cp
++                 on cp.cust_account_profile_id = cpa.cust_account_profile_id
++                and cp.status = 'A'
++             where cpa.site_use_id is null
++               and cpa.cust_account_id in (#IDS#)
++             group by cpa.cust_account_id
+           ) hcpa
+             on hcpa.cust_account_id = hca.cust_account_id
+@@ -2396,5 +2486,5 @@
+                    count(distinct customer_trx_id) as trx_cnt,
+                    max(trx_date) as last_trx_date
+-              from apps.ar_payment_schedules_all@adg
++              from apps.ar_payment_schedules_all@#LINK#
+              where org_id = :src_org_id
+                and customer_id in (#IDS#)
+@@ -2404,5 +2494,5 @@
+             on ar_act.cust_account_id = hca.cust_account_id
+          where hca.cust_account_id in (#IDS#)
+-      ~'), '#IDS#', l_csv);
++      ~'), '@#LINK#', '@' || lower(l_link)), '#IDS#', l_csv);
+ 
+       execute immediate l_sql
+@@ -2515,5 +2605,5 @@
+ 
+     -- =========================================================================
+-    -- STEP 2: Batch-Extract AWP Customer Sites & Locations (@ADG DRIVING_SITE)
++    -- STEP 2: Batch-Extract AWP Customer Sites & Locations (DRIVING_SITE)
+     -- =========================================================================
+     l_first := 1;
+@@ -2522,5 +2612,5 @@
+       l_csv  := build_id_csv(l_site_ids, l_first, l_last);
+ 
+-      l_sql := replace(to_clob(q'~
++      l_sql := replace(replace(to_clob(q'~
+         select /*+ driving_site(hcasa) */
+                hcasa.cust_account_id,
+@@ -2543,13 +2633,13 @@
+                hcasa.ece_tp_location_code,
+                hcasa.customer_category_code
+-          from apps.hz_cust_acct_sites_all@adg hcasa
+-          join apps.hz_cust_accounts@adg hca
++          from apps.hz_cust_acct_sites_all@#LINK# hcasa
++          join apps.hz_cust_accounts@#LINK# hca
+             on hca.cust_account_id = hcasa.cust_account_id
+-          join apps.hz_party_sites@adg hps
++          join apps.hz_party_sites@#LINK# hps
+             on hps.party_site_id = hcasa.party_site_id
+-          join apps.hz_locations@adg hl
++          join apps.hz_locations@#LINK# hl
+             on hl.location_id = hps.location_id
+          where hcasa.cust_acct_site_id in (#IDS#)
+-      ~'), '#IDS#', l_csv);
++      ~'), '@#LINK#', '@' || lower(l_link)), '#IDS#', l_csv);
+ 
+       execute immediate l_sql bulk collect into l_site_remote;
+@@ -2677,8 +2767,8 @@
+ 
+     -- =========================================================================
+-    -- STEP 3: Batch-Extract AWP Site Uses & GL Accounts (@ADG DRIVING_SITE)
++    -- STEP 3: Batch-Extract AWP Site Uses & GL Accounts (DRIVING_SITE)
+     -- =========================================================================
+     if l_proj.tgt_bsv is not null then
+-      l_bsv_pos := get_balancing_segment_num(coalesce(l_proj.tgt_coa_id, l_proj.src_coa_id));
++      l_bsv_pos := get_balancing_segment_num(coalesce(l_proj.tgt_coa_id, l_proj.src_coa_id), l_link);
+     end if;
+     l_first := 1;
+@@ -2687,5 +2777,5 @@
+       l_csv  := build_id_csv(l_su_ids, l_first, l_last);
+ 
+-      l_sql := replace(to_clob(q'~
++      l_sql := replace(replace(to_clob(q'~
+         select /*+ driving_site(hcsua) */
+                hcasa.cust_account_id,
+@@ -2728,61 +2818,64 @@
+                hcpa_su.overall_credit_limit,
+                hcpa_su.trx_credit_limit
+-          from apps.hz_cust_site_uses_all@adg hcsua
+-          join apps.hz_cust_acct_sites_all@adg hcasa
++          from apps.hz_cust_site_uses_all@#LINK# hcsua
++          join apps.hz_cust_acct_sites_all@#LINK# hcasa
+             on hcasa.cust_acct_site_id = hcsua.cust_acct_site_id
+-          join apps.hz_cust_accounts@adg hca
++          join apps.hz_cust_accounts@#LINK# hca
+             on hca.cust_account_id = hcasa.cust_account_id
+-          left join apps.hz_cust_site_uses_all@adg hcsua_bt
++          left join apps.hz_cust_site_uses_all@#LINK# hcsua_bt
+             on hcsua_bt.site_use_id = hcsua.bill_to_site_use_id
+-          left join apps.ra_terms_tl@adg rt
++          left join apps.ra_terms_tl@#LINK# rt
+             on rt.term_id = hcsua.payment_term_id
+            and rt.language = 'US'
+-          left join apps.hz_customer_profiles@adg hcp_su
++          left join apps.hz_customer_profiles@#LINK# hcp_su
+             on hcp_su.site_use_id = hcsua.site_use_id
+            and hcp_su.status = 'A'
+-          left join apps.hz_cust_profile_classes@adg hcpc_su
++          left join apps.hz_cust_profile_classes@#LINK# hcpc_su
+             on hcpc_su.profile_class_id = hcp_su.profile_class_id
+-          left join apps.ar_collectors@adg ac_su
++          left join apps.ar_collectors@#LINK# ac_su
+             on ac_su.collector_id = hcp_su.collector_id
+-          left join apps.ra_terms_tl@adg rt_prof
++          left join apps.ra_terms_tl@#LINK# rt_prof
+             on rt_prof.term_id = hcp_su.standard_terms
+            and rt_prof.language = 'US'
+           left join (
+-            select site_use_id,
+-                   max(currency_code) keep (
+-                     dense_rank first order by decode(currency_code, :src_curr, 1, 2), nvl(overall_credit_limit, -1) desc, cust_acct_profile_amt_id
++            select cpa.site_use_id,
++                   max(cpa.currency_code) keep (
++                     dense_rank first order by decode(cpa.currency_code, :src_curr, 1, 2), nvl(cpa.overall_credit_limit, -1) desc, cpa.cust_acct_profile_amt_id
+                    ) as currency_code,
+-                   max(overall_credit_limit) keep (
+-                     dense_rank first order by decode(currency_code, :src_curr, 1, 2), nvl(overall_credit_limit, -1) desc, cust_acct_profile_amt_id
++                   max(cpa.overall_credit_limit) keep (
++                     dense_rank first order by decode(cpa.currency_code, :src_curr, 1, 2), nvl(cpa.overall_credit_limit, -1) desc, cpa.cust_acct_profile_amt_id
+                    ) as overall_credit_limit,
+-                   max(trx_credit_limit) keep (
+-                     dense_rank first order by decode(currency_code, :src_curr, 1, 2), nvl(overall_credit_limit, -1) desc, cust_acct_profile_amt_id
++                   max(cpa.trx_credit_limit) keep (
++                     dense_rank first order by decode(cpa.currency_code, :src_curr, 1, 2), nvl(cpa.overall_credit_limit, -1) desc, cpa.cust_acct_profile_amt_id
+                    ) as trx_credit_limit
+-              from apps.hz_cust_profile_amts@adg
+-             where site_use_id in (#IDS#)
+-             group by site_use_id
++              from apps.hz_cust_profile_amts@#LINK# cpa
++               join apps.hz_customer_profiles@#LINK# cp
++                 on cp.cust_account_profile_id = cpa.cust_account_profile_id
++                and cp.status = 'A'
++             where cpa.site_use_id in (#IDS#)
++             group by cpa.site_use_id
+           ) hcpa_su
+             on hcpa_su.site_use_id = hcsua.site_use_id
+-          left join apps.jtf_rs_salesreps@adg jrs
++          left join apps.jtf_rs_salesreps@#LINK# jrs
+             on jrs.salesrep_id = hcsua.primary_salesrep_id
+            and jrs.org_id = hcsua.org_id
+-          left join apps.oe_transaction_types_tl@adg ott
++          left join apps.oe_transaction_types_tl@#LINK# ott
+             on ott.transaction_type_id = hcsua.order_type_id
+            and ott.language = 'US'
+-          left join apps.qp_list_headers_tl@adg qlh
++          left join apps.qp_list_headers_tl@#LINK# qlh
+             on qlh.list_header_id = hcsua.price_list_id
+            and qlh.language = 'US'
+-          left join apps.mtl_parameters@adg mp
++          left join apps.mtl_parameters@#LINK# mp
+             on mp.organization_id = hcsua.warehouse_id
+-          left join apps.gl_code_combinations_kfv@adg gcc_rec
++          left join apps.gl_code_combinations_kfv@#LINK# gcc_rec
+             on gcc_rec.code_combination_id = hcsua.gl_id_rec
+-          left join apps.gl_code_combinations_kfv@adg gcc_rev
++          left join apps.gl_code_combinations_kfv@#LINK# gcc_rev
+             on gcc_rev.code_combination_id = hcsua.gl_id_rev
+-          left join apps.gl_code_combinations_kfv@adg gcc_tax
++          left join apps.gl_code_combinations_kfv@#LINK# gcc_tax
+             on gcc_tax.code_combination_id = hcsua.gl_id_tax
+-          left join apps.gl_code_combinations_kfv@adg gcc_frt
++          left join apps.gl_code_combinations_kfv@#LINK# gcc_frt
+             on gcc_frt.code_combination_id = hcsua.gl_id_freight
+          where hcsua.site_use_id in (#IDS#)
+-      ~'), '#IDS#', l_csv);
++      ~'), '@#LINK#', '@' || lower(l_link)), '#IDS#', l_csv);
+ 
+       execute immediate l_sql
+@@ -2987,5 +3080,5 @@
+ 
+     -- =========================================================================
+-    -- STEP 4: Batch-Extract AWP Contacts, Roles & Contact Points (@ADG DRIVING_SITE)
++    -- STEP 4: Batch-Extract AWP Contacts, Roles & Contact Points (DRIVING_SITE)
+     -- =========================================================================
+     l_first := 1;
+@@ -2994,5 +3087,5 @@
+       l_csv  := build_id_csv(l_site_ids, l_first, l_last);
+ 
+-      l_sql := replace(to_clob(q'~
++      l_sql := replace(replace(to_clob(q'~
+         select /*+ driving_site(hcasa) */
+                hcasa.cust_account_id,
+@@ -3018,11 +3111,11 @@
+                max(case when hcp.contact_point_type = 'PHONE' then hcp.phone_extension end)
+                  keep (dense_rank first order by case when hcp.contact_point_type = 'PHONE' then decode(hcp.primary_flag,'Y',1,2) else 9 end, hcp.contact_point_id) as phone_extension
+-          from apps.hz_cust_acct_sites_all@adg hcasa
+-          join apps.hz_cust_accounts@adg hca
++          from apps.hz_cust_acct_sites_all@#LINK# hcasa
++          join apps.hz_cust_accounts@#LINK# hca
+             on hca.cust_account_id = hcasa.cust_account_id
+-          join apps.hz_cust_account_roles@adg hcar
++          join apps.hz_cust_account_roles@#LINK# hcar
+             on hcar.cust_acct_site_id = hcasa.cust_acct_site_id
+            and hcar.status = 'A'
+-          join apps.hz_relationships@adg hr
++          join apps.hz_relationships@#LINK# hr
+             on hr.party_id = hcar.party_id
+            and hr.subject_type = 'PERSON'
+@@ -3030,9 +3123,9 @@
+            and hr.directional_flag = 'F'
+            and hr.status = 'A'
+-          join apps.hz_parties@adg hp_per
++          join apps.hz_parties@#LINK# hp_per
+             on hp_per.party_id = hr.subject_id
+-          left join apps.hz_org_contacts@adg hoc
++          left join apps.hz_org_contacts@#LINK# hoc
+             on hoc.party_relationship_id = hr.relationship_id
+-          left join apps.hz_contact_points@adg hcp
++          left join apps.hz_contact_points@#LINK# hcp
+             on hcp.owner_table_name = 'HZ_PARTIES'
+            and hcp.owner_table_id = hcar.party_id
+@@ -3041,5 +3134,5 @@
+          where hcasa.cust_acct_site_id in (#IDS#)
+          group by hcasa.cust_account_id, hcasa.cust_acct_site_id, hcar.cust_account_role_id, hcar.party_id
+-      ~'), '#IDS#', l_csv);
++      ~'), '@#LINK#', '@' || lower(l_link)), '#IDS#', l_csv);
+ 
+       execute immediate l_sql bulk collect into l_cnt_remote;
+@@ -3135,5 +3228,5 @@
+     enrich_project_api_data(p_project_id);
+ 
+-    -- Populate per-Site-Use & rolled-up per-Site Open AR, 36m Trx & Open SO counts from @ADG
++    -- Populate per-Site-Use & rolled-up per-Site Open AR, 36m Trx & Open SO counts from the project EBS link
+     refresh_site_activity(p_project_id);
+ 
+@@ -3177,4 +3270,5 @@
+   procedure catchup_project_data(p_project_id in number) is
+     l_proj           xxcr_projects%rowtype;
++    l_link varchar2(128);
+     l_exist_cust_cnt number := 0;
+     l_new_wave       number := 2;
+@@ -3435,4 +3529,6 @@
+     sync_project_metadata(p_project_id);
+     select * into l_proj from xxcr_projects where project_id = p_project_id;
++    l_link := normalize_db_link(l_proj.db_link_name);
++    assert_db_link_exists(l_link);
+ 
+     l_new_wave      := nvl(l_proj.extract_wave_no, 1) + 1;
+@@ -3504,6 +3600,7 @@
+ 
+     -- =========================================================================
+-    -- STEP 0: Single-Pass Scope Discovery on @ADG (/*+ DRIVING_SITE(su) */)
++    -- STEP 0: Single-Pass Scope Discovery on the project EBS link (/*+ DRIVING_SITE(su) */)
+     -- =========================================================================
++    execute immediate replace(q'~
+     select /*+ driving_site(su) */
+            su.site_use_id,
+@@ -3514,5 +3611,4 @@
+            case when x.other_cnt = 0 then 'AERIALS_ONLY' else 'SHARED' end
+            || case when regexp_like(hp.party_name, '(^|[^A-Z])(TEREX|GENIE)([^A-Z]|$)', 'i') then ' / TEREX IC' end as scope_class
+-      bulk collect into l_scope_remote
+       from (
+         select su_id,
+@@ -3527,18 +3623,18 @@
+                        trx.bill_to_site_use_id,
+                        trx.ship_to_site_use_id,
+-                       sum(case when regexp_like(cc.segment7, l_awp_re) then 1 else 0 end) as aer_lines,
++                       sum(case when regexp_like(cc.segment7, :awp_re) then 1 else 0 end) as aer_lines,
+                        sum(case when regexp_like(cc.segment7, '^[2-9]') then 1 else 0 end) as oth_lines
+-                  from apps.ra_customer_trx_all@adg trx,
++                  from apps.ra_customer_trx_all@#LINK# trx,
+                        (select customer_trx_id
+-                          from apps.ar_payment_schedules_all@adg
++                          from apps.ar_payment_schedules_all@#LINK#
+                          where status = 'OP'
+-                           and org_id = l_proj.src_org_id
++                           and org_id = :src_org_id
+                            and customer_trx_id is not null
+                          group by customer_trx_id) op,
+-                       apps.ra_cust_trx_line_gl_dist_all@adg gd,
+-                       apps.gl_code_combinations@adg cc
+-                 where trx.org_id = l_proj.src_org_id
++                       apps.ra_cust_trx_line_gl_dist_all@#LINK# gd,
++                       apps.gl_code_combinations@#LINK# cc
++                 where trx.org_id = :src_org_id
+                    and op.customer_trx_id(+) = trx.customer_trx_id
+-                   and (trx.trx_date >= l_cutoff_date or op.customer_trx_id is not null)
++                   and (trx.trx_date >= :cutoff_dt or op.customer_trx_id is not null)
+                    and gd.customer_trx_id = trx.customer_trx_id
+                    and gd.account_class = 'REV'
+@@ -3547,15 +3643,15 @@
+                  group by trx.customer_trx_id, trx.bill_to_site_use_id, trx.ship_to_site_use_id
+               ) t,
+-              (select 1 as n from sys.dual@adg union all select 2 from sys.dual@adg) g
++              (select 1 as n from sys.dual@#LINK# union all select 2 from sys.dual@#LINK#) g
+             union all
+             select decode(g.n, 1, l.invoice_to_org_id, l.ship_to_org_id) as su_id,
+-                   case when regexp_like(nvl(cs.segment7, ss.segment7), l_awp_re) then 1 else 0 end as aer_cnt,
++                   case when regexp_like(nvl(cs.segment7, ss.segment7), :awp_re) then 1 else 0 end as aer_cnt,
+                    case when regexp_like(nvl(cs.segment7, ss.segment7), '^[2-9]') then 1 else 0 end as oth_cnt
+-              from apps.oe_order_lines_all@adg l,
+-                   apps.mtl_system_items_b@adg msi,
+-                   apps.gl_code_combinations@adg cs,
+-                   apps.gl_code_combinations@adg ss,
+-                   (select 1 as n from sys.dual@adg union all select 2 from sys.dual@adg) g
+-             where l.org_id = l_proj.src_org_id
++              from apps.oe_order_lines_all@#LINK# l,
++                   apps.mtl_system_items_b@#LINK# msi,
++                   apps.gl_code_combinations@#LINK# cs,
++                   apps.gl_code_combinations@#LINK# ss,
++                   (select 1 as n from sys.dual@#LINK# union all select 2 from sys.dual@#LINK#) g
++             where l.org_id = :src_org_id
+                and l.open_flag = 'Y'
+                and nvl(l.cancelled_flag, 'N') = 'N'
+@@ -3572,13 +3668,13 @@
+                        h.bill_to_site_use_id,
+                        h.ship_to_site_use_id,
+-                       sum(case when regexp_like(cc.segment7, l_awp_re) then 1 else 0 end) as aer_cnt,
++                       sum(case when regexp_like(cc.segment7, :awp_re) then 1 else 0 end) as aer_cnt,
+                        sum(case when regexp_like(cc.segment7, '^[2-9]') then 1 else 0 end) as oth_cnt
+-                  from apps.okc_k_headers_all_b@adg h,
+-                       apps.okc_statuses_b@adg st,
+-                       apps.okc_k_items@adg ki,
+-                       apps.csi_item_instances@adg cii,
+-                       apps.mtl_system_items_b@adg msi,
+-                       apps.gl_code_combinations@adg cc
+-                 where h.authoring_org_id = l_proj.src_org_id
++                  from apps.okc_k_headers_all_b@#LINK# h,
++                       apps.okc_statuses_b@#LINK# st,
++                       apps.okc_k_items@#LINK# ki,
++                       apps.csi_item_instances@#LINK# cii,
++                       apps.mtl_system_items_b@#LINK# msi,
++                       apps.gl_code_combinations@#LINK# cc
++                 where h.authoring_org_id = :src_org_id
+                    and h.scs_code in ('SERVICE', 'WARRANTY')
+                    and st.code = h.sts_code
+@@ -3593,5 +3689,5 @@
+                  group by h.id, h.bill_to_site_use_id, h.ship_to_site_use_id
+               ) k,
+-              (select 1 as n from sys.dual@adg union all select 2 from sys.dual@adg) g
++              (select 1 as n from sys.dual@#LINK# union all select 2 from sys.dual@#LINK#) g
+           )
+          where su_id is not null
+@@ -3599,16 +3695,21 @@
+         having sum(aer_cnt) > 0
+       ) x
+-      join apps.hz_cust_site_uses_all@adg su
++      join apps.hz_cust_site_uses_all@#LINK# su
+         on su.site_use_id = x.su_id
+-      join apps.hz_cust_acct_sites_all@adg cas
++      join apps.hz_cust_acct_sites_all@#LINK# cas
+         on cas.cust_acct_site_id = su.cust_acct_site_id
+-      join apps.hz_cust_accounts@adg ca
++      join apps.hz_cust_accounts@#LINK# ca
+         on ca.cust_account_id = cas.cust_account_id
+-      join apps.hz_parties@adg hp
++      join apps.hz_parties@#LINK# hp
+         on hp.party_id = ca.party_id
+-      left join apps.hz_cust_site_uses_all@adg su_bt
++      left join apps.hz_cust_site_uses_all@#LINK# su_bt
+         on su_bt.site_use_id = su.bill_to_site_use_id
+-       and su_bt.org_id = l_proj.src_org_id
+-     where (l_name_filter is null or upper(hp.party_name) like '%' || l_name_filter || '%' or upper(ca.account_number) like '%' || l_name_filter || '%');
++       and su_bt.org_id = :src_org_id
++     where (:name_filter is null or upper(hp.party_name) like '%' || :name_filter || '%' or upper(ca.account_number) like '%' || :name_filter || '%')
++    ~', '@#LINK#', '@' || lower(l_link))
++      bulk collect into l_scope_remote
++      using l_awp_re, l_proj.src_org_id, l_proj.src_org_id, l_cutoff_date,
++            l_awp_re, l_proj.src_org_id, l_awp_re, l_proj.src_org_id,
++            l_proj.src_org_id, l_name_filter, l_name_filter, l_name_filter;
+ 
+     -- Separate existing vs brand-new Customers, Sites & Site Uses
+@@ -3695,5 +3796,5 @@
+       l_csv  := build_id_csv(l_new_cust_ids, l_first, l_last);
+ 
+-      l_sql := replace(to_clob(q'~
++      l_sql := replace(replace(to_clob(q'~
+         select /*+ driving_site(hca) */
+                hp.party_id,
+@@ -3723,27 +3824,30 @@
+                nvl(ar_act.trx_cnt, 0) as trx_cnt_recent,
+                ar_act.last_trx_date
+-          from apps.hz_cust_accounts@adg hca
+-          join apps.hz_parties@adg hp
++          from apps.hz_cust_accounts@#LINK# hca
++          join apps.hz_parties@#LINK# hp
+             on hp.party_id = hca.party_id
+-          left join apps.hz_customer_profiles@adg hcp
++          left join apps.hz_customer_profiles@#LINK# hcp
+             on hcp.cust_account_id = hca.cust_account_id
+            and hcp.site_use_id is null
+            and hcp.status = 'A'
+-          left join apps.hz_cust_profile_classes@adg hcpc
++          left join apps.hz_cust_profile_classes@#LINK# hcpc
+             on hcpc.profile_class_id = hcp.profile_class_id
+-          left join apps.ra_terms_tl@adg rt
++          left join apps.ra_terms_tl@#LINK# rt
+             on rt.term_id = hcp.standard_terms
+            and rt.language = 'US'
+-          left join apps.ar_collectors@adg ac
++          left join apps.ar_collectors@#LINK# ac
+             on ac.collector_id = hcp.collector_id
+           left join (
+-            select cust_account_id,
+-                   max(currency_code) keep (dense_rank first order by decode(currency_code, :src_curr, 1, 2), cust_acct_profile_amt_id) as currency_code,
+-                   max(overall_credit_limit) keep (dense_rank first order by decode(currency_code, :src_curr, 1, 2), cust_acct_profile_amt_id) as overall_credit_limit,
+-                   max(trx_credit_limit) keep (dense_rank first order by decode(currency_code, :src_curr, 1, 2), cust_acct_profile_amt_id) as trx_credit_limit
+-              from apps.hz_cust_profile_amts@adg
+-             where site_use_id is null
+-               and cust_account_id in (#IDS#)
+-             group by cust_account_id
++            select cpa.cust_account_id,
++                   max(cpa.currency_code) keep (dense_rank first order by decode(cpa.currency_code, :src_curr, 1, 2), cpa.cust_acct_profile_amt_id) as currency_code,
++                   max(cpa.overall_credit_limit) keep (dense_rank first order by decode(cpa.currency_code, :src_curr, 1, 2), cpa.cust_acct_profile_amt_id) as overall_credit_limit,
++                   max(cpa.trx_credit_limit) keep (dense_rank first order by decode(cpa.currency_code, :src_curr, 1, 2), cpa.cust_acct_profile_amt_id) as trx_credit_limit
++              from apps.hz_cust_profile_amts@#LINK# cpa
++               join apps.hz_customer_profiles@#LINK# cp
++                 on cp.cust_account_profile_id = cpa.cust_account_profile_id
++                and cp.status = 'A'
++             where cpa.site_use_id is null
++               and cpa.cust_account_id in (#IDS#)
++             group by cpa.cust_account_id
+           ) hcpa
+             on hcpa.cust_account_id = hca.cust_account_id
+@@ -3753,5 +3857,5 @@
+                    count(distinct customer_trx_id) as trx_cnt,
+                    max(trx_date) as last_trx_date
+-              from apps.ar_payment_schedules_all@adg
++              from apps.ar_payment_schedules_all@#LINK#
+              where org_id = :src_org_id
+                and customer_id in (#IDS#)
+@@ -3761,5 +3865,5 @@
+             on ar_act.cust_account_id = hca.cust_account_id
+          where hca.cust_account_id in (#IDS#)
+-      ~'), '#IDS#', l_csv);
++      ~'), '@#LINK#', '@' || lower(l_link)), '#IDS#', l_csv);
+ 
+       execute immediate l_sql
+@@ -3885,5 +3989,5 @@
+       l_csv  := build_id_csv(l_exist_cust_ids, l_first, l_last);
+ 
+-      l_sql := replace(to_clob(q'~
++      l_sql := replace(replace(to_clob(q'~
+         select /*+ driving_site(hca) */
+                hca.cust_account_id,
+@@ -3893,6 +3997,6 @@
+                nvl(ar_act.trx_cnt, 0) as trx_cnt_recent,
+                ar_act.last_trx_date
+-          from apps.hz_cust_accounts@adg hca
+-          join apps.hz_parties@adg hp
++          from apps.hz_cust_accounts@#LINK# hca
++          join apps.hz_parties@#LINK# hp
+             on hp.party_id = hca.party_id
+           left join (
+@@ -3901,5 +4005,5 @@
+                    count(distinct customer_trx_id) as trx_cnt,
+                    max(trx_date) as last_trx_date
+-              from apps.ar_payment_schedules_all@adg
++              from apps.ar_payment_schedules_all@#LINK#
+              where org_id = :src_org_id
+                and customer_id in (#IDS#)
+@@ -3909,5 +4013,5 @@
+             on ar_act.cust_account_id = hca.cust_account_id
+          where hca.cust_account_id in (#IDS#)
+-      ~'), '#IDS#', l_csv);
++      ~'), '@#LINK#', '@' || lower(l_link)), '#IDS#', l_csv);
+ 
+       execute immediate l_sql
+@@ -3953,5 +4057,5 @@
+       l_csv  := build_id_csv(l_new_site_ids, l_first, l_last);
+ 
+-      l_sql := replace(to_clob(q'~
++      l_sql := replace(replace(to_clob(q'~
+         select /*+ driving_site(hcasa) */
+                hcasa.cust_account_id,
+@@ -3974,13 +4078,13 @@
+                hcasa.ece_tp_location_code,
+                hcasa.customer_category_code
+-          from apps.hz_cust_acct_sites_all@adg hcasa
+-          join apps.hz_cust_accounts@adg hca
++          from apps.hz_cust_acct_sites_all@#LINK# hcasa
++          join apps.hz_cust_accounts@#LINK# hca
+             on hca.cust_account_id = hcasa.cust_account_id
+-          join apps.hz_party_sites@adg hps
++          join apps.hz_party_sites@#LINK# hps
+             on hps.party_site_id = hcasa.party_site_id
+-          join apps.hz_locations@adg hl
++          join apps.hz_locations@#LINK# hl
+             on hl.location_id = hps.location_id
+          where hcasa.cust_acct_site_id in (#IDS#)
+-      ~'), '#IDS#', l_csv);
++      ~'), '@#LINK#', '@' || lower(l_link)), '#IDS#', l_csv);
+ 
+       execute immediate l_sql bulk collect into l_site_remote;
+@@ -4119,5 +4223,5 @@
+       l_csv  := build_id_csv(l_exist_site_ids, l_first, l_last);
+ 
+-      l_sql := replace(to_clob(q'~
++      l_sql := replace(replace(to_clob(q'~
+         select /*+ driving_site(hcasa) */
+                hcasa.cust_account_id,
+@@ -4140,13 +4244,13 @@
+                hcasa.ece_tp_location_code,
+                hcasa.customer_category_code
+-          from apps.hz_cust_acct_sites_all@adg hcasa
+-          join apps.hz_cust_accounts@adg hca
++          from apps.hz_cust_acct_sites_all@#LINK# hcasa
++          join apps.hz_cust_accounts@#LINK# hca
+             on hca.cust_account_id = hcasa.cust_account_id
+-          join apps.hz_party_sites@adg hps
++          join apps.hz_party_sites@#LINK# hps
+             on hps.party_site_id = hcasa.party_site_id
+-          join apps.hz_locations@adg hl
++          join apps.hz_locations@#LINK# hl
+             on hl.location_id = hps.location_id
+          where hcasa.cust_acct_site_id in (#IDS#)
+-      ~'), '#IDS#', l_csv);
++      ~'), '@#LINK#', '@' || lower(l_link)), '#IDS#', l_csv);
+ 
+       execute immediate l_sql bulk collect into l_site_remote;
+@@ -4195,5 +4299,5 @@
+     -- =========================================================================
+     if l_proj.tgt_bsv is not null then
+-      l_bsv_pos := get_balancing_segment_num(coalesce(l_proj.tgt_coa_id, l_proj.src_coa_id));
++      l_bsv_pos := get_balancing_segment_num(coalesce(l_proj.tgt_coa_id, l_proj.src_coa_id), l_link);
+     end if;
+     l_first := 1;
+@@ -4202,5 +4306,5 @@
+       l_csv  := build_id_csv(l_new_su_ids, l_first, l_last);
+ 
+-      l_sql := replace(to_clob(q'~
++      l_sql := replace(replace(to_clob(q'~
+         select /*+ driving_site(hcsua) */
+                hcasa.cust_account_id,
+@@ -4243,61 +4347,64 @@
+                hcpa_su.overall_credit_limit,
+                hcpa_su.trx_credit_limit
+-          from apps.hz_cust_site_uses_all@adg hcsua
+-          join apps.hz_cust_acct_sites_all@adg hcasa
++          from apps.hz_cust_site_uses_all@#LINK# hcsua
++          join apps.hz_cust_acct_sites_all@#LINK# hcasa
+             on hcasa.cust_acct_site_id = hcsua.cust_acct_site_id
+-          join apps.hz_cust_accounts@adg hca
++          join apps.hz_cust_accounts@#LINK# hca
+             on hca.cust_account_id = hcasa.cust_account_id
+-          left join apps.hz_cust_site_uses_all@adg hcsua_bt
++          left join apps.hz_cust_site_uses_all@#LINK# hcsua_bt
+             on hcsua_bt.site_use_id = hcsua.bill_to_site_use_id
+-          left join apps.ra_terms_tl@adg rt
++          left join apps.ra_terms_tl@#LINK# rt
+             on rt.term_id = hcsua.payment_term_id
+            and rt.language = 'US'
+-          left join apps.hz_customer_profiles@adg hcp_su
++          left join apps.hz_customer_profiles@#LINK# hcp_su
+             on hcp_su.site_use_id = hcsua.site_use_id
+            and hcp_su.status = 'A'
+-          left join apps.hz_cust_profile_classes@adg hcpc_su
++          left join apps.hz_cust_profile_classes@#LINK# hcpc_su
+             on hcpc_su.profile_class_id = hcp_su.profile_class_id
+-          left join apps.ar_collectors@adg ac_su
++          left join apps.ar_collectors@#LINK# ac_su
+             on ac_su.collector_id = hcp_su.collector_id
+-          left join apps.ra_terms_tl@adg rt_prof
++          left join apps.ra_terms_tl@#LINK# rt_prof
+             on rt_prof.term_id = hcp_su.standard_terms
+            and rt_prof.language = 'US'
+           left join (
+-            select site_use_id,
+-                   max(currency_code) keep (
+-                     dense_rank first order by decode(currency_code, :src_curr, 1, 2), nvl(overall_credit_limit, -1) desc, cust_acct_profile_amt_id
++            select cpa.site_use_id,
++                   max(cpa.currency_code) keep (
++                     dense_rank first order by decode(cpa.currency_code, :src_curr, 1, 2), nvl(cpa.overall_credit_limit, -1) desc, cpa.cust_acct_profile_amt_id
+                    ) as currency_code,
+-                   max(overall_credit_limit) keep (
+-                     dense_rank first order by decode(currency_code, :src_curr, 1, 2), nvl(overall_credit_limit, -1) desc, cust_acct_profile_amt_id
++                   max(cpa.overall_credit_limit) keep (
++                     dense_rank first order by decode(cpa.currency_code, :src_curr, 1, 2), nvl(cpa.overall_credit_limit, -1) desc, cpa.cust_acct_profile_amt_id
+                    ) as overall_credit_limit,
+-                   max(trx_credit_limit) keep (
+-                     dense_rank first order by decode(currency_code, :src_curr, 1, 2), nvl(overall_credit_limit, -1) desc, cust_acct_profile_amt_id
++                   max(cpa.trx_credit_limit) keep (
++                     dense_rank first order by decode(cpa.currency_code, :src_curr, 1, 2), nvl(cpa.overall_credit_limit, -1) desc, cpa.cust_acct_profile_amt_id
+                    ) as trx_credit_limit
+-              from apps.hz_cust_profile_amts@adg
+-             where site_use_id in (#IDS#)
+-             group by site_use_id
++              from apps.hz_cust_profile_amts@#LINK# cpa
++               join apps.hz_customer_profiles@#LINK# cp
++                 on cp.cust_account_profile_id = cpa.cust_account_profile_id
++                and cp.status = 'A'
++             where cpa.site_use_id in (#IDS#)
++             group by cpa.site_use_id
+           ) hcpa_su
+             on hcpa_su.site_use_id = hcsua.site_use_id
+-          left join apps.jtf_rs_salesreps@adg jrs
++          left join apps.jtf_rs_salesreps@#LINK# jrs
+             on jrs.salesrep_id = hcsua.primary_salesrep_id
+            and jrs.org_id = hcsua.org_id
+-          left join apps.oe_transaction_types_tl@adg ott
++          left join apps.oe_transaction_types_tl@#LINK# ott
+             on ott.transaction_type_id = hcsua.order_type_id
+            and ott.language = 'US'
+-          left join apps.qp_list_headers_tl@adg qlh
++          left join apps.qp_list_headers_tl@#LINK# qlh
+             on qlh.list_header_id = hcsua.price_list_id
+            and qlh.language = 'US'
+-          left join apps.mtl_parameters@adg mp
++          left join apps.mtl_parameters@#LINK# mp
+             on mp.organization_id = hcsua.warehouse_id
+-          left join apps.gl_code_combinations_kfv@adg gcc_rec
++          left join apps.gl_code_combinations_kfv@#LINK# gcc_rec
+             on gcc_rec.code_combination_id = hcsua.gl_id_rec
+-          left join apps.gl_code_combinations_kfv@adg gcc_rev
++          left join apps.gl_code_combinations_kfv@#LINK# gcc_rev
+             on gcc_rev.code_combination_id = hcsua.gl_id_rev
+-          left join apps.gl_code_combinations_kfv@adg gcc_tax
++          left join apps.gl_code_combinations_kfv@#LINK# gcc_tax
+             on gcc_tax.code_combination_id = hcsua.gl_id_tax
+-          left join apps.gl_code_combinations_kfv@adg gcc_frt
++          left join apps.gl_code_combinations_kfv@#LINK# gcc_frt
+             on gcc_frt.code_combination_id = hcsua.gl_id_freight
+          where hcsua.site_use_id in (#IDS#)
+-      ~'), '#IDS#', l_csv);
++      ~'), '@#LINK#', '@' || lower(l_link)), '#IDS#', l_csv);
+ 
+       execute immediate l_sql
+@@ -4518,5 +4625,5 @@
+       l_csv  := build_id_csv(l_all_site_ids, l_first, l_last);
+ 
+-      l_sql := replace(to_clob(q'~
++      l_sql := replace(replace(to_clob(q'~
+         select /*+ driving_site(hcasa) */
+                hcasa.cust_account_id,
+@@ -4542,11 +4649,11 @@
+                max(case when hcp.contact_point_type = 'PHONE' then hcp.phone_extension end)
+                  keep (dense_rank first order by case when hcp.contact_point_type = 'PHONE' then decode(hcp.primary_flag,'Y',1,2) else 9 end, hcp.contact_point_id) as phone_extension
+-          from apps.hz_cust_acct_sites_all@adg hcasa
+-          join apps.hz_cust_accounts@adg hca
++          from apps.hz_cust_acct_sites_all@#LINK# hcasa
++          join apps.hz_cust_accounts@#LINK# hca
+             on hca.cust_account_id = hcasa.cust_account_id
+-          join apps.hz_cust_account_roles@adg hcar
++          join apps.hz_cust_account_roles@#LINK# hcar
+             on hcar.cust_acct_site_id = hcasa.cust_acct_site_id
+            and hcar.status = 'A'
+-          join apps.hz_relationships@adg hr
++          join apps.hz_relationships@#LINK# hr
+             on hr.party_id = hcar.party_id
+            and hr.subject_type = 'PERSON'
+@@ -4554,9 +4661,9 @@
+            and hr.directional_flag = 'F'
+            and hr.status = 'A'
+-          join apps.hz_parties@adg hp_per
++          join apps.hz_parties@#LINK# hp_per
+             on hp_per.party_id = hr.subject_id
+-          left join apps.hz_org_contacts@adg hoc
++          left join apps.hz_org_contacts@#LINK# hoc
+             on hoc.party_relationship_id = hr.relationship_id
+-          left join apps.hz_contact_points@adg hcp
++          left join apps.hz_contact_points@#LINK# hcp
+             on hcp.owner_table_name = 'HZ_PARTIES'
+            and hcp.owner_table_id = hcar.party_id
+@@ -4565,5 +4672,5 @@
+          where hcasa.cust_acct_site_id in (#IDS#)
+          group by hcasa.cust_account_id, hcasa.cust_acct_site_id, hcar.cust_account_role_id, hcar.party_id
+-      ~'), '#IDS#', l_csv);
++      ~'), '@#LINK#', '@' || lower(l_link)), '#IDS#', l_csv);
+ 
+       execute immediate l_sql bulk collect into l_cnt_remote;
+@@ -4844,8 +4951,5 @@
+   ) is
+     l_created          boolean := false;
+-    l_other_extracts   pls_integer := 0;
+-    l_last_cache_ts    timestamp with time zone;
+-    l_skip_cache       boolean := false;
+-    l_job              varchar2(128);
++    l_link             varchar2(128);
+     l_mode             varchar2(20) := case when upper(trim(nvl(p_mode, 'FULL'))) = 'CATCHUP' then 'CATCHUP' else 'FULL' end;
+     l_err_msg          varchar2(500);
+@@ -4868,28 +4972,14 @@
+     end if;
+ 
+-    l_job := extract_job_name(p_project_id);
+-
+-    select count(*)
+-      into l_other_extracts
+-      from user_scheduler_jobs
+-     where job_name like 'XXCR\_EXTRACT\_%' escape '\'
+-       and job_name <> l_job
+-       and state in ('RUNNING', 'SCHEDULED', 'RETRY SCHEDULED');
+-
+-    select max(refreshed_at)
+-      into l_last_cache_ts
+-      from xxcr_ebs_ou_cache;
+-
+-    if l_other_extracts > 0
+-       and l_last_cache_ts is not null
+-       and l_last_cache_ts >= systimestamp - interval '10' minute then
+-      l_skip_cache := true;
+-    end if;
+-
+-    if not l_skip_cache then
+-      dbms_application_info.set_module('XXCR_EXTRACT', 'P' || trunc(p_project_id) || ':CACHES');
+-      refresh_ou_cache;
+-      refresh_ebs_ref_lovs;
+-    end if;
++    select p.db_link_name into l_link
++      from xxcr_projects p
++     where p.project_id = p_project_id
++       for update;
++    l_link := normalize_db_link(l_link);
++
++    -- The shared caches have no DB-link key, so refresh from the current project's instance.
++    dbms_application_info.set_module('XXCR_EXTRACT', 'P' || trunc(p_project_id) || ':CACHES');
++    refresh_ou_cache(l_link);
++    refresh_ebs_ref_lovs(l_link);
+ 
+     if l_mode = 'CATCHUP' then
+@@ -5174,4 +5264,5 @@
+   ) is
+     l_proj       xxcr_projects%rowtype;
++    l_link varchar2(128);
+     l_batch_size constant pls_integer := 800;
+     l_first      pls_integer;
+@@ -5329,4 +5420,6 @@
+     xxcr_ctx_pkg.begin_system_update;
+     select * into l_proj from xxcr_projects where project_id = p_project_id;
++    l_link := normalize_db_link(l_proj.db_link_name);
++    assert_db_link_exists(l_link);
+ 
+     -- Build fast lookup maps of currently staged Customers & Sites
+@@ -5374,5 +5467,5 @@
+       end loop;
+ 
+-      l_sql := replace(to_clob(q'~
++      l_sql := replace(replace(to_clob(q'~
+         select /*+ driving_site(su) */
+                cas.cust_account_id,
+@@ -5391,9 +5484,9 @@
+                su.ship_via,
+                su.gsa_indicator
+-          from apps.hz_cust_site_uses_all@adg su
+-          join apps.hz_cust_acct_sites_all@adg cas on cas.cust_acct_site_id = su.cust_acct_site_id
+-          join apps.hz_cust_accounts@adg ca on ca.cust_account_id = cas.cust_account_id
+-          left join apps.hz_cust_site_uses_all@adg su_bt on su_bt.site_use_id = su.bill_to_site_use_id
+-          left join apps.ra_terms_tl@adg rt on rt.term_id = su.payment_term_id and rt.language = 'US'
++          from apps.hz_cust_site_uses_all@#LINK# su
++          join apps.hz_cust_acct_sites_all@#LINK# cas on cas.cust_acct_site_id = su.cust_acct_site_id
++          join apps.hz_cust_accounts@#LINK# ca on ca.cust_account_id = cas.cust_account_id
++          left join apps.hz_cust_site_uses_all@#LINK# su_bt on su_bt.site_use_id = su.bill_to_site_use_id
++          left join apps.ra_terms_tl@#LINK# rt on rt.term_id = su.payment_term_id and rt.language = 'US'
+          where su.cust_acct_site_id in (#IDS#)
+            and su.status = 'A'
+@@ -5402,5 +5495,5 @@
+                  'INV','ACK','BOL','LATE_CHARGE','SELF_SERVICE_USER','MARKET','INSTALL_AT'
+                )
+-      ~'), '#IDS#', l_csv);
++      ~'), '@#LINK#', '@' || lower(l_link)), '#IDS#', l_csv);
+       dbms_lob.freetemporary(l_csv);
+ 
+@@ -5487,5 +5580,5 @@
+       end loop;
+ 
+-      l_sql := replace(to_clob(q'~
++      l_sql := replace(replace(to_clob(q'~
+         select /*+ driving_site(cas) */
+                cas.cust_acct_site_id,
+@@ -5499,7 +5592,7 @@
+                substr(trim(cas.attribute9),  1, 150),
+                substr(trim(cas.attribute10), 1, 150)
+-          from apps.hz_cust_acct_sites_all@adg cas
++          from apps.hz_cust_acct_sites_all@#LINK# cas
+          where cas.cust_acct_site_id in (#IDS#)
+-      ~'), '#IDS#', l_csv);
++      ~'), '@#LINK#', '@' || lower(l_link)), '#IDS#', l_csv);
+       dbms_lob.freetemporary(l_csv);
+ 
+@@ -5545,5 +5638,5 @@
+       end loop;
+ 
+-      l_sql := replace(to_clob(q'~
++      l_sql := replace(replace(to_clob(q'~
+         select /*+ driving_site(su) */
+                su.site_use_id,
+@@ -5568,17 +5661,17 @@
+                cp.risk_code,
+                cp.tolerance
+-          from apps.hz_cust_site_uses_all@adg su
+-          left join apps.hz_customer_profiles@adg cp
++          from apps.hz_cust_site_uses_all@#LINK# su
++          left join apps.hz_customer_profiles@#LINK# cp
+             on cp.site_use_id = su.site_use_id and cp.status = 'A'
+-          left join apps.ar_statement_cycles@adg sc
++          left join apps.ar_statement_cycles@#LINK# sc
+             on sc.statement_cycle_id = cp.statement_cycle_id
+-          left join apps.ar_dunning_letter_sets@adg dl
++          left join apps.ar_dunning_letter_sets@#LINK# dl
+             on dl.dunning_letter_set_id = cp.dunning_letter_set_id
+-          left join apps.ar_autocash_hierarchies@adg ah
++          left join apps.ar_autocash_hierarchies@#LINK# ah
+             on ah.autocash_hierarchy_id = cp.autocash_hierarchy_id
+-          left join apps.ra_grouping_rules@adg gr
++          left join apps.ra_grouping_rules@#LINK# gr
+             on gr.grouping_rule_id = cp.grouping_rule_id
+          where su.site_use_id in (#IDS#)
+-      ~'), '#IDS#', l_csv);
++      ~'), '@#LINK#', '@' || lower(l_link)), '#IDS#', l_csv);
+       dbms_lob.freetemporary(l_csv);
+ 
+@@ -5645,5 +5738,5 @@
+       end loop;
+ 
+-      l_sql := replace(to_clob(q'~
++      l_sql := replace(replace(to_clob(q'~
+         select /*+ driving_site(cp) */
+                cpa.cust_acct_profile_amt_id,
+@@ -5657,10 +5750,10 @@
+                cpa.min_statement_amount,
+                cpa.min_dunning_amount
+-          from apps.hz_customer_profiles@adg cp
+-          join apps.hz_cust_profile_amts@adg cpa
++          from apps.hz_customer_profiles@#LINK# cp
++          join apps.hz_cust_profile_amts@#LINK# cpa
+             on cpa.cust_account_profile_id = cp.cust_account_profile_id
+          where cp.site_use_id in (#IDS#)
+            and cp.status = 'A'
+-      ~'), '#IDS#', l_csv);
++      ~'), '@#LINK#', '@' || lower(l_link)), '#IDS#', l_csv);
+       dbms_lob.freetemporary(l_csv);
+ 
+@@ -5728,5 +5821,5 @@
+       end loop;
+ 
+-      l_sql := replace(to_clob(q'~
++      l_sql := replace(replace(to_clob(q'~
+         select /*+ driving_site(rel) */
+                rel.cust_account_id,
+@@ -5741,13 +5834,13 @@
+                nvl(rel.customer_reciprocal_flag, 'N'),
+                substr(rel.comments, 1, 240)
+-          from apps.hz_cust_acct_relate_all@adg rel
+-          join apps.hz_cust_accounts@adg ca1 on ca1.cust_account_id = rel.cust_account_id
+-          join apps.hz_parties@adg hp1 on hp1.party_id = ca1.party_id
+-          join apps.hz_cust_accounts@adg ca2 on ca2.cust_account_id = rel.related_cust_account_id
+-          join apps.hz_parties@adg hp2 on hp2.party_id = ca2.party_id
++          from apps.hz_cust_acct_relate_all@#LINK# rel
++          join apps.hz_cust_accounts@#LINK# ca1 on ca1.cust_account_id = rel.cust_account_id
++          join apps.hz_parties@#LINK# hp1 on hp1.party_id = ca1.party_id
++          join apps.hz_cust_accounts@#LINK# ca2 on ca2.cust_account_id = rel.related_cust_account_id
++          join apps.hz_parties@#LINK# hp2 on hp2.party_id = ca2.party_id
+          where rel.org_id = :org_id
+            and rel.status = 'A'
+            and rel.cust_account_id in (#IDS#)
+-      ~'), '#IDS#', l_csv);
++      ~'), '@#LINK#', '@' || lower(l_link)), '#IDS#', l_csv);
+       dbms_lob.freetemporary(l_csv);
+ 
+@@ -5820,5 +5913,5 @@
+       end loop;
+ 
+-      l_sql := replace(to_clob(q'~
++      l_sql := replace(replace(to_clob(q'~
+         select /*+ driving_site(iby) */
+                'IBY_INSTRUMENT' as assignment_source,
+@@ -5842,10 +5935,10 @@
+                piu.order_of_preference,
+                cast(null as varchar2(100)) as receipt_method_nm
+-          from apps.iby_external_payers_all@adg iby
+-          join apps.iby_pmt_instr_uses_all@adg piu
++          from apps.iby_external_payers_all@#LINK# iby
++          join apps.iby_pmt_instr_uses_all@#LINK# piu
+             on piu.ext_pmt_party_id = iby.ext_payer_id
+-          left join apps.iby_ext_bank_accounts@adg eba
++          left join apps.iby_ext_bank_accounts@#LINK# eba
+             on eba.ext_bank_account_id = piu.instrument_id and piu.instrument_type = 'BANKACCOUNT'
+-          left join apps.iby_creditcard@adg cc
++          left join apps.iby_creditcard@#LINK# cc
+             on cc.instrid = piu.instrument_id and piu.instrument_type = 'CREDITCARD'
+          where iby.org_id = :org_id
+@@ -5865,9 +5958,9 @@
+                null,
+                substr(arm.name, 1, 100)
+-          from apps.ra_cust_receipt_methods@adg rm
+-          join apps.ar_receipt_methods@adg arm on arm.receipt_method_id = rm.receipt_method_id
++          from apps.ra_cust_receipt_methods@#LINK# rm
++          join apps.ar_receipt_methods@#LINK# arm on arm.receipt_method_id = rm.receipt_method_id
+          where rm.customer_id in (#IDS#)
+            and trunc(sysdate) between rm.start_date and nvl(rm.end_date, trunc(sysdate))
+-      ~'), '#IDS#', l_csv);
++      ~'), '@#LINK#', '@' || lower(l_link)), '#IDS#', l_csv);
+       dbms_lob.freetemporary(l_csv);
+ 
+@@ -5942,5 +6035,5 @@
+       end loop;
+ 
+-      l_sql := replace(to_clob(q'~
++      l_sql := replace(replace(to_clob(q'~
+         select /*+ driving_site(car) */
+                car.cust_account_role_id,
+@@ -5953,6 +6046,6 @@
+                       nvl2(cp.phone_area_code, cp.phone_area_code || ' ', '') || cp.phone_number)
+                end), 1, 60) as fax_number
+-          from apps.hz_cust_account_roles@adg car
+-          join apps.hz_contact_points@adg cp
++          from apps.hz_cust_account_roles@#LINK# car
++          join apps.hz_contact_points@#LINK# cp
+             on cp.owner_table_name = 'HZ_PARTIES'
+            and cp.owner_table_id = car.party_id
+@@ -5962,5 +6055,5 @@
+          where car.cust_account_role_id in (#IDS#)
+          group by car.cust_account_role_id
+-      ~'), '#IDS#', l_csv);
++      ~'), '@#LINK#', '@' || lower(l_link)), '#IDS#', l_csv);
+       dbms_lob.freetemporary(l_csv);
+ 
+@@ -5980,5 +6073,5 @@
+ 
+     -- =========================================================================
+-    -- STEP H: Contact Role Responsibilities (APPS.HZ_ROLE_RESPONSIBILITY@ADG)
++    -- STEP H: Contact Role Responsibilities (APPS.HZ_ROLE_RESPONSIBILITY)
+     -- =========================================================================
+     l_first := 1;
+@@ -5991,5 +6084,5 @@
+       end loop;
+ 
+-      l_sql := replace(to_clob(q'~
++      l_sql := replace(replace(to_clob(q'~
+         select /*+ driving_site(rr) */
+                cust_account_role_id,
+@@ -6002,10 +6095,10 @@
+                    rr.responsibility_type,
+                    max(rr.primary_flag) as prim_flag
+-              from apps.hz_role_responsibility@adg rr
++              from apps.hz_role_responsibility@#LINK# rr
+              where rr.cust_account_role_id in (#IDS#)
+              group by rr.cust_account_role_id, rr.responsibility_type
+           )
+          group by cust_account_role_id
+-      ~'), '#IDS#', l_csv);
++      ~'), '@#LINK#', '@' || lower(l_link)), '#IDS#', l_csv);
+       dbms_lob.freetemporary(l_csv);
+ 
+@@ -6034,4 +6127,5 @@
+     l_csv        clob;
+     l_sql        clob;
++    l_link varchar2(128);
+ 
+     type t_num_arr is table of number index by pls_integer;
+@@ -6046,4 +6140,9 @@
+   begin
+     xxcr_ctx_pkg.begin_system_update;
++    select p.db_link_name into l_link
++      from xxcr_projects p
++     where p.project_id = p_project_id;
++    l_link := normalize_db_link(l_link);
++    assert_db_link_exists(l_link);
+ 
+     update xxcr_stg_contacts xsc
+@@ -6070,5 +6169,5 @@
+       end loop;
+ 
+-      l_sql := replace(to_clob(q'~
++      l_sql := replace(replace(to_clob(q'~
+         select /*+ driving_site(rr) */
+                cust_account_role_id,
+@@ -6081,10 +6180,10 @@
+                    rr.responsibility_type,
+                    max(rr.primary_flag) as prim_flag
+-              from apps.hz_role_responsibility@adg rr
++              from apps.hz_role_responsibility@#LINK# rr
+              where rr.cust_account_role_id in (#IDS#)
+              group by rr.cust_account_role_id, rr.responsibility_type
+           )
+          group by cust_account_role_id
+-      ~'), '#IDS#', l_csv);
++      ~'), '@#LINK#', '@' || lower(l_link)), '#IDS#', l_csv);
+       dbms_lob.freetemporary(l_csv);
+ 
+@@ -6111,4 +6210,5 @@
+   procedure refresh_site_activity(p_project_id in number) is
+     l_proj          xxcr_projects%rowtype;
++    l_link varchar2(128);
+     l_active_months number;
+     l_cutoff_date   date;
+@@ -6126,4 +6226,6 @@
+     xxcr_ctx_pkg.begin_system_update;
+     select * into l_proj from xxcr_projects where project_id = p_project_id;
++    l_link := normalize_db_link(l_proj.db_link_name);
++    assert_db_link_exists(l_link);
+     l_active_months := nvl(l_proj.filter_active_months, 36);
+     l_cutoff_date   := add_months(trunc(sysdate), -l_active_months);
+@@ -6136,5 +6238,6 @@
+      where project_id = p_project_id;
+ 
+-    -- Single-pass remote aggregation on @ADG (/*+ driving_site(ps) */) for the Source OU (~1.5s total)
++    -- Single-pass remote aggregation on the project EBS link (/*+ driving_site(ps) */) for the Source OU (~1.5s total)
++    execute immediate replace(q'~
+     select /*+ driving_site(su) */
+            act.site_use_id,
+@@ -6143,5 +6246,4 @@
+            nvl(act.open_so_cnt, 0) as open_so_cnt,
+            act.last_act_date
+-      bulk collect into l_su_act
+       from (
+         select su_id as site_use_id,
+@@ -6157,7 +6259,7 @@
+                    0 as open_so_cnt,
+                    max(ps.trx_date) as last_dt
+-              from apps.ar_payment_schedules_all@adg ps
++              from apps.ar_payment_schedules_all@#LINK# ps
+              where ps.status = 'OP'
+-               and ps.org_id = l_proj.src_org_id
++               and ps.org_id = :src_org_id
+                and ps.customer_site_use_id is not null
+                and ps.amount_due_remaining <> 0
+@@ -6170,8 +6272,8 @@
+                    0 as open_so_cnt,
+                    max(trx.trx_date) as last_dt
+-              from apps.ra_customer_trx_all@adg trx,
+-                   (select 1 as n from sys.dual@adg union all select 2 from sys.dual@adg) g
+-             where trx.org_id = l_proj.src_org_id
+-               and trx.trx_date >= l_cutoff_date
++              from apps.ra_customer_trx_all@#LINK# trx,
++                   (select 1 as n from sys.dual@#LINK# union all select 2 from sys.dual@#LINK#) g
++             where trx.org_id = :src_org_id
++               and trx.trx_date >= :cutoff_dt
+                and decode(g.n, 1, trx.bill_to_site_use_id, trx.ship_to_site_use_id) is not null
+              group by decode(g.n, 1, trx.bill_to_site_use_id, trx.ship_to_site_use_id)
+@@ -6183,7 +6285,7 @@
+                    count(distinct l.line_id) as open_so_cnt,
+                    max(trunc(l.creation_date)) as last_dt
+-              from apps.oe_order_lines_all@adg l,
+-                   (select 1 as n from sys.dual@adg union all select 2 from sys.dual@adg) g
+-             where l.org_id = l_proj.src_org_id
++              from apps.oe_order_lines_all@#LINK# l,
++                   (select 1 as n from sys.dual@#LINK# union all select 2 from sys.dual@#LINK#) g
++             where l.org_id = :src_org_id
+                and l.open_flag = 'Y'
+                and nvl(l.cancelled_flag, 'N') = 'N'
+@@ -6193,7 +6295,11 @@
+          group by su_id
+       ) act
+-      join apps.hz_cust_site_uses_all@adg su
++      join apps.hz_cust_site_uses_all@#LINK# su
+         on su.site_use_id = act.site_use_id
+-       and su.org_id = l_proj.src_org_id;
++       and su.org_id = :src_org_id
++    ~', '@#LINK#', '@' || lower(l_link))
++      bulk collect into l_su_act
++      using l_proj.src_org_id, l_proj.src_org_id, l_cutoff_date, l_proj.src_org_id,
++            l_proj.src_org_id;
+ 
+     forall i in 1 .. l_su_act.count
+@@ -6249,13 +6355,14 @@
+     l_coa_id  number;
+     l_bsv_pos pls_integer := 1;
++    l_link varchar2(128);
+   begin
+     xxcr_ctx_pkg.begin_system_update;
+-    select tgt_bsv, coalesce(tgt_coa_id, src_coa_id)
+-      into l_tgt_bsv, l_coa_id
++    select tgt_bsv, coalesce(tgt_coa_id, src_coa_id), db_link_name
++      into l_tgt_bsv, l_coa_id, l_link
+       from xxcr_projects
+      where project_id = p_project_id;
+ 
+     if l_tgt_bsv is not null then
+-      l_bsv_pos := get_balancing_segment_num(l_coa_id);
++      l_bsv_pos := get_balancing_segment_num(l_coa_id, l_link);
+       update xxcr_stg_site_uses
+          set tgt_gl_rec_concat     = remap_gl_bsv(nvl(tgt_gl_rec_concat, src_gl_rec_concat), l_tgt_bsv, l_bsv_pos),
+@@ -6349,4 +6456,5 @@
+     l_coa_id   number;
+     l_bsv_pos  pls_integer := 1;
++    l_link varchar2(128);
+     l_began    boolean := false;
+   begin
+@@ -6366,9 +6474,9 @@
+          where project_id = p_project_id;
+ 
+-        select coalesce(tgt_coa_id, src_coa_id)
+-          into l_coa_id
++        select coalesce(tgt_coa_id, src_coa_id), db_link_name
++          into l_coa_id, l_link
+           from xxcr_projects
+          where project_id = p_project_id;
+-        l_bsv_pos := get_balancing_segment_num(l_coa_id);
++        l_bsv_pos := get_balancing_segment_num(l_coa_id, l_link);
+ 
+         update xxcr_stg_site_uses
+@@ -7719,9 +7827,5 @@
+         update xxcr_stg_customers
+            set include_yn      = 'Y',
+-               action_code     = case
+-                                   when action_code = 'SKIP' then
+-                                     case when src_cust_account_id is not null then 'EXTEND_OU' else 'NEW_ACCT' end
+-                                   else action_code
+-                                 end,
++               action_code     = 'EXTEND_OU',
+                excluded_reason = null,
+                updated_at      = systimestamp
+@@ -8223,4 +8327,5 @@
+   procedure validate_project(p_project_id in number) is
+     l_proj xxcr_projects%rowtype;
++    l_link varchar2(128);
+     type r_ack_snap is record (
+       ack_by varchar2(100),
+@@ -8238,4 +8343,6 @@
+     l_began := true;
+     select * into l_proj from xxcr_projects where project_id = p_project_id;
++    l_link := normalize_db_link(l_proj.db_link_name);
++    assert_db_link_exists(l_link);
+ 
+     -- H1: Snapshot existing Finance Acknowledgements before refreshing findings
+@@ -8257,4 +8364,18 @@
+     -- STAGE 1: Structural & Mandatory Field Validation
+     -- =========================================================================
++    -- Included customers must extend an existing EBS account and party.
++    insert into xxcr_val_errors (
++      project_id, val_stage, entity_level, stg_row_id, account_number,
++      column_name, invalid_value, severity, error_code, error_message, suggested_fix
++    )
++    select p_project_id, '1_STRUCTURAL', 'CUSTOMER', c.stg_cust_id, c.tgt_account_number,
++           'ACTION_CODE', c.action_code, 'ERROR', 'VAL-100',
++           'Included customers must use EXTEND_OU and have an existing EBS account and party.',
++           'Use EXTEND_OU with a source customer account and party, or exclude the customer.'
++      from xxcr_stg_customers c
++     where c.project_id = p_project_id
++       and c.include_yn = 'Y'
++       and (c.action_code <> 'EXTEND_OU' or c.src_cust_account_id is null or c.src_party_id is null);
++
+     -- 1.1 Customer Mandatory Fields
+     insert into xxcr_val_errors (
+@@ -8373,5 +8494,5 @@
+     -- 3.2 Target Legal Entity Balancing Segment Value (BSV) Mismatch on ALL 4 GL Accounts (Dynamic GL_BALANCING Segment)
+     if l_proj.tgt_bsv is not null then
+-      l_bsv_pos := get_balancing_segment_num(coalesce(l_proj.tgt_coa_id, l_proj.src_coa_id));
++      l_bsv_pos := get_balancing_segment_num(coalesce(l_proj.tgt_coa_id, l_proj.src_coa_id), l_link);
+       insert into xxcr_val_errors (
+         project_id, val_stage, entity_level, stg_row_id, account_number, site_ref_code,
+@@ -8520,4 +8641,18 @@
+         l_delim      varchar2(5) := '.';
+         l_unfound    pls_integer := 0;
++        l_remote_cursor sys_refcursor;
++        type r_seg_meta is record (
++          segment_name      varchar2(60),
++          flex_value_set_id number
++        );
++        type r_cvr_values is record (
++          rule_name varchar2(60),
++          inc_excl  varchar2(1),
++          low_str   varchar2(4000),
++          high_str  varchar2(4000)
++        );
++        r_seg r_seg_meta;
++        r_fv_key varchar2(120);
++        r_cvr r_cvr_values;
+ 
+         function split_delim_seg(
+@@ -8595,11 +8730,12 @@
+           ) d;
+ 
++        execute immediate replace(q'~
+         update xxcr_gl_val_work w
+            set ccid_exists_yn = 'Y'
+-         where w.project_id = p_project_id
++         where w.project_id = :project_id
+            and exists (
+              select /*+ driving_site(gcc) */ 1
+-               from apps.gl_code_combinations@adg gcc
+-              where gcc.chart_of_accounts_id = l_proj.tgt_coa_id
++               from apps.gl_code_combinations@#LINK# gcc
++              where gcc.chart_of_accounts_id = :tgt_coa_id
+                 and gcc.enabled_flag = 'Y'
+                 and gcc.summary_flag = 'N'
+@@ -8614,5 +8750,7 @@
+                 and gcc.segment8 = w.seg8
+                 and gcc.segment9 = w.seg9
+-           );
++           )
++        ~', '@#LINK#', '@' || lower(l_link))
++          using p_project_id, l_proj.tgt_coa_id;
+ 
+         select count(*)
+@@ -8624,12 +8762,15 @@
+         if l_unfound > 0 then
+           begin
++            execute immediate replace(q'~
+             select /*+ driving_site(s) */
+                    nvl(s.dynamic_inserts_allowed_flag, 'N'),
+                    nvl(s.concatenated_segment_delimiter, '.')
+-              into l_dyn_ins, l_delim
+-              from apps.fnd_id_flex_structures@adg s
++              from apps.fnd_id_flex_structures@#LINK# s
+              where s.application_id = 101
+                and s.id_flex_code = 'GL#'
+-               and s.id_flex_num = l_proj.tgt_coa_id;
++               and s.id_flex_num = :tgt_coa_id
++            ~', '@#LINK#', '@' || lower(l_link))
++              into l_dyn_ins, l_delim
++              using l_proj.tgt_coa_id;
+           exception
+             when no_data_found then
+@@ -8638,15 +8779,19 @@
+           end;
+ 
+-          for r_seg in (
++          open l_remote_cursor for replace(q'~
+             select /*+ driving_site(seg) */
+                    seg.segment_name,
+                    seg.flex_value_set_id
+-              from apps.fnd_id_flex_segments@adg seg
++              from apps.fnd_id_flex_segments@#LINK# seg
+              where seg.application_id = 101
+                and seg.id_flex_code = 'GL#'
+-               and seg.id_flex_num = l_proj.tgt_coa_id
++               and seg.id_flex_num = :tgt_coa_id
+                and seg.enabled_flag = 'Y'
+              order by seg.segment_num
+-          ) loop
++          ~', '@#LINK#', '@' || lower(l_link))
++            using l_proj.tgt_coa_id;
++          loop
++            fetch l_remote_cursor into r_seg.segment_name, r_seg.flex_value_set_id;
++            exit when l_remote_cursor%notfound;
+             l_seg_cnt := l_seg_cnt + 1;
+             exit when l_seg_cnt > 9;
+@@ -8654,16 +8799,17 @@
+             l_snames(l_seg_cnt) := r_seg.segment_name;
+           end loop;
++          close l_remote_cursor;
+           l_seg_cnt := least(l_seg_cnt, 9);
+ 
+-          for r_fv in (
++          open l_remote_cursor for replace(q'~
+             select /*+ driving_site(fv) */
+                    fv.flex_value_set_id || '|' || fv.flex_value as fv_key
+-              from apps.fnd_flex_values@adg fv
++              from apps.fnd_flex_values@#LINK# fv
+              where fv.flex_value_set_id in (
+                      select /*+ driving_site(seg) */ seg.flex_value_set_id
+-                       from apps.fnd_id_flex_segments@adg seg
++                       from apps.fnd_id_flex_segments@#LINK# seg
+                       where seg.application_id = 101
+                         and seg.id_flex_code = 'GL#'
+-                        and seg.id_flex_num = l_proj.tgt_coa_id
++                        and seg.id_flex_num = :tgt_coa_id
+                         and seg.enabled_flag = 'Y'
+                    )
+@@ -8674,13 +8820,18 @@
+                      select 1
+                        from xxcr_gl_val_work w
+-                      where w.project_id = p_project_id
++                      where w.project_id = :project_id
+                         and w.ccid_exists_yn = 'N'
+                         and fv.flex_value in (w.seg1, w.seg2, w.seg3, w.seg4, w.seg5, w.seg6, w.seg7, w.seg8, w.seg9)
+                    )
+-          ) loop
+-            l_fv_ok(r_fv.fv_key) := true;
++          ~', '@#LINK#', '@' || lower(l_link))
++            using l_proj.tgt_coa_id, p_project_id;
++          loop
++            fetch l_remote_cursor into r_fv_key;
++            exit when l_remote_cursor%notfound;
++            l_fv_ok(r_fv_key) := true;
+           end loop;
+-
+-          for r_cvr in (
++          close l_remote_cursor;
++
++          open l_remote_cursor for replace(q'~
+             select /*+ driving_site(r) */
+                    r.flex_validation_rule_name as rule_name,
+@@ -8688,9 +8839,9 @@
+                    l.concatenated_segments_low  as low_str,
+                    l.concatenated_segments_high as high_str
+-              from apps.fnd_flex_validation_rules@adg r,
+-                   apps.fnd_flex_validation_rule_lines@adg l
++              from apps.fnd_flex_validation_rules@#LINK# r,
++                   apps.fnd_flex_validation_rule_lines@#LINK# l
+              where r.application_id = 101
+                and r.id_flex_code = 'GL#'
+-               and r.id_flex_num = l_proj.tgt_coa_id
++               and r.id_flex_num = :tgt_coa_id
+                and r.enabled_flag = 'Y'
+                and trunc(sysdate) between nvl(r.start_date_active, trunc(sysdate)) and nvl(r.end_date_active, trunc(sysdate))
+@@ -8701,5 +8852,9 @@
+                and l.enabled_flag = 'Y'
+              order by r.flex_validation_rule_name, l.include_exclude_indicator desc
+-          ) loop
++          ~', '@#LINK#', '@' || lower(l_link))
++            using l_proj.tgt_coa_id;
++          loop
++            fetch l_remote_cursor into r_cvr.rule_name, r_cvr.inc_excl, r_cvr.low_str, r_cvr.high_str;
++            exit when l_remote_cursor%notfound;
+             declare
+               l_idx  pls_integer;
+@@ -8727,4 +8882,5 @@
+             end;
+           end loop;
++          close l_remote_cursor;
+ 
+           for r_w in (
+@@ -8838,6 +8994,35 @@
+ 
+         delete from xxcr_gl_val_work where project_id = p_project_id;
++      exception
++        when others then
++          if l_remote_cursor%isopen then
++            close l_remote_cursor;
++          end if;
++          raise;
+       end;
+     end if;
++
++    -- Inline BILL_TO limits require an included site-use credit row when changed.
++    insert into xxcr_val_errors (
++      project_id, val_stage, entity_level, stg_row_id, account_number, site_ref_code,
++      column_name, severity, error_code, error_message, suggested_fix
++    )
++    select p_project_id, '3_EBS_TARGET_RULES', 'SITE_USE', su.stg_site_use_id, su.tgt_account_number, su.site_ref_code,
++           'INLINE_CREDIT_LIMIT', 'ERROR', 'VAL-309',
++           'Inline BILL_TO credit limits were changed without an included credit row for the site use.',
++           'Restore the source limits on the site use or record the limits on sheet 5_Multi_Curr_Credit.'
++      from xxcr_stg_site_uses su
++     where su.project_id = p_project_id
++       and su.include_yn = 'Y'
++       and su.tgt_site_use_code = 'BILL_TO'
++       and (nvl(su.tgt_overall_credit_limit, -1) <> nvl(su.src_overall_credit_limit, -1)
++         or nvl(su.tgt_trx_credit_limit, -1) <> nvl(su.src_trx_credit_limit, -1))
++       and not exists (
++         select 1
++           from xxcr_stg_profile_amts pa
++          where pa.project_id = su.project_id
++            and pa.stg_site_use_id = su.stg_site_use_id
++            and pa.include_yn = 'Y'
++       );
+ 
+     -- =========================================================================
+@@ -9427,5 +9612,5 @@
+     -- Pre-load OU-scoped deduplicated LOV columns so exact dynamic $2:$<N> ranges are known for all dataValidations
+     l_lov_cols(1)(1) := 'EXTEND_OU';
+-    l_lov_cols(1)(2) := 'NEW_ACCT';
++    l_lov_cols(1)(2) := 'SKIP';
+     l_lov_end(1)     := 3;
+     l_lov_max_row    := 3;
+@@ -9564,5 +9749,5 @@
+     buf_add('</borders>');
+     buf_add('<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>');
+-    buf_add('<cellXfs count="7">');
++    buf_add('<cellXfs count="8">');
+     buf_add('<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>');
+     buf_add('<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>');
+@@ -9572,4 +9757,5 @@
+     buf_add('<xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>');
+     buf_add('<xf numFmtId="165" fontId="4" fillId="5" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/>');
++    buf_add('<xf numFmtId="164" fontId="4" fillId="5" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/>');
+     buf_add('</cellXfs>');
+     buf_add('<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>');
+@@ -9630,5 +9816,5 @@
+       buf_add('<row r="6">');
+       add_str('A6', 'STEP 3 - EDIT OR CLEAR CELLS:', 2);
+-      add_str('B6', 'Only edit white or yellow cells (do not edit blue formula cells or add new rows). Leaving a cell blank keeps its current value. To wipe out a value completely, type #CLEAR# in that cell.');
++      add_str('B6', 'Only edit white or yellow cells (do not edit blue formula cells or add new rows). Leaving a cell blank keeps its current value. To wipe out a value completely, type #CLEAR# in that cell. Edit credit limits only on 5_Multi_Curr_Credit.');
+       buf_add('</row>');
+       buf_add('<row r="7">');
+@@ -9746,5 +9932,5 @@
+         3
+       );
+-      add_str('D' || l_rn, r.action_code);
++      add_str('D' || l_rn, r.action_code, 6);
+       add_str('E' || l_rn, r.scope_class, 6);
+       add_str('F' || l_rn, r.tgt_account_number, case when r.action_code = 'EXTEND_OU' then 6 else 0 end);
+@@ -9756,7 +9942,7 @@
+       add_str('L' || l_rn, r.tgt_collector_name);
+       add_str('M' || l_rn, r.tgt_payment_term_name);
+-      add_str('N' || l_rn, r.tgt_credit_currency);
+-      add_num('O' || l_rn, r.tgt_overall_credit_limit, 4);
+-      add_num('P' || l_rn, r.tgt_trx_credit_limit, 4);
++      add_str('N' || l_rn, r.tgt_credit_currency, 6);
++      add_num('O' || l_rn, r.tgt_overall_credit_limit, 7);
++      add_num('P' || l_rn, r.tgt_trx_credit_limit, 7);
+       add_num('Q' || l_rn, r.src_open_ar_amt, 4);
+       add_num('R' || l_rn, r.src_trx_cnt_recent, 5);
+@@ -9772,5 +9958,5 @@
+     if l_row_num >= 2 then
+       buf_add('<conditionalFormatting sqref="A2:W' || l_row_num || '"><cfRule type="expression" dxfId="0" priority="1"><formula>UPPER($B2)="N"</formula></cfRule></conditionalFormatting>');
+-      buf_add('<dataValidations count="8">');
++      buf_add('<dataValidations count="6">');
+       buf_add('<dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" sqref="B2:B' || l_cust_rng || '"><formula1>"Y,N"</formula1></dataValidation>');
+       buf_add('<dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" sqref="D2:D' || l_cust_rng || '"><formula1>''9_EBS_LOVs''!$A$2:$A$' || l_lov_end(1) || '</formula1></dataValidation>');
+@@ -9779,6 +9965,4 @@
+       buf_add('<dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" sqref="L2:L' || l_cust_rng || '"><formula1>''9_EBS_LOVs''!$D$2:$D$' || l_lov_end(4) || '</formula1></dataValidation>');
+       buf_add('<dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" sqref="M2:M' || l_cust_rng || '"><formula1>''9_EBS_LOVs''!$E$2:$E$' || l_lov_end(5) || '</formula1></dataValidation>');
+-      buf_add('<dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" sqref="N2:N' || l_cust_rng || '"><formula1>''9_EBS_LOVs''!$F$2:$F$' || l_lov_end(6) || '</formula1></dataValidation>');
+-      buf_add('<dataValidation type="decimal" operator="greaterThanOrEqual" allowBlank="1" showInputMessage="1" showErrorMessage="1" sqref="O2:P' || l_cust_rng || '"><formula1>0</formula1></dataValidation>');
+       buf_add('</dataValidations>');
+     end if;
+@@ -10044,7 +10228,7 @@
+       add_str('W' || l_rn, r.tgt_collector_name);
+       add_str('X' || l_rn, r.tgt_payment_term_name);
+-      add_str('Y' || l_rn, r.tgt_credit_currency);
+-      add_num('Z' || l_rn, r.tgt_overall_credit_limit, 4);
+-      add_num('AA' || l_rn, r.tgt_trx_credit_limit, 4);
++      add_str('Y' || l_rn, r.tgt_credit_currency, 6);
++      add_num('Z' || l_rn, r.tgt_overall_credit_limit, 7);
++      add_num('AA' || l_rn, r.tgt_trx_credit_limit, 7);
+       add_str('AB' || l_rn, r.tgt_salesrep_name);
+       add_str('AC' || l_rn, r.tgt_order_type_name);
+@@ -10073,5 +10257,5 @@
+     if l_row_num >= 2 then
+       buf_add('<conditionalFormatting sqref="A2:AU' || l_row_num || '"><cfRule type="expression" dxfId="0" priority="1"><formula>$C2="N"</formula></cfRule></conditionalFormatting>');
+-      buf_add('<dataValidations count="16">');
++      buf_add('<dataValidations count="14">');
+       buf_add('<dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" sqref="B2:B' || l_su_rng || '"><formula1>"Y,N"</formula1></dataValidation>');
+       buf_add('<dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" sqref="N2:N' || l_su_rng || '"><formula1>"Y,N"</formula1></dataValidation>');
+@@ -10079,6 +10263,4 @@
+       buf_add('<dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" sqref="W2:W' || l_su_rng || '"><formula1>''9_EBS_LOVs''!$D$2:$D$' || l_lov_end(4) || '</formula1></dataValidation>');
+       buf_add('<dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" sqref="X2:X' || l_su_rng || '"><formula1>''9_EBS_LOVs''!$E$2:$E$' || l_lov_end(5) || '</formula1></dataValidation>');
+-      buf_add('<dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" sqref="Y2:Y' || l_su_rng || '"><formula1>''9_EBS_LOVs''!$F$2:$F$' || l_lov_end(6) || '</formula1></dataValidation>');
+-      buf_add('<dataValidation type="decimal" operator="greaterThanOrEqual" allowBlank="1" showInputMessage="1" showErrorMessage="1" sqref="Z2:AA' || l_su_rng || '"><formula1>0</formula1></dataValidation>');
+       buf_add('<dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" sqref="AC2:AC' || l_su_rng || '"><formula1>''9_EBS_LOVs''!$H$2:$H$' || l_lov_end(8) || '</formula1></dataValidation>');
+       buf_add('<dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" sqref="AD2:AD' || l_su_rng || '"><formula1>''9_EBS_LOVs''!$I$2:$I$' || l_lov_end(9) || '</formula1></dataValidation>');
+@@ -10623,4 +10805,31 @@
+     end resolve_num_cell;
+ 
++    procedure check_inline_credit_limit(
++      p_cell    in varchar2,
++      p_cur     in number,
++      p_sheet   in varchar2,
++      p_entity  in varchar2,
++      p_row_id  in number,
++      p_key     in varchar2,
++      p_col     in varchar2,
++      p_had_err in out boolean
++    ) is
++      l_num number;
++    begin
++      if p_cell is null then
++        return;
++      elsif upper(trim(p_cell)) = '#CLEAR#' then
++        if p_cur is null then
++          return;
++        end if;
++      elsif parse_num_clean(p_cell, l_num) and l_num = p_cur then
++        return;
++      end if;
++
++      log_delta(l_import_id, p_project_id, p_sheet, p_entity, p_row_id, p_key, p_col, to_char(p_cur),
++                'Inline credit limits are read-only; edit credit limits on sheet 5_Multi_Curr_Credit.', 'ERROR', 'N');
++      p_had_err := true;
++    end check_inline_credit_limit;
++
+     function resolve_yn_strict(
+       p_cell       in  varchar2,
+@@ -10904,7 +11113,4 @@
+                       l_coll      varchar2(100);
+                       l_pay_term  varchar2(60);
+-                      l_curr      varchar2(15);
+-                      l_cred_lim  number;
+-                      l_trx_lim   number;
+                       l_notes     varchar2(1000);
+                       l_found     boolean := false;
+@@ -10936,7 +11142,17 @@
+                             l_coll     := resolve_cell(l_coll_raw,  r_cur.tgt_collector_name);
+                             l_pay_term := resolve_cell(l_term_raw,  r_cur.tgt_payment_term_name);
+-                            l_curr     := resolve_cell(l_curr_raw,  r_cur.tgt_credit_currency);
+-                            l_cred_lim := resolve_num_cell(l_cred_str, r_cur.tgt_overall_credit_limit, r_sheet.sheet_display_name, 'CUSTOMER', r_cur.stg_cust_id, r_cur.tgt_account_number, 'TGT_OVERALL_CREDIT_LIMIT', l_cell_err);
+-                            l_trx_lim  := resolve_num_cell(l_trx_str,  r_cur.tgt_trx_credit_limit,     r_sheet.sheet_display_name, 'CUSTOMER', r_cur.stg_cust_id, r_cur.tgt_account_number, 'TGT_TRX_CREDIT_LIMIT', l_cell_err);
++                            check_inline_credit_limit(l_cred_str, r_cur.tgt_overall_credit_limit,
++                              r_sheet.sheet_display_name, 'CUSTOMER', r_cur.stg_cust_id, r_cur.tgt_account_number,
++                              'TGT_OVERALL_CREDIT_LIMIT', l_cell_err);
++                            check_inline_credit_limit(l_trx_str, r_cur.tgt_trx_credit_limit,
++                              r_sheet.sheet_display_name, 'CUSTOMER', r_cur.stg_cust_id, r_cur.tgt_account_number,
++                              'TGT_TRX_CREDIT_LIMIT', l_cell_err);
++                            if nvl(upper(resolve_cell(l_curr_raw, r_cur.tgt_credit_currency)), '~')
++                               <> nvl(upper(r_cur.tgt_credit_currency), '~') then
++                              log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'CUSTOMER', r_cur.stg_cust_id, r_cur.tgt_account_number,
++                                        'TGT_CREDIT_CURRENCY', r_cur.tgt_credit_currency,
++                                        'Inline credit currency is read-only; edit credit currency on sheet 5_Multi_Curr_Credit.', 'ERROR', 'N');
++                              l_cell_err := true;
++                            end if;
+                             l_notes    := resolve_cell(l_notes_raw, r_cur.user_notes);
+ 
+@@ -10947,4 +11163,11 @@
+                                            else nvl(l_act, r_cur.action_code)
+                                          end;
++
++                            if l_act = 'NEW_ACCT' or l_eff_act = 'NEW_ACCT' then
++                              log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'CUSTOMER', r_cur.stg_cust_id, r_cur.tgt_account_number,
++                                        'ACTION_CODE', r_cur.action_code,
++                                        'Creating new customer accounts (NEW_ACCT) is out of scope; only EXTEND_OU or SKIP is supported.', 'ERROR', 'N');
++                              l_cell_err := true;
++                            end if;
+ 
+                             -- Reject EXTEND_OU account number edits explicitly instead of silently overwriting
+@@ -10974,7 +11197,4 @@
+                               or nvl(trim(l_coll), '~')                  <> nvl(r_cur.tgt_collector_name, '~')
+                               or nvl(trim(l_pay_term), '~')              <> nvl(r_cur.tgt_payment_term_name, '~')
+-                              or nvl(upper(trim(l_curr)), '~')           <> nvl(r_cur.tgt_credit_currency, '~')
+-                              or nvl(l_cred_lim, -999999999.9999)        <> nvl(r_cur.tgt_overall_credit_limit, -999999999.9999)
+-                              or nvl(l_trx_lim, -999999999.9999)         <> nvl(r_cur.tgt_trx_credit_limit, -999999999.9999)
+                               or nvl(l_notes, '~')                       <> nvl(r_cur.user_notes, '~');
+ 
+@@ -10989,7 +11209,7 @@
+                                 p_collector          => l_coll,
+                                 p_payment_term       => l_pay_term,
+-                                p_credit_curr        => l_curr,
+-                                p_overall_limit      => to_char(l_cred_lim),
+-                                p_trx_limit          => to_char(l_trx_lim),
++                                p_credit_curr        => r_cur.tgt_credit_currency,
++                                p_overall_limit      => to_char(r_cur.tgt_overall_credit_limit),
++                                p_trx_limit          => to_char(r_cur.tgt_trx_credit_limit),
+                                 p_project_id         => p_project_id
+                               );
+@@ -11008,7 +11228,4 @@
+                                 log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'CUSTOMER', r_cur.stg_cust_id, r_cur.tgt_account_number, 'TGT_COLLECTOR_NAME', r_cur.tgt_collector_name, l_coll);
+                                 log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'CUSTOMER', r_cur.stg_cust_id, r_cur.tgt_account_number, 'TGT_PAYMENT_TERM_NAME', r_cur.tgt_payment_term_name, l_pay_term);
+-                                log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'CUSTOMER', r_cur.stg_cust_id, r_cur.tgt_account_number, 'TGT_CREDIT_CURRENCY', r_cur.tgt_credit_currency, l_curr);
+-                                log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'CUSTOMER', r_cur.stg_cust_id, r_cur.tgt_account_number, 'TGT_OVERALL_CREDIT_LIMIT', to_char(r_cur.tgt_overall_credit_limit), to_char(l_cred_lim));
+-                                log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'CUSTOMER', r_cur.stg_cust_id, r_cur.tgt_account_number, 'TGT_TRX_CREDIT_LIMIT', to_char(r_cur.tgt_trx_credit_limit), to_char(l_trx_lim));
+                                 log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'CUSTOMER', r_cur.stg_cust_id, r_cur.tgt_account_number, 'USER_NOTES', r_cur.user_notes, l_notes);
+ 
+@@ -11029,7 +11246,4 @@
+                                        tgt_collector_name       = l_coll,
+                                        tgt_payment_term_name    = l_pay_term,
+-                                       tgt_credit_currency      = l_curr,
+-                                       tgt_overall_credit_limit = l_cred_lim,
+-                                       tgt_trx_credit_limit     = l_trx_lim,
+                                        user_notes               = l_notes,
+                                        updated_at               = systimestamp
+@@ -11220,7 +11434,4 @@
+                       l_coll       varchar2(100);
+                       l_pay_term   varchar2(60);
+-                      l_curr       varchar2(15);
+-                      l_cred_lim   number;
+-                      l_trx_lim    number;
+                       l_srep       varchar2(240);
+                       l_ord_type   varchar2(100);
+@@ -11265,7 +11476,17 @@
+                             l_coll      := resolve_cell(l_coll_r,     r_cur.tgt_collector_name);
+                             l_pay_term  := resolve_cell(l_pay_term_r, r_cur.tgt_payment_term_name);
+-                            l_curr      := resolve_cell(l_curr_r,     r_cur.tgt_credit_currency);
+-                            l_cred_lim  := resolve_num_cell(l_cred_str, r_cur.tgt_overall_credit_limit, r_sheet.sheet_display_name, 'SITE_USE', r_cur.stg_site_use_id, l_key, 'TGT_OVERALL_CREDIT_LIMIT', l_cell_err);
+-                            l_trx_lim   := resolve_num_cell(l_trx_str,  r_cur.tgt_trx_credit_limit,     r_sheet.sheet_display_name, 'SITE_USE', r_cur.stg_site_use_id, l_key, 'TGT_TRX_CREDIT_LIMIT', l_cell_err);
++                            check_inline_credit_limit(l_cred_str, r_cur.tgt_overall_credit_limit,
++                              r_sheet.sheet_display_name, 'SITE_USE', r_cur.stg_site_use_id, l_key,
++                              'TGT_OVERALL_CREDIT_LIMIT', l_cell_err);
++                            check_inline_credit_limit(l_trx_str, r_cur.tgt_trx_credit_limit,
++                              r_sheet.sheet_display_name, 'SITE_USE', r_cur.stg_site_use_id, l_key,
++                              'TGT_TRX_CREDIT_LIMIT', l_cell_err);
++                            if nvl(upper(resolve_cell(l_curr_r, r_cur.tgt_credit_currency)), '~')
++                               <> nvl(upper(r_cur.tgt_credit_currency), '~') then
++                              log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'SITE_USE', r_cur.stg_site_use_id, l_key,
++                                        'TGT_CREDIT_CURRENCY', r_cur.tgt_credit_currency,
++                                        'Inline credit currency is read-only; edit credit currency on sheet 5_Multi_Curr_Credit.', 'ERROR', 'N');
++                              l_cell_err := true;
++                            end if;
+                             l_srep      := resolve_cell(l_srep_r,     r_cur.tgt_salesrep_name);
+                             l_ord_type  := resolve_cell(l_ord_type_r, r_cur.tgt_order_type_name);
+@@ -11295,7 +11516,4 @@
+                               or nvl(trim(l_coll), '~')                  <> nvl(r_cur.tgt_collector_name, '~')
+                               or nvl(trim(l_pay_term), '~')              <> nvl(r_cur.tgt_payment_term_name, '~')
+-                              or nvl(upper(trim(l_curr)), '~')           <> nvl(r_cur.tgt_credit_currency, '~')
+-                              or nvl(l_cred_lim, -999999999.9999)        <> nvl(r_cur.tgt_overall_credit_limit, -999999999.9999)
+-                              or nvl(l_trx_lim, -999999999.9999)         <> nvl(r_cur.tgt_trx_credit_limit, -999999999.9999)
+                               or nvl(l_srep, '~')                        <> nvl(r_cur.tgt_salesrep_name, '~')
+                               or nvl(trim(l_ord_type), '~')              <> nvl(r_cur.tgt_order_type_name, '~')
+@@ -11325,7 +11543,7 @@
+                                 p_collector      => l_coll,
+                                 p_payment_term   => l_pay_term,
+-                                p_credit_curr    => l_curr,
+-                                p_overall_limit  => to_char(l_cred_lim),
+-                                p_trx_limit      => to_char(l_trx_lim),
++                                p_credit_curr    => r_cur.tgt_credit_currency,
++                                p_overall_limit  => to_char(r_cur.tgt_overall_credit_limit),
++                                p_trx_limit      => to_char(r_cur.tgt_trx_credit_limit),
+                                 p_warehouse_code => l_whse,
+                                 p_order_type     => l_ord_type,
+@@ -11350,6 +11568,4 @@
+                                 log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'SITE_USE', r_cur.stg_site_use_id, l_key, 'TGT_PRIMARY_FLAG', r_cur.tgt_primary_flag, l_prim);
+                                 log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'SITE_USE', r_cur.stg_site_use_id, l_key, 'TGT_PAYMENT_TERM_NAME', r_cur.tgt_payment_term_name, l_pay_term);
+-                                log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'SITE_USE', r_cur.stg_site_use_id, l_key, 'TGT_OVERALL_CREDIT_LIMIT', to_char(r_cur.tgt_overall_credit_limit), to_char(l_cred_lim));
+-                                log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'SITE_USE', r_cur.stg_site_use_id, l_key, 'TGT_TRX_CREDIT_LIMIT', to_char(r_cur.tgt_trx_credit_limit), to_char(l_trx_lim));
+                                 log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'SITE_USE', r_cur.stg_site_use_id, l_key, 'TGT_ORDER_TYPE_NAME', r_cur.tgt_order_type_name, l_ord_type);
+                                 log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'SITE_USE', r_cur.stg_site_use_id, l_key, 'TGT_PRICE_LIST_NAME', r_cur.tgt_price_list_name, l_plist);
+@@ -11379,7 +11595,4 @@
+                                        tgt_collector_name        = l_coll,
+                                        tgt_payment_term_name     = l_pay_term,
+-                                       tgt_credit_currency       = l_curr,
+-                                       tgt_overall_credit_limit  = l_cred_lim,
+-                                       tgt_trx_credit_limit      = l_trx_lim,
+                                        tgt_salesrep_name         = l_srep,
+                                        tgt_order_type_name       = l_ord_type,
