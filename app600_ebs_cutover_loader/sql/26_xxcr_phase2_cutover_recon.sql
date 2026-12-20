@@ -2638,6 +2638,7 @@ create or replace package body xxcr_cutover_pkg as
     l_project_id    number;
     l_batch_status  xxcr_export_batches.status%type;
     l_export_mode   xxcr_export_batches.export_mode%type;
+    l_target_ebs_env xxcr_export_batches.target_ebs_env%type;
     l_last_recon_at xxcr_export_batches.last_recon_at%type;
     l_batch_rev     number;
     l_proj_rev      number;
@@ -2660,6 +2661,7 @@ create or replace package body xxcr_cutover_pkg as
     select b.project_id,
            b.status,
            b.export_mode,
+           b.target_ebs_env,
            b.last_recon_at,
            b.snapshot_revision,
            nvl(p.snapshot_revision, 1),
@@ -2669,6 +2671,7 @@ create or replace package body xxcr_cutover_pkg as
       into l_project_id,
            l_batch_status,
            l_export_mode,
+           l_target_ebs_env,
            l_last_recon_at,
            l_batch_rev,
            l_proj_rev,
@@ -2695,7 +2698,8 @@ create or replace package body xxcr_cutover_pkg as
         || '). Generate a new Export Batch (.dat) first.'
       );
     end if;
-    if l_export_mode = 'CUTOVER' and l_last_recon_at is null then
+    if l_last_recon_at is null and
+       (l_export_mode = 'CUTOVER' or (l_export_mode = 'DELTA_RETRY' and l_target_ebs_env = 'PTRXI')) then
       select p.*
         into l_proj
         from xxcr_projects p
@@ -2704,7 +2708,8 @@ create or replace package body xxcr_cutover_pkg as
       if l_ready.ready_cutover_yn <> 'Y' then
         raise_application_error(
           -20618,
-          'Batch #' || p_batch_id || ' can no longer be downloaded for CUTOVER because project readiness is no longer clear. '
+          'Batch #' || p_batch_id || ' can no longer be downloaded for ' || l_export_mode
+          || ' because project readiness is no longer clear. '
           || readiness_blockers_text(l_ready)
         );
       end if;
@@ -3056,11 +3061,10 @@ create or replace package body xxcr_cutover_pkg as
       raise_application_error(-20606, 'Batch ID is required for reconciliation.');
     end if;
 
-    select b.project_id,b.tgt_org_id,b.target_ebs_env,b.batch_uuid,b.total_rows,b.status
-      into l_project_id,l_tgt_org_id,l_target_ebs_env,l_batch_uuid,l_total_data_rows,l_batch_status
+    select b.project_id
+      into l_project_id
       from xxcr_export_batches b
-     where b.batch_id=p_batch_id
-       for update;
+     where b.batch_id=p_batch_id;
 
     if p_project_id is not null and p_project_id<>l_project_id then
       raise_application_error(-20621, 'Batch does not belong to the active project.');
@@ -3068,6 +3072,20 @@ create or replace package body xxcr_cutover_pkg as
     if not xxcr_security_pkg.can_edit_or_approve(l_project_id) then
       raise_application_error(-20605, 'Not authorized to reconcile batch #' || p_batch_id);
     end if;
+    xxcr_rollout_pkg.assert_no_running_xls_import_job(l_project_id);
+    xxcr_rollout_pkg.assert_no_running_dup_scan_job(l_project_id);
+
+    select p.db_link_name into l_db_link_name
+      from xxcr_projects p
+     where p.project_id=l_project_id
+       for update;
+
+    select b.project_id,b.tgt_org_id,b.target_ebs_env,b.batch_uuid,b.total_rows,b.status
+      into l_project_id,l_tgt_org_id,l_target_ebs_env,l_batch_uuid,l_total_data_rows,l_batch_status
+      from xxcr_export_batches b
+     where b.batch_id=p_batch_id and b.project_id=l_project_id
+       for update;
+
     if l_batch_status='SUPERSEDED' then
       raise_application_error(-20622, 'Batch is SUPERSEDED and cannot be reconciled.');
     end if;
@@ -3076,9 +3094,6 @@ create or replace package body xxcr_cutover_pkg as
     end if;
 
     l_actor := current_actor;
-    select p.db_link_name into l_db_link_name
-      from xxcr_projects p
-     where p.project_id=l_project_id;
     l_link := normalize_db_link(l_db_link_name);
     if xxcr_rollout_pkg.ebs_instance_code(l_link)<>l_target_ebs_env then
       raise_application_error(-20624, 'The project DB link no longer matches the batch target EBS environment.');

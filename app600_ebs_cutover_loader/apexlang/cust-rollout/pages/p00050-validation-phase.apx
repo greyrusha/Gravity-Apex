@@ -787,7 +787,7 @@ page 50 (
             }
             settings {
                 title: Exclude Pre-Existing Target-OU Records (VAL-313)?
-                message: This sets Include = N on all site uses (and inactive sites) that already exist in the Target Business Unit (VAL-313), cascades exclusions to their child credit/payment rows and any parent sites or customers with nothing left to create, advances Snapshot Revision, and re-checks all errors. You can re-include any row later in Excel. Proceed?
+                message: This sets Include = N on all site uses (and inactive sites) that already exist in the Target Business Unit (VAL-313), cascades exclusions to their child credit/payment rows and any parent sites or customers with nothing left to create, advances Snapshot Revision, and re-checks all errors. Re-including an excluded customer later in Excel requires setting Include = Y at each level (Customer, Site, and desired Site Use). Proceed?
                 style: warning
                 confirmLabel: Exclude Pre-Existing Records
                 cancelLabel: Cancel
@@ -941,6 +941,37 @@ page 50 (
         }
         advanced {
             executionMappingIdentifier: 60005011
+        }
+        security {
+            authorizationScheme: @can-approve-finance
+        }
+    )
+
+    process rollup-val-errors-ig (
+        name: Refresh Validation Rollups After Grid Save
+        type: executeCode
+        editableRegion: @val-errors-ig
+        source {
+            plsqlCode:
+                ```plsql
+                declare
+                  l_proj_id number := xxcr_security_pkg.resolve_active_project(
+                    to_number(:P0_PROJECT_ID default null on conversion error)
+                  );
+                begin
+                  xxcr_rollout_pkg.refresh_val_rollup(l_proj_id, 'N');
+                end;
+                ```
+        }
+        execution {
+            sequence: 15
+        }
+        advanced {
+            executionMappingIdentifier: 60005013
+        }
+        serverSideCondition {
+            type: always
+            executeCondition: once
         }
         security {
             authorizationScheme: @can-approve-finance

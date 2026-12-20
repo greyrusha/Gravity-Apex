@@ -194,7 +194,8 @@ create or replace package xxcr_rollout_pkg as
     p_city        in varchar2,
     p_postal_code in varchar2,
     p_sales_curr  in varchar2 default null,
-    p_rps_hold    in varchar2 default null
+    p_rps_hold    in varchar2 default null,
+    p_project_id  in number default null
   ) return varchar2;
 
   function validate_site_use_row(
@@ -227,7 +228,8 @@ create or replace package xxcr_rollout_pkg as
     p_include_yn      in varchar2,
     p_currency_code   in varchar2,
     p_overall_limit   in varchar2,
-    p_trx_limit       in varchar2
+    p_trx_limit       in varchar2,
+    p_project_id      in number default null
   ) return varchar2;
 
   function validate_contact_row(
@@ -326,8 +328,9 @@ create or replace package xxcr_rollout_pkg as
   procedure refresh_contact_responsibilities(p_project_id in number);
   procedure refresh_site_activity(p_project_id in number);
   procedure refresh_site_delivery_emails(
-    p_project_id in number,
-    p_wave_no    in number default null
+    p_project_id  in number,
+    p_wave_no     in number default null,
+    p_stg_site_id in number default null
   );
 
   -- Data Manipulation, Mapping & Delta Tracking
@@ -356,6 +359,7 @@ create or replace package xxcr_rollout_pkg as
   );
 
   -- "Find Duplicates" Engine & Resolution
+  function is_resp_subset_yn(p_cand in varchar2, p_surv in varchar2) return varchar2 deterministic;
   procedure find_duplicates(p_project_id in number, p_bump_rev in boolean default false);
   function is_dup_scan_running(p_project_id in number) return varchar2;
   procedure assert_no_running_dup_scan_job(p_project_id in number);
@@ -384,6 +388,11 @@ create or replace package xxcr_rollout_pkg as
   );
 
   -- 4-Stage Validation Engine & Maker-Checker Finance Acknowledgements
+  function format_val401_invalid_value(
+    p_country in varchar2, p_addr1 in varchar2, p_addr2 in varchar2,
+    p_addr3 in varchar2, p_addr4 in varchar2, p_city in varchar2,
+    p_state in varchar2, p_province in varchar2, p_county in varchar2, p_postal in varchar2
+  ) return varchar2 deterministic;
   procedure validate_project(p_project_id in number);
   procedure refresh_val_rollup(p_project_id in number, p_stamp_validated_yn in varchar2 default 'N');
 
@@ -782,7 +791,6 @@ create or replace package body xxcr_rollout_pkg as
     l_piece  varchar2(4000);
     l_joined varchar2(4000);
     l_cnt    pls_integer := 0;
-    l_idx    pls_integer := 1;
   begin
     if l_raw is null then
       return '^1[0-9]{3}$';
@@ -793,18 +801,14 @@ create or replace package body xxcr_rollout_pkg as
       return l_raw;
     end if;
 
-    loop
-      l_tok := trim(regexp_substr(l_raw, '[^,;]+', 1, l_idx));
-      exit when l_tok is null;
-      l_idx := l_idx + 1;
-
-      if instr(l_tok, '%') > 0 or instr(l_tok, '*') > 0 then
-        l_piece := replace(replace(replace(l_tok, '.', '\.'), '*', '.*'), '%', '.*');
-      elsif regexp_like(l_tok, '^[0-9]{1,3}$') then
-        -- Bare 1-3 digit Product Line prefix (e.g. "4" -> "^4.*$")
+    for i in 1 .. regexp_count(l_raw, '[^,;]+') loop
+      l_tok := trim(regexp_substr(l_raw, '[^,;]+', 1, i));
+      continue when l_tok is null;
+      l_tok := regexp_replace(l_tok, '(\.?[*%])+', '%');
+      if regexp_like(l_tok, '^[0-9]{1,3}$') then
         l_piece := l_tok || '.*';
       else
-        l_piece := replace(l_tok, '.', '\.');
+        l_piece := replace(l_tok, '%', '.*');
       end if;
 
       l_cnt := l_cnt + 1;
@@ -951,7 +955,7 @@ create or replace package body xxcr_rollout_pkg as
     p_wb_type    in varchar2 default 'ANY'
   ) return varchar2 is
     l_running pls_integer := 0;
-    l_wb      varchar2(10) := upper(trim(nvl(p_wb_type, 'ANY')));
+    l_wb      varchar2(10) := nvl(upper(trim(p_wb_type)), 'ANY');
     l_xls_job varchar2(128);
     l_dup_job varchar2(128);
   begin
@@ -960,25 +964,19 @@ create or replace package body xxcr_rollout_pkg as
     end if;
     l_xls_job := xls_import_job_name(p_project_id);
     l_dup_job := dup_import_job_name(p_project_id);
-    if l_wb = 'CUST' then
-      select count(*)
-        into l_running
-        from user_scheduler_jobs
-       where job_name = l_xls_job
-         and state in ('RUNNING', 'SCHEDULED', 'RETRY SCHEDULED');
-    elsif l_wb = 'DUP' then
-      select count(*)
-        into l_running
-        from user_scheduler_jobs
-       where job_name = l_dup_job
-         and state in ('RUNNING', 'SCHEDULED', 'RETRY SCHEDULED');
-    else
-      select count(*)
-        into l_running
-        from user_scheduler_jobs
-       where job_name in (l_xls_job, l_dup_job)
-         and state in ('RUNNING', 'SCHEDULED', 'RETRY SCHEDULED');
-    end if;
+    select count(*)
+      into l_running
+      from user_scheduler_jobs usj
+     where (usj.job_name = l_xls_job and l_wb <> 'DUP' or
+            usj.job_name = l_dup_job and l_wb <> 'CUST') and
+           (usj.state in ('RUNNING', 'SCHEDULED', 'RETRY SCHEDULED') or
+            usj.state = 'DISABLED' and exists (
+              select 1
+                from user_objects uo
+               where uo.object_name = usj.job_name and
+                     uo.object_type = 'JOB' and
+                     uo.last_ddl_time > sysdate - (5/1440)
+            ));
     return case when l_running > 0 then 'Y' else 'N' end;
   end is_xls_import_running;
 
@@ -1725,8 +1723,10 @@ create or replace package body xxcr_rollout_pkg as
     p_city        in varchar2,
     p_postal_code in varchar2,
     p_sales_curr  in varchar2 default null,
-    p_rps_hold    in varchar2 default null
+    p_rps_hold    in varchar2 default null,
+    p_project_id  in number default null
   ) return varchar2 is
+    l_proj_id number := coalesce(p_project_id, to_number(v('P0_PROJECT_ID') default null on conversion error));
   begin
     if upper(trim(nvl(p_include_yn, 'X'))) not in ('Y', 'N') then
       return 'Site Include must be Y or N.';
@@ -1737,10 +1737,10 @@ create or replace package body xxcr_rollout_pkg as
     if upper(trim(p_include_yn)) = 'N' then
       return null;
     end if;
-    if not lov_exists('CURRENCY', p_sales_curr) then
+    if not lov_exists('CURRENCY', p_sales_curr, l_proj_id) then
       return 'Sales Currency "' || trim(p_sales_curr) || '" is not an enabled EBS Currency.';
     end if;
-    if trim(p_country) is null or not lov_exists('COUNTRY', p_country) then
+    if trim(p_country) is null or not lov_exists('COUNTRY', p_country, l_proj_id) then
       return 'Country "' || trim(p_country) || '" must be a valid 2-letter EBS ISO Country Code (e.g. AU, US, GB).';
     end if;
     if trim(p_address1) is null then
@@ -1860,8 +1860,10 @@ create or replace package body xxcr_rollout_pkg as
     p_include_yn      in varchar2,
     p_currency_code   in varchar2,
     p_overall_limit   in varchar2,
-    p_trx_limit       in varchar2
+    p_trx_limit       in varchar2,
+    p_project_id      in number default null
   ) return varchar2 is
+    l_proj_id number := coalesce(p_project_id, to_number(v('P0_PROJECT_ID') default null on conversion error));
     l_ovr number;
     l_trx number;
   begin
@@ -1871,7 +1873,7 @@ create or replace package body xxcr_rollout_pkg as
     if upper(trim(p_include_yn)) = 'N' then
       return null;
     end if;
-    if trim(p_currency_code) is null or not lov_exists('CURRENCY', p_currency_code) then
+    if trim(p_currency_code) is null or not lov_exists('CURRENCY', p_currency_code, l_proj_id) then
       return 'Currency "' || trim(p_currency_code) || '" must be a valid enabled EBS Currency.';
     end if;
     if not parse_num_clean(p_overall_limit, l_ovr)
@@ -3097,8 +3099,8 @@ create or replace package body xxcr_rollout_pkg as
           if not l_seen_su.exists(l_uid_key) then
             l_seen_su(l_uid_key) := 1;
             l_su_ids(l_su_ids.count + 1) := l_scope_remote(i).site_use_id;
-            l_su_scope_map(l_uid_key) := l_scope_remote(i).scope_class;
           end if;
+          l_su_scope_map(l_uid_key) := l_scope_remote(i).scope_class;
           -- Also include referenced Bill-To site use & site if present in same OU
           if l_scope_remote(i).bill_to_site_use_id is not null and l_scope_remote(i).bill_to_acct_site_id is not null then
             if not l_seen_site.exists(to_char(l_scope_remote(i).bill_to_acct_site_id)) then
@@ -4051,10 +4053,12 @@ create or replace package body xxcr_rollout_pkg as
     l_exist_su_map    t_num_map;
     l_exist_cnt_map   t_num_map;
 
-    l_cust_id_map     t_num_map;
-    l_site_id_map     t_num_map;
-    l_su_scope_map    t_str_map;
-    l_cust_scope_map  t_str_map;
+    l_cust_id_map         t_num_map;
+    l_site_id_map         t_num_map;
+    l_su_scope_map        t_str_map;
+    l_cust_scope_map      t_str_map;
+    l_exist_su_scope_map   t_str_map;
+    l_exist_cust_scope_map t_str_map;
 
     l_seen_cust       t_num_map;
     l_seen_exist_cust t_num_map;
@@ -4506,6 +4510,9 @@ create or replace package body xxcr_rollout_pkg as
           if not l_seen_exist_cust.exists(l_cid_key) then
             l_seen_exist_cust(l_cid_key) := 1;
             l_exist_cust_ids(l_exist_cust_ids.count + 1) := l_scope_remote(i).cust_account_id;
+            l_exist_cust_scope_map(l_cid_key) := l_scope_remote(i).scope_class;
+          elsif l_scope_remote(i).scope_class like 'SHARED%' then
+            l_exist_cust_scope_map(l_cid_key) := l_scope_remote(i).scope_class;
           end if;
         elsif not l_seen_cust.exists(l_cid_key) then
           if l_max_cust is null or (l_exist_cust_map.count + l_new_cust_ids.count) < l_max_cust then
@@ -4526,9 +4533,13 @@ create or replace package body xxcr_rollout_pkg as
             l_seen_new_site(l_sid_key) := 1;
             l_new_site_ids(l_new_site_ids.count + 1) := l_scope_remote(i).cust_acct_site_id;
           end if;
-          if not l_exist_su_map.exists(l_uid_key) and not l_seen_new_su.exists(l_uid_key) then
-            l_seen_new_su(l_uid_key) := 1;
-            l_new_su_ids(l_new_su_ids.count + 1) := l_scope_remote(i).site_use_id;
+          if l_exist_su_map.exists(l_uid_key) then
+            l_exist_su_scope_map(l_uid_key) := l_scope_remote(i).scope_class;
+          else
+            if not l_seen_new_su.exists(l_uid_key) then
+              l_seen_new_su(l_uid_key) := 1;
+              l_new_su_ids(l_new_su_ids.count + 1) := l_scope_remote(i).site_use_id;
+            end if;
             l_su_scope_map(l_uid_key) := l_scope_remote(i).scope_class;
           end if;
 
@@ -4545,7 +4556,11 @@ create or replace package body xxcr_rollout_pkg as
                 l_seen_new_site(l_bt_sid_key) := 1;
                 l_new_site_ids(l_new_site_ids.count + 1) := l_scope_remote(i).bill_to_acct_site_id;
               end if;
-              if not l_exist_su_map.exists(l_bt_uid_key) and not l_seen_new_su.exists(l_bt_uid_key) then
+              if l_exist_su_map.exists(l_bt_uid_key) then
+                if not l_exist_su_scope_map.exists(l_bt_uid_key) then
+                  l_exist_su_scope_map(l_bt_uid_key) := l_scope_remote(i).scope_class;
+                end if;
+              elsif not l_seen_new_su.exists(l_bt_uid_key) then
                 l_seen_new_su(l_bt_uid_key) := 1;
                 l_new_su_ids(l_new_su_ids.count + 1) := l_scope_remote(i).bill_to_site_use_id;
                 l_su_scope_map(l_bt_uid_key) := l_scope_remote(i).scope_class;
@@ -4555,6 +4570,39 @@ create or replace package body xxcr_rollout_pkg as
         end if;
       end;
     end loop;
+
+    declare
+      l_key       varchar2(40);
+      l_stg_id    number;
+      l_new_scope xxcr_stg_customers.scope_class%type;
+      l_ic_scope  xxcr_stg_customers.scope_class%type;
+    begin
+      l_key := l_exist_cust_scope_map.first;
+      while l_key is not null loop
+        l_stg_id := l_exist_cust_map(l_key);
+        l_new_scope := l_exist_cust_scope_map(l_key);
+        l_ic_scope := regexp_replace(l_new_scope, ' [|/] TEREX IC$') || ' | TEREX IC';
+        update xxcr_stg_customers c
+           set c.scope_class = case when upper(c.scope_class) like '%TEREX IC%' then l_ic_scope else l_new_scope end
+         where c.project_id = p_project_id
+           and c.stg_cust_id = l_stg_id
+           and decode(c.scope_class, case when upper(c.scope_class) like '%TEREX IC%' then l_ic_scope else l_new_scope end, 0, 1) = 1;
+        l_key := l_exist_cust_scope_map.next(l_key);
+      end loop;
+
+      l_key := l_exist_su_scope_map.first;
+      while l_key is not null loop
+        l_stg_id := l_exist_su_map(l_key);
+        l_new_scope := l_exist_su_scope_map(l_key);
+        l_ic_scope := regexp_replace(l_new_scope, ' [|/] TEREX IC$') || ' | TEREX IC';
+        update xxcr_stg_site_uses su
+           set su.scope_class = case when upper(su.scope_class) like '%TEREX IC%' then l_ic_scope else l_new_scope end
+         where su.project_id = p_project_id
+           and su.stg_site_use_id = l_stg_id
+           and decode(su.scope_class, case when upper(su.scope_class) like '%TEREX IC%' then l_ic_scope else l_new_scope end, 0, 1) = 1;
+        l_key := l_exist_su_scope_map.next(l_key);
+      end loop;
+    end;
 
     -- Also ensure any existing staged customers not in l_scope_remote still get checked for drift/activity
     for r in (
@@ -7391,8 +7439,9 @@ create or replace package body xxcr_rollout_pkg as
   end refresh_site_activity;
 
   procedure refresh_site_delivery_emails(
-    p_project_id in number,
-    p_wave_no    in number default null
+    p_project_id  in number,
+    p_wave_no     in number default null,
+    p_stg_site_id in number default null
   ) is
     l_batch_size constant pls_integer := 800;
     l_first      pls_integer;
@@ -7429,13 +7478,15 @@ create or replace package body xxcr_rollout_pkg as
            s.src_statement_email  = null,
            s.src_excel_stmt_email = null
      where s.project_id = p_project_id
-       and (p_wave_no is null or s.load_wave_no = p_wave_no);
+       and (p_wave_no is null or s.load_wave_no = p_wave_no)
+       and (p_stg_site_id is null or s.stg_site_id = p_stg_site_id);
 
     select distinct coalesce(s.tgt_reuse_party_site_id, s.src_party_site_id)
       bulk collect into l_ps_ids
       from xxcr_stg_sites s
      where s.project_id = p_project_id
        and (p_wave_no is null or s.load_wave_no = p_wave_no)
+       and (p_stg_site_id is null or s.stg_site_id = p_stg_site_id)
        and coalesce(s.tgt_reuse_party_site_id, s.src_party_site_id) is not null;
 
     l_first := 1;
@@ -7490,6 +7541,7 @@ create or replace package body xxcr_rollout_pkg as
                s.src_excel_stmt_email = l_emails(i).excel_stmt_mail
          where s.project_id = p_project_id
            and (p_wave_no is null or s.load_wave_no = p_wave_no)
+           and (p_stg_site_id is null or s.stg_site_id = p_stg_site_id)
            and coalesce(s.tgt_reuse_party_site_id, s.src_party_site_id) = l_emails(i).party_site_id;
 
       l_first := l_last + 1;
@@ -8478,6 +8530,7 @@ create or replace package body xxcr_rollout_pkg as
                or nvl(tgt_email_address, '~') <> nvl(src_email_address, '~')
                or nvl(tgt_phone_number, '~')  <> nvl(src_phone_number, '~')
                or nvl(tgt_job_title, '~')     <> nvl(src_job_title, '~')
+               or nvl(tgt_responsibilities, '~') <> nvl(src_responsibilities, '~')
              then 'Y' else 'N' end
      where project_id = p_project_id;
     xxcr_ctx_pkg.end_system_update;
@@ -8491,6 +8544,19 @@ create or replace package body xxcr_rollout_pkg as
   -- 5. "Find Duplicates" Engine (Exact-First Ranking, Pair-Scoped KEEP_BOTH,
   --    Safe Recommendations, Preserving Active AI_ONLY & Re-Stamping SQL+AI)
   ------------------------------------------------------------------------------
+  function is_resp_subset_yn(p_cand in varchar2, p_surv in varchar2) return varchar2 deterministic is
+    l_surv  varchar2(32767) := ';' || regexp_replace(upper(trim(p_surv)), ' *; *', ';') || ';';
+    l_token varchar2(32767);
+  begin
+    for i in 1 .. nvl(regexp_count(p_cand, '[^;]+'), 0) loop
+      l_token := upper(trim(regexp_substr(p_cand, '[^;]+', 1, i)));
+      if l_token is not null and instr(l_surv, ';' || l_token || ';') = 0 then
+        return 'N';
+      end if;
+    end loop;
+    return 'Y';
+  end is_resp_subset_yn;
+
   procedure find_duplicates(p_project_id in number, p_bump_rev in boolean default false) is
   begin
     lock_project_row(p_project_id);
@@ -8986,6 +9052,7 @@ create or replace package body xxcr_rollout_pkg as
                  upper(trim(ct.tgt_last_name)) as last_key,
                  regexp_replace(ct.tgt_phone_number, '[^0-9]', '') as phone_digits,
                  regexp_replace(ct.tgt_mobile_number, '[^0-9]', '') as mobile_digits,
+                 regexp_replace(ct.tgt_fax_number, '[^0-9]', '') as fax_digits,
                  case
                    when trim(ct.tgt_responsibilities) is null then 0
                    else regexp_count(trim(ct.tgt_responsibilities), ';') + 1
@@ -9046,26 +9113,20 @@ create or replace package body xxcr_rollout_pkg as
                  else 'SAME_CONTACT_ON_SITE'
                end as match_rule,
                100 as similarity_score,
-               ct1.contact_ref_code || ' (' || ct1.site_ref_code || '): ' ||
+               substrb(ct1.contact_ref_code || ' (' || ct1.site_ref_code || '): ' ||
                  trim(ct1.tgt_first_name || ' ' || ct1.tgt_last_name) || ' <' || nvl(ct1.tgt_email_address, ct1.tgt_phone_number) || '>'
-                 || case when ct1.tgt_responsibilities is not null then ' [' || ct1.tgt_responsibilities || ']' end as source_display,
-               ct2.contact_ref_code || ' (' || ct2.site_ref_code || '): ' ||
+                 || case when ct1.tgt_responsibilities is not null then ' [' || ct1.tgt_responsibilities || ']' end, 1, 490) as source_display,
+               substrb(ct2.contact_ref_code || ' (' || ct2.site_ref_code || '): ' ||
                  trim(ct2.tgt_first_name || ' ' || ct2.tgt_last_name) || ' <' || nvl(ct2.tgt_email_address, ct2.tgt_phone_number) || '>'
-                 || case when ct2.tgt_responsibilities is not null then ' [' || ct2.tgt_responsibilities || ']' end as matched_display,
+                 || case when ct2.tgt_responsibilities is not null then ' [' || ct2.tgt_responsibilities || ']' end, 1, 490) as matched_display,
                ct2.stg_contact_id as matched_stg_id,
                case
                  when (ct1.last_key is null or ct1.last_key = ct2.last_key)
                   and (ct1.phone_digits is null or ct1.phone_digits = ct2.phone_digits)
                   and (ct1.mobile_digits is null or ct1.mobile_digits = ct2.mobile_digits)
-                  and (trim(ct1.tgt_responsibilities) is null
-                       or not exists (
-                         select 1
-                           from (select level as pos from dual connect by level <= 20) lv
-                          where lv.pos <= regexp_count(ct1.tgt_responsibilities, '[^;]+')
-                            and trim(regexp_substr(ct1.tgt_responsibilities, '[^;]+', 1, lv.pos)) is not null
-                            and instr(';' || upper(nvl(ct2.tgt_responsibilities, '')) || ';',
-                                      ';' || upper(trim(regexp_substr(ct1.tgt_responsibilities, '[^;]+', 1, lv.pos))) || ';') = 0
-                       ))
+                  and (ct1.fax_digits is null or ct1.fax_digits = ct2.fax_digits)
+                  and (upper(trim(ct1.tgt_job_title)) is null or upper(trim(ct1.tgt_job_title)) = upper(trim(ct2.tgt_job_title)))
+                  and xxcr_rollout_pkg.is_resp_subset_yn(ct1.tgt_responsibilities, ct2.tgt_responsibilities) = 'Y'
                  then 'EXCLUDE_DUPLICATE'
                  else 'KEEP_BOTH_OVERRIDE'
                end as recommended_action
@@ -9101,12 +9162,12 @@ create or replace package body xxcr_rollout_pkg as
                'INTRA_BATCH' as match_scope,
                'SHARED_EMAIL_DIFF_PERSON' as match_rule,
                100 as similarity_score,
-               ct1.contact_ref_code || ' (' || ct1.site_ref_code || '): ' ||
+               substrb(ct1.contact_ref_code || ' (' || ct1.site_ref_code || '): ' ||
                  trim(ct1.tgt_first_name || ' ' || ct1.tgt_last_name) || ' <' || ct1.tgt_email_address || '>'
-                 || case when ct1.tgt_responsibilities is not null then ' [' || ct1.tgt_responsibilities || ']' end as source_display,
-               ct2.contact_ref_code || ' (' || ct2.site_ref_code || '): ' ||
+                 || case when ct1.tgt_responsibilities is not null then ' [' || ct1.tgt_responsibilities || ']' end, 1, 490) as source_display,
+               substrb(ct2.contact_ref_code || ' (' || ct2.site_ref_code || '): ' ||
                  trim(ct2.tgt_first_name || ' ' || ct2.tgt_last_name) || ' <' || ct2.tgt_email_address || '>'
-                 || case when ct2.tgt_responsibilities is not null then ' [' || ct2.tgt_responsibilities || ']' end as matched_display,
+                 || case when ct2.tgt_responsibilities is not null then ' [' || ct2.tgt_responsibilities || ']' end, 1, 490) as matched_display,
                ct2.stg_contact_id as matched_stg_id,
                'KEEP_BOTH_OVERRIDE' as recommended_action
           from pass4b ct1
@@ -9714,6 +9775,7 @@ create or replace package body xxcr_rollout_pkg as
     l_user          varchar2(100) := coalesce(sys_context('APEX$SESSION','APP_USER'), user);
     l_needs_cascade boolean := false;
     l_needs_sync    boolean := false;
+    l_needs_email_sync boolean := false;
   begin
     if l_raw_act in ('KEEP_BOTH', 'KEEP_BOTH_OVERRIDE') then
       l_action := 'KEEP_BOTH_OVERRIDE';
@@ -9807,6 +9869,7 @@ create or replace package body xxcr_rollout_pkg as
              updated_at              = systimestamp
        where stg_site_id = l_dup.stg_row_id;
       l_needs_sync := true;
+      l_needs_email_sync := true;
     end if;
 
     -- Apply new target decision
@@ -9844,8 +9907,7 @@ create or replace package body xxcr_rollout_pkg as
                tgt_reuse_party_site_id, tgt_reuse_location_id, tgt_party_site_number,
                address_mode,
                tgt_country, tgt_address1, tgt_address2, tgt_address3, tgt_address4,
-               tgt_city, tgt_state, tgt_province, tgt_county, tgt_postal_code,
-               src_invoice_email, src_statement_email, src_excel_stmt_email
+               tgt_city, tgt_state, tgt_province, tgt_county, tgt_postal_code
           from xxcr_stg_sites
          where stg_site_id = l_dup.matched_stg_id
       ) loop
@@ -9879,9 +9941,6 @@ create or replace package body xxcr_rollout_pkg as
                  tgt_province            = r_surv.tgt_province,
                  tgt_county              = r_surv.tgt_county,
                  tgt_postal_code         = r_surv.tgt_postal_code,
-                 src_invoice_email       = r_surv.src_invoice_email,
-                 src_statement_email     = r_surv.src_statement_email,
-                 src_excel_stmt_email    = r_surv.src_excel_stmt_email,
                  norm_address_key        = normalize_address_key(
                                              r_surv.tgt_country, r_surv.tgt_address1,
                                              r_surv.tgt_city, r_surv.tgt_state, r_surv.tgt_postal_code
@@ -9893,6 +9952,7 @@ create or replace package body xxcr_rollout_pkg as
         end;
       end loop;
       l_needs_sync := true;
+      l_needs_email_sync := true;
     end if;
 
     if nvl(p_rescan, true) then
@@ -9901,6 +9961,9 @@ create or replace package body xxcr_rollout_pkg as
       end if;
       if l_needs_sync or l_needs_cascade then
         sync_deltas(l_dup.project_id);
+      end if;
+      if l_needs_email_sync then
+        refresh_site_delivery_emails(p_project_id => l_dup.project_id, p_stg_site_id => l_dup.stg_row_id);
       end if;
       find_duplicates(l_dup.project_id);
       validate_project(l_dup.project_id);
@@ -10262,6 +10325,30 @@ create or replace package body xxcr_rollout_pkg as
       raise;
   end refresh_val_rollup;
 
+  function format_val401_invalid_value(
+    p_country in varchar2, p_addr1 in varchar2, p_addr2 in varchar2,
+    p_addr3 in varchar2, p_addr4 in varchar2, p_city in varchar2,
+    p_state in varchar2, p_province in varchar2, p_county in varchar2, p_postal in varchar2
+  ) return varchar2 deterministic is
+    l_framed varchar2(32767);
+    l_hash   varchar2(64);
+
+    function frame_field(p_value in varchar2) return varchar2 is
+      l_value varchar2(32767) := trim(p_value);
+    begin
+      return nvl(to_char(length(l_value)), 'N') || ':' || l_value || '|';
+    end frame_field;
+  begin
+    l_framed := frame_field(p_country) || frame_field(p_addr1) || frame_field(p_addr2) ||
+                frame_field(p_addr3) || frame_field(p_addr4) || frame_field(p_city) ||
+                frame_field(p_state) || frame_field(p_province) || frame_field(p_county) ||
+                frame_field(p_postal);
+    select rawtohex(standard_hash(l_framed, 'SHA256')) into l_hash from dual;
+    return substrb(trim(p_addr1) || ', ' || trim(p_city) ||
+                   case when trim(p_postal) is not null then ' ' || trim(p_postal) end ||
+                   ' (' || trim(p_country) || ')', 1, 420) || ' [#' || substr(l_hash, 1, 16) || ']';
+  end format_val401_invalid_value;
+
   procedure validate_project(p_project_id in number) is
     l_proj xxcr_projects%rowtype;
     l_link varchar2(128);
@@ -10418,7 +10505,7 @@ create or replace package body xxcr_rollout_pkg as
               and bt.stg_cust_id = su.stg_cust_id
               and bt.include_yn = 'Y'
               and bt.tgt_site_use_code = 'BILL_TO'
-              and upper(trim(bt.tgt_location_code)) = upper(trim(su.tgt_bill_to_location_code))
+              and trim(bt.tgt_location_code) = trim(su.tgt_bill_to_location_code)
          );
     end if;
 
@@ -11541,7 +11628,7 @@ create or replace package body xxcr_rollout_pkg as
                 l_active_tgt_sus(to_char(l_tgt_rows(i).site_use_id)) := true;
                 if upper(trim(l_tgt_rows(i).site_use_code)) = 'BILL_TO'
                    and trim(l_tgt_rows(i).location_code) is not null then
-                  l_tgt_bt_loc(l_ckey || '|' || upper(trim(l_tgt_rows(i).location_code))) := true;
+                  l_tgt_bt_loc(l_ckey || '|' || trim(l_tgt_rows(i).location_code)) := true;
                 end if;
               end if;
 
@@ -11747,11 +11834,11 @@ create or replace package body xxcr_rollout_pkg as
                   and bt.stg_cust_id = su.stg_cust_id
                   and bt.include_yn = 'Y'
                   and bt.tgt_site_use_code = 'BILL_TO'
-                  and upper(trim(bt.tgt_location_code)) = upper(trim(su.tgt_bill_to_location_code))
+                  and trim(bt.tgt_location_code) = trim(su.tgt_bill_to_location_code)
              )
         ) loop
           if r_bt.src_cust_account_id is null
-             or not l_tgt_bt_loc.exists(to_char(r_bt.src_cust_account_id) || '|' || upper(trim(r_bt.tgt_bill_to_location_code))) then
+             or not l_tgt_bt_loc.exists(to_char(r_bt.src_cust_account_id) || '|' || trim(r_bt.tgt_bill_to_location_code)) then
             insert into xxcr_val_errors (
               project_id, val_stage, entity_level, stg_row_id, account_number, site_ref_code,
               column_name, invalid_value, severity, error_code, error_message, suggested_fix
@@ -12377,7 +12464,10 @@ create or replace package body xxcr_rollout_pkg as
       column_name, invalid_value, severity, error_code, error_message, suggested_fix
     )
     select p_project_id, '4_SHARED_OBJECT_GUARD', 'SITE', s.stg_site_id, s.tgt_account_number, s.site_ref_code,
-           'ADDRESS_MODE', s.tgt_address1 || ', ' || s.tgt_city, 'WARNING', 'VAL-401',
+           'ADDRESS_MODE', xxcr_rollout_pkg.format_val401_invalid_value(
+             s.tgt_country, s.tgt_address1, s.tgt_address2, s.tgt_address3, s.tgt_address4,
+             s.tgt_city, s.tgt_state, s.tgt_province, s.tgt_county, s.tgt_postal_code
+           ), 'WARNING', 'VAL-401',
            'Physical address was modified from Source Party Site #' || s.src_party_site_number ||
            '. Mode switched to NEW_ADDRESS so Source OU address is not overwritten.',
            'Review and acknowledge if a new Party Site / Location is intended for the Target OU.'
@@ -12457,7 +12547,7 @@ create or replace package body xxcr_rollout_pkg as
     select p_project_id, '4_SHARED_OBJECT_GUARD', 'CUSTOMER', c.stg_cust_id, c.tgt_account_number, null,
            'EBS_DRIFT_NOTE', substr(c.ebs_drift_note, 1, 500), 'WARNING', 'VAL-405',
            'Live EBS changed after this customer was copied: ' || c.ebs_drift_note,
-           'Your saved edits were kept. Update this customer in Excel (Tab 1) if you want the new EBS value, or approve this warning on Step 5 to keep your current value.'
+           'D-01 shared account and party attributes are read-only on Excel Tab 1. Review the source change in EBS, then approve this warning on Step 5 if the saved snapshot is acceptable.'
       from xxcr_stg_customers c
      where c.project_id = p_project_id
        and c.include_yn = 'Y'
@@ -12711,6 +12801,7 @@ create or replace package body xxcr_rollout_pkg as
     if not xxcr_security_pkg.can_approve_finance(p_project_id) then
       raise_application_error(-20534, 'Finance Approver or Rollout Administrator access is required to acknowledge validation warnings.');
     end if;
+    lock_project_row(p_project_id);
 
     l_role := xxcr_security_pkg.effective_role(p_project_id, l_user);
 
@@ -12736,8 +12827,13 @@ create or replace package body xxcr_rollout_pkg as
            set ack_yn = 'Y',
                ack_by = l_user,
                ack_at = systimestamp
-         where error_id = r.error_id;
-        p_acked_cnt := p_acked_cnt + 1;
+         where error_id = r.error_id
+           and project_id = p_project_id
+           and severity = 'WARNING'
+           and ack_yn = 'N';
+        if sql%rowcount = 1 then
+          p_acked_cnt := p_acked_cnt + 1;
+        end if;
       end if;
     end loop;
 
@@ -12761,6 +12857,7 @@ create or replace package body xxcr_rollout_pkg as
     c_epoch        constant timestamp with time zone := timestamp '1900-01-01 00:00:00 +00:00';
     l_proj         xxcr_projects%rowtype;
     l_latest_stg   timestamp with time zone := c_epoch;
+    l_latest_recon timestamp with time zone;
     l_direct_sites pls_integer := 0;
     l_pruned_sites pls_integer := 0;
     l_child_before number := 0;
@@ -12833,8 +12930,18 @@ create or replace package body xxcr_rollout_pkg as
           from xxcr_stg_payment_instr pm where pm.project_id = p_project_id
       ) x;
 
+    begin
+      execute immediate 'select max(b.last_recon_at) from xxcr_export_batches b where b.project_id = :1'
+        into l_latest_recon using p_project_id;
+    exception
+      when others then
+        if sqlcode <> -942 then
+          raise;
+        end if;
+    end;
+
     if l_proj.last_validate_at is null
-       or l_proj.last_validate_at < greatest(l_latest_stg, nvl(l_proj.updated_at, c_epoch)) then
+       or l_proj.last_validate_at < greatest(l_latest_stg, nvl(l_proj.updated_at, c_epoch), nvl(l_latest_recon, c_epoch)) then
       validate_project(p_project_id);
       select * into l_proj from xxcr_projects where project_id = p_project_id;
     end if;
@@ -13544,7 +13651,7 @@ create or replace package body xxcr_rollout_pkg as
     buf_add('<definedName name="_xlnm._FilterDatabase" localSheetId="5" hidden="1">''5_Multi_Curr_Credit''!$A$1:$O$' || greatest(l_pa_cnt + 1, 2) || '</definedName>');
     buf_add('<definedName name="_xlnm._FilterDatabase" localSheetId="6" hidden="1">''6_Acct_Relationships''!$A$1:$N$' || greatest(l_rel_cnt + 1, 2) || '</definedName>');
     buf_add('<definedName name="_xlnm._FilterDatabase" localSheetId="7" hidden="1">''7_Payment_Instr''!$A$1:$O$' || greatest(l_pmt_cnt + 1, 2) || '</definedName>');
-    buf_add('<definedName name="_xlnm._FilterDatabase" localSheetId="8" hidden="1">''8_Validation_Rules''!$A$1:$F$30</definedName>');
+    buf_add('<definedName name="_xlnm._FilterDatabase" localSheetId="8" hidden="1">''8_Validation_Rules''!$A$1:$F$32</definedName>');
     buf_add('</definedNames>');
     buf_add('<calcPr calcId="191029" fullCalcOnLoad="1"/>');
     buf_add('</workbook>');
@@ -14551,19 +14658,21 @@ create or replace package body xxcr_rollout_pkg as
       add_vr_row(17, 'VAL-307', '3_EBS_TARGET_RULES', 'ERROR', 'ACCT_RELATE', 'Related customer account is missing, inactive, or mismatched in EBS.', 'Exclude the row on Tab 6_Acct_Relationships or reactivate the related account in EBS.');
       add_vr_row(18, 'VAL-308', '3_EBS_TARGET_RULES', 'ERROR', 'PROFILE_AMT', 'Multi-currency credit limit row does not belong to an included BILL_TO site use.', 'Exclude the row on Tab 5_Multi_Curr_Credit or include its parent BILL_TO site use.');
       add_vr_row(19, 'VAL-309', '3_EBS_TARGET_RULES', 'ERROR', 'SITE_USE', 'BILL_TO has inline credit limits with zero rows on Tab 5_Multi_Curr_Credit.', 'Re-run extract/enrichment so multi-currency credit rows are populated, or exclude the site use.');
-      add_vr_row(20, 'VAL-312', '3_EBS_TARGET_RULES', 'ERROR', 'PAYMENT_INSTR', 'IBY payment instrument is not an active FUNDS_CAPTURE assignment owned by this customer.', 'Exclude the row on Tab 7_Payment_Instr or verify its active FUNDS_CAPTURE setup in EBS.');
-      add_vr_row(21, 'VAL-313:TARGET_OU_SITE', '3_EBS_TARGET_RULES', 'ERROR', 'SITE', 'Target OU already has an INACTIVE account site for this Party Site.', 'Click "Exclude Pre-Existing Target-OU Records (VAL-313)" on Step 5 or reactivate site in EBS.');
-      add_vr_row(22, 'VAL-313:TARGET_OU_SITE_USE', '3_EBS_TARGET_RULES', 'ERROR', 'SITE_USE', 'Target OU already has this exact BILL_TO/SHIP_TO site use on this Party Site.', 'Click "Exclude Pre-Existing Target-OU Records (VAL-313)" on Step 5 or set Include = N.');
-      add_vr_row(23, 'VAL-313:TGT_PRIMARY_FLAG', '3_EBS_TARGET_RULES', 'ERROR', 'SITE_USE', 'Customer already has an active Primary site use of this type in Target OU.', 'Set Primary = N on Tab 3_Site_Uses_GL so existing Target OU primary is preserved.');
-      add_vr_row(24, 'VAL-313:TARGET_OU_EXISTING', '3_EBS_TARGET_RULES', 'WARNING', 'CUSTOMER', 'Customer already has some sites/site uses in Target OU (outside this rollout batch).', 'Review existing Target OU setup and approve warning on Step 5 to extend missing sites.');
-      add_vr_row(25, 'VAL-314', '3_EBS_TARGET_RULES', 'ERROR', 'CUSTOMER / SITE / SITE_USE / CONTACT', 'Source EBS entity is inactive, missing, or mismatched since extraction.', 'Exclude the inactive record in Excel or reactivate the source record in Oracle EBS.');
-      add_vr_row(26, 'VAL-401', '4_SHARED_OBJECT_GUARD', 'WARNING', 'SITE', 'Physical address was modified; loader will create a NEW_ADDRESS instead of editing shared Party Site.', 'Review the modified address and approve the warning on Step 5 if a new Party Site is intended.');
-      add_vr_row(27, 'VAL-402', '4_SHARED_OBJECT_GUARD', 'WARNING', 'CUSTOMER / SITE / SITE_USE', 'Unresolved blocking duplicate candidate (Customer, Address, or Site Use).', 'Resolve in Step 2 (Find Duplicates / Workbook 1) before Production Cutover.');
-      add_vr_row(28, 'VAL-403', '4_SHARED_OBJECT_GUARD', 'WARNING', 'SITE', 'Site carries Denied Party / Restricted Party Screening Hold (TREX_RP_SCREENING = Y).', 'Confirm with Trade Compliance whether to exclude the site or carry the hold forward.');
-      add_vr_row(29, 'VAL-404', '4_SHARED_OBJECT_GUARD', 'INFO', 'CONTACT', 'Informational contact duplicate candidate (same-person clone or shared email).', 'Optional review in Workbook 1 Tab 3; never blocks Production Cutover.');
-      add_vr_row(30, 'VAL-405', '4_SHARED_OBJECT_GUARD', 'WARNING', 'CUSTOMER / SITE', 'Live EBS changed after this record was copied (detected during Catch-Up load).', 'Update Excel if you want the new EBS value, or approve warning on Step 5 to keep yours.');
+      add_vr_row(20, 'VAL-310', '3_EBS_TARGET_RULES', 'ERROR', 'PROFILE_AMT', 'Multiple included credit rows use the same currency for one site use.', 'Keep one included row per site use and currency on Tab 5_Multi_Curr_Credit.');
+      add_vr_row(21, 'VAL-312', '3_EBS_TARGET_RULES', 'ERROR', 'PAYMENT_INSTR', 'IBY payment instrument is not an active FUNDS_CAPTURE assignment owned by this customer.', 'Exclude the row on Tab 7_Payment_Instr or verify its active FUNDS_CAPTURE setup in EBS.');
+      add_vr_row(22, 'VAL-313:TARGET_OU_SITE', '3_EBS_TARGET_RULES', 'ERROR', 'SITE', 'Target OU already has an INACTIVE account site for this Party Site.', 'Click "Exclude Pre-Existing Target-OU Records (VAL-313)" on Step 5 or reactivate site in EBS.');
+      add_vr_row(23, 'VAL-313:TARGET_OU_SITE_USE', '3_EBS_TARGET_RULES', 'ERROR', 'SITE_USE', 'Target OU already has this exact BILL_TO/SHIP_TO site use on this Party Site.', 'Click "Exclude Pre-Existing Target-OU Records (VAL-313)" on Step 5 or set Include = N.');
+      add_vr_row(24, 'VAL-313:TGT_PRIMARY_FLAG', '3_EBS_TARGET_RULES', 'ERROR', 'SITE_USE', 'Customer already has an active Primary site use of this type in Target OU.', 'Set Primary = N on Tab 3_Site_Uses_GL so existing Target OU primary is preserved.');
+      add_vr_row(25, 'VAL-313:TARGET_OU_EXISTING', '3_EBS_TARGET_RULES', 'WARNING', 'CUSTOMER', 'Customer already has some sites/site uses in Target OU (outside this rollout batch).', 'Review existing Target OU setup and approve warning on Step 5 to extend missing sites.');
+      add_vr_row(26, 'VAL-314', '3_EBS_TARGET_RULES', 'ERROR', 'CUSTOMER / SITE / SITE_USE / CONTACT', 'Source EBS entity is inactive, missing, or mismatched since extraction.', 'Exclude the inactive record in Excel or reactivate the source record in Oracle EBS.');
+      add_vr_row(27, 'VAL-311', '4_SHARED_OBJECT_GUARD', 'ERROR', 'CUSTOMER / CONTACT', 'D-01 shared account, party, or person values differ from the source snapshot.', 'Restore the source values or exclude the affected customer or contact.');
+      add_vr_row(28, 'VAL-401', '4_SHARED_OBJECT_GUARD', 'WARNING', 'SITE', 'Physical address was modified; loader will create a NEW_ADDRESS instead of editing shared Party Site.', 'Review the modified address and approve the warning on Step 5 if a new Party Site is intended.');
+      add_vr_row(29, 'VAL-402', '4_SHARED_OBJECT_GUARD', 'WARNING', 'CUSTOMER / SITE / SITE_USE', 'Unresolved blocking duplicate candidate (Customer, Address, or Site Use).', 'Resolve in Step 2 (Find Duplicates / Workbook 1) before Production Cutover.');
+      add_vr_row(30, 'VAL-403', '4_SHARED_OBJECT_GUARD', 'WARNING', 'SITE', 'Site carries Denied Party / Restricted Party Screening Hold (TREX_RP_SCREENING = Y).', 'Confirm with Trade Compliance whether to exclude the site or carry the hold forward.');
+      add_vr_row(31, 'VAL-404', '4_SHARED_OBJECT_GUARD', 'INFO', 'CONTACT', 'Informational contact duplicate candidate (same-person clone or shared email).', 'Optional review in Workbook 1 Tab 3; never blocks Production Cutover.');
+      add_vr_row(32, 'VAL-405', '4_SHARED_OBJECT_GUARD', 'WARNING', 'CUSTOMER / SITE', 'Live EBS changed after this record was copied (detected during Catch-Up load).', 'D-01 shared account and party attributes are read-only on Excel Tab 1. Review the source change in EBS. Edit an address on Tab 2 to adopt the new EBS address, or approve the warning on Step 5 if the saved values are acceptable.');
       buf_add('</sheetData>');
-      buf_add('<autoFilter ref="A1:F30"/>');
+      buf_add('<autoFilter ref="A1:F32"/>');
       buf_add('</worksheet>');
       buf_push_zip('xl/worksheets/sheet9.xml');
     end;
@@ -14707,7 +14816,8 @@ create or replace package body xxcr_rollout_pkg as
     update xxcr_xls_imports
        set status        = 'FAILED',
            error_message = substr(p_err_msg, 1, 4000)
-     where import_id = p_import_id;
+     where import_id = p_import_id and
+           status = 'PARSED';
     commit;
   exception
     when others then
@@ -14981,9 +15091,11 @@ create or replace package body xxcr_rollout_pkg as
           p_had_err := true;
           return p_cur;
         end if;
-      elsif l_v in ('N', 'NO', 'FALSE', '0') or l_v like 'N %' or l_v like 'EXCL%' then
+      elsif l_v in ('N', 'NO', 'FALSE', '0') or
+            p_col = 'INCLUDE_YN' and (l_v like 'N %' or l_v like 'EXCL%') then
         return 'N';
-      elsif l_v in ('Y', 'YES', 'TRUE', '1', 'INCLUDED') then
+      elsif l_v in ('Y', 'YES', 'TRUE', '1') or
+            p_col = 'INCLUDE_YN' and l_v = 'INCLUDED' then
         return 'Y';
       else
         log_delta(l_import_id, p_project_id, p_sheet, p_entity, p_row_id, p_key, p_col, p_cur, 'Invalid Y/N value: ' || substr(p_cell, 1, 60), 'ERROR', 'N');
@@ -15238,7 +15350,6 @@ create or replace package body xxcr_rollout_pkg as
                        p_xlsx_sheet_name => r_sheet.sheet_file_name,
                        p_skip_rows       => 1
                      ))
-               where coalesce(trim(col001), trim(col002), trim(col004), trim(col006)) is not null
             ) loop
               begin
                 savepoint xxcr_xls_row_sp;
@@ -15257,7 +15368,16 @@ create or replace package body xxcr_rollout_pkg as
                     r_data.col051, r_data.col052, r_data.col053, r_data.col054, r_data.col055,
                     r_data.col056, r_data.col057, r_data.col058, r_data.col059, r_data.col060
                   );
+                  l_has_any boolean := false;
                 begin
+                  for k in 1 .. 55 loop
+                    if trim(l_cols(k)) is not null then
+                      l_has_any := true;
+                      exit;
+                    end if;
+                  end loop;
+                  continue when not l_has_any;
+
                   if l_mode = 'CUSTOMERS' then
                     declare
                       l_id        number := to_number(get_cell(l_cols, l_map, 'STG_CUST_ID') default null on conversion error);
@@ -15266,11 +15386,16 @@ create or replace package body xxcr_rollout_pkg as
                       l_notes_raw varchar2(4000) := get_cell(l_cols, l_map, 'USER_NOTES', 'NOTES');
                       l_found     boolean := false;
                     begin
-                      if l_id is not null or l_acct_raw is not null then
+                      if l_id is null then
+                        log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'CUSTOMER', null,
+                                  'ROW_' || r_data.line_number, 'STG_ROW_ID', null,
+                                  'Missing or non-numeric Stg Cust ID in Column A on row ' || r_data.line_number || '.', 'ERROR', 'N');
+                        continue;
+                      else
                         for r_cur in (
                           select * from xxcr_stg_customers
                            where project_id = p_project_id
-                             and (stg_cust_id = l_id or (l_id is null and tgt_account_number = l_acct_raw))
+                             and stg_cust_id = l_id
                            fetch first 1 row only
                         ) loop
                           l_found := true;
@@ -15394,7 +15519,7 @@ create or replace package body xxcr_rollout_pkg as
 
                         if not l_found then
                           log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'CUSTOMER', l_id,
-                                    nvl(to_char(l_id), nvl(l_acct_raw, 'ROW_' || r_data.line_number)),
+                                    to_char(l_id),
                                     'STG_ROW_ID', null, 'Customer row not found in active project (update-only upload).', 'ERROR', 'N');
                         end if;
                       end if;
@@ -15404,7 +15529,6 @@ create or replace package body xxcr_rollout_pkg as
                     declare
                       l_id        number        := to_number(get_cell(l_cols, l_map, 'STG_SITE_ID') default null on conversion error);
                       l_inc_r     varchar2(4000):= get_cell(l_cols, l_map, 'SITE_INCLUDE_Y_N', 'INCLUDE', 'INCLUDE_YN');
-                      l_ref       varchar2(60)  := get_cell(l_cols, l_map, 'SITE_REF_CODE');
                       l_ctry_r    varchar2(4000):= get_cell(l_cols, l_map, 'COUNTRY', 'TGT_COUNTRY');
                       l_addr1_r   varchar2(4000):= get_cell(l_cols, l_map, 'ADDRESS_1', 'TGT_ADDRESS1');
                       l_addr2_r   varchar2(4000):= get_cell(l_cols, l_map, 'ADDRESS_2', 'TGT_ADDRESS2');
@@ -15431,11 +15555,16 @@ create or replace package body xxcr_rollout_pkg as
                       l_cell_err  boolean := false;
                       l_val_err   varchar2(1000);
                     begin
-                      if l_id is not null or l_ref is not null then
+                      if l_id is null then
+                        log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'SITE', null,
+                                  'ROW_' || r_data.line_number, 'STG_ROW_ID', null,
+                                  'Missing or non-numeric Stg Site ID in Column A on row ' || r_data.line_number || '.', 'ERROR', 'N');
+                        continue;
+                      else
                         for r_cur in (
                           select * from xxcr_stg_sites
                            where project_id = p_project_id
-                             and (stg_site_id = l_id or (l_id is null and site_ref_code = l_ref))
+                             and stg_site_id = l_id
                            fetch first 1 row only
                         ) loop
                           l_found := true;
@@ -15492,7 +15621,8 @@ create or replace package body xxcr_rollout_pkg as
                                 p_city        => l_city,
                                 p_postal_code => l_postal,
                                 p_sales_curr  => l_scurr,
-                                p_rps_hold    => l_rps
+                                p_rps_hold    => l_rps,
+                                p_project_id  => p_project_id
                               );
                               if l_val_err is not null then
                                 rollback to xxcr_xls_row_sp;
@@ -15546,7 +15676,7 @@ create or replace package body xxcr_rollout_pkg as
 
                         if not l_found then
                           log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'SITE', l_id,
-                                    nvl(to_char(l_id), nvl(l_ref, 'ROW_' || r_data.line_number)),
+                                    to_char(l_id),
                                     'STG_ROW_ID', null, 'Site row not found in active project (update-only upload).', 'ERROR', 'N');
                         end if;
                       end if;
@@ -15621,7 +15751,12 @@ create or replace package body xxcr_rollout_pkg as
                       l_cell_err   boolean := false;
                       l_val_err    varchar2(1000);
                     begin
-                      if l_id is not null then
+                      if l_id is null then
+                        log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'SITE_USE', null,
+                                  'ROW_' || r_data.line_number, 'STG_ROW_ID', null,
+                                  'Missing or non-numeric Stg Site Use ID in Column A on row ' || r_data.line_number || '.', 'ERROR', 'N');
+                        continue;
+                      else
                         for r_cur in (
                           select * from xxcr_stg_site_uses
                            where project_id = p_project_id
@@ -15647,6 +15782,26 @@ create or replace package body xxcr_rollout_pkg as
                               log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'SITE_USE',
                                         r_cur.stg_site_use_id, l_key, p_col, p_old, p_new);
                             end log_change;
+
+                            function resolve_credit_flag(
+                              p_cell in varchar2,
+                              p_current in varchar2,
+                              p_column in varchar2,
+                              p_label in varchar2
+                            ) return varchar2 is
+                            begin
+                              if nvl(r_cur.tgt_site_use_code, '~') <> 'BILL_TO' and
+                                 p_cell is not null and upper(p_cell) <> '#CLEAR#' and
+                                 is_diff(p_current, p_cell, true) then
+                                log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'SITE_USE',
+                                          r_cur.stg_site_use_id, l_key, p_column, p_current,
+                                          p_label || ' applies only to BILL_TO site uses. Leave it blank on other rows.', 'ERROR', 'N');
+                                l_cell_err := true;
+                                return p_current;
+                              end if;
+                              return resolve_yn_strict(p_cell, p_current, true, r_sheet.sheet_display_name, 'SITE_USE',
+                                                       r_cur.stg_site_use_id, l_key, p_column, l_cell_err);
+                            end resolve_credit_flag;
                           begin
                             l_eff_inc   := clamp_auto_excluded_child(
                               resolve_yn_strict(l_inc_r, r_cur.include_yn, false, r_sheet.sheet_display_name, 'SITE_USE', r_cur.stg_site_use_id, l_key, 'INCLUDE_YN', l_cell_err),
@@ -15694,8 +15849,8 @@ create or replace package body xxcr_rollout_pkg as
 
                             l_freight_term := resolve_site_use_cell(l_freight_r, r_cur.tgt_freight_term);
                             l_fob_point := resolve_site_use_cell(l_fob_r, r_cur.tgt_fob_point);
-                            l_credit_checking := resolve_yn_strict(l_cred_chk_r, r_cur.tgt_credit_checking, true, r_sheet.sheet_display_name, 'SITE_USE', r_cur.stg_site_use_id, l_key, 'TGT_CREDIT_CHECKING', l_cell_err);
-                            l_credit_hold := resolve_yn_strict(l_hold_r, r_cur.tgt_credit_hold, true, r_sheet.sheet_display_name, 'SITE_USE', r_cur.stg_site_use_id, l_key, 'TGT_CREDIT_HOLD', l_cell_err);
+                            l_credit_checking := resolve_credit_flag(l_cred_chk_r, r_cur.tgt_credit_checking, 'TGT_CREDIT_CHECKING', 'Credit Check (Y/N)');
+                            l_credit_hold := resolve_credit_flag(l_hold_r, r_cur.tgt_credit_hold, 'TGT_CREDIT_HOLD', 'Credit Hold');
                             l_dunning_letters := resolve_yn_strict(l_dunning_r, r_cur.tgt_dunning_letters, true, r_sheet.sheet_display_name, 'SITE_USE', r_cur.stg_site_use_id, l_key, 'TGT_DUNNING_LETTERS', l_cell_err);
 
                             if not is_diff(r_cur.tgt_primary_flag, l_prim, true) then
@@ -15902,7 +16057,12 @@ create or replace package body xxcr_rollout_pkg as
                       l_cell_err  boolean := false;
                       l_val_err   varchar2(1000);
                     begin
-                      if l_id is not null then
+                      if l_id is null then
+                        log_delta(l_import_id, p_project_id, r_sheet.sheet_display_name, 'CONTACT', null,
+                                  'ROW_' || r_data.line_number, 'STG_ROW_ID', null,
+                                  'Missing or non-numeric Stg Contact ID in Column A on row ' || r_data.line_number || '.', 'ERROR', 'N');
+                        continue;
+                      else
                         for r_cur in (
                           select * from xxcr_stg_contacts
                            where project_id = p_project_id
@@ -16139,7 +16299,8 @@ create or replace package body xxcr_rollout_pkg as
                                 p_include_yn    => l_eff_inc,
                                 p_currency_code => l_curr,
                                 p_overall_limit => to_char(l_ovr),
-                                p_trx_limit     => to_char(l_trx)
+                                p_trx_limit     => to_char(l_trx),
+                                p_project_id    => p_project_id
                               );
                               if l_val_err is not null then
                                 rollback to xxcr_xls_row_sp;
@@ -16508,7 +16669,8 @@ create or replace package body xxcr_rollout_pkg as
               ))
            or (entity_level = 'CONTACT' and column_name in (
                 'TGT_FIRST_NAME', 'TGT_LAST_NAME', 'TGT_EMAIL_ADDRESS', 'TGT_PHONE_COUNTRY_CODE',
-                'TGT_PHONE_AREA_CODE', 'TGT_PHONE_NUMBER', 'TGT_MOBILE_NUMBER', 'TGT_FAX_NUMBER', 'TGT_PRIMARY_FLAG'
+                'TGT_PHONE_AREA_CODE', 'TGT_PHONE_NUMBER', 'TGT_MOBILE_NUMBER', 'TGT_FAX_NUMBER', 'TGT_PRIMARY_FLAG',
+                'TGT_RESPONSIBILITIES', 'TGT_JOB_TITLE'
               ))
            or (entity_level = 'SITE_USE' and column_name in ('TGT_PRIMARY_FLAG', 'TGT_SITE_USE_CODE'))
            or (entity_level = 'MULTI_CURR' and column_name in ('TGT_OVERALL_CREDIT_LIMIT', 'TGT_CURRENCY_CODE'))
@@ -16652,18 +16814,38 @@ create or replace package body xxcr_rollout_pkg as
 
     g_in_xls_import_job  := false;
     g_active_bg_job_type := null;
-    clear_bg_progress(p_project_id);
-    dbms_application_info.set_module(null, null);
+    begin
+      clear_bg_progress(p_project_id);
+    exception
+      when others then
+        null;
+    end;
+    begin
+      dbms_application_info.set_module(null, null);
+    exception
+      when others then
+        null;
+    end;
 
-    xxcr_security_pkg.log_security_event(
-      p_event_code => 'EXCEL_IMPORT_BG_COMPLETED',
-      p_project_id => p_project_id,
-      p_details    => 'Import=' || p_import_id || '; Status=' || l_status
-                      || '; Rows=' || l_rows || '; Applied=' || l_cells || '; Errors=' || l_errs
-    );
+    begin
+      xxcr_security_pkg.log_security_event(
+        p_event_code => 'EXCEL_IMPORT_BG_COMPLETED',
+        p_project_id => p_project_id,
+        p_details    => 'Import=' || p_import_id || '; Status=' || l_status
+                        || '; Rows=' || l_rows || '; Applied=' || l_cells || '; Errors=' || l_errs
+      );
+    exception
+      when others then
+        null;
+    end;
 
     if l_created then
-      apex_session.delete_session;
+      begin
+        apex_session.delete_session;
+      exception
+        when others then
+          null;
+      end;
       l_created := false;
     end if;
   exception
@@ -16721,6 +16903,7 @@ create or replace package body xxcr_rollout_pkg as
     l_job         varchar2(128);
     l_stale_cnt   pls_integer := 0;
     l_job_created boolean := false;
+    l_bg_claimed  boolean := false;
     l_ovr_yn      varchar2(1) := case when upper(trim(nvl(p_override_stale_yn, 'N'))) = 'Y' then 'Y' else 'N' end;
     l_sheet       varchar2(30) := nvl(trim(p_target_sheet), 'AUTO');
   begin
@@ -16812,9 +16995,16 @@ create or replace package body xxcr_rollout_pkg as
     l_job := xls_import_job_name(p_project_id);
     select count(*)
       into l_stale_cnt
-      from user_scheduler_jobs
-     where job_name = l_job
-       and state not in ('RUNNING', 'SCHEDULED', 'RETRY SCHEDULED');
+      from user_scheduler_jobs usj
+     where usj.job_name = l_job and
+           (usj.state not in ('RUNNING', 'SCHEDULED', 'RETRY SCHEDULED', 'DISABLED') or
+            usj.state = 'DISABLED' and not exists (
+              select 1
+                from user_objects uo
+               where uo.object_name = usj.job_name and
+                     uo.object_type = 'JOB' and
+                     uo.last_ddl_time > sysdate - (5/1440)
+            ));
     if l_stale_cnt > 0 then
       begin
         dbms_scheduler.drop_job(job_name => l_job, force => false);
@@ -16824,6 +17014,7 @@ create or replace package body xxcr_rollout_pkg as
       end;
     end if;
 
+    l_bg_claimed := true;
     set_bg_progress(
       p_project_id,
       'XLS_IMPORT',
@@ -16870,6 +17061,8 @@ create or replace package body xxcr_rollout_pkg as
       end if;
       if p_mode = 'BACKGROUND' and p_import_id is not null then
         mark_import_failed(p_import_id, sqlerrm);
+      end if;
+      if l_bg_claimed and sqlcode <> -27477 then
         clear_bg_progress(p_project_id);
       end if;
       raise;
@@ -16915,7 +17108,8 @@ create or replace package body xxcr_rollout_pkg as
     update xxcr_dup_imports
        set status        = 'FAILED',
            error_message = substr(p_err_msg, 1, 4000)
-     where dup_import_id = p_dup_import_id;
+     where dup_import_id = p_dup_import_id and
+           status = 'PARSED';
     commit;
   exception
     when others then
@@ -16933,6 +17127,10 @@ create or replace package body xxcr_rollout_pkg as
     l_total_cnt   pls_integer := 0;
     l_row_num     pls_integer;
     l_rn          varchar2(15);
+    l_addr_min    pls_integer;
+    l_addr_max    pls_integer;
+    l_su_min      pls_integer;
+    l_su_max      pls_integer;
 
     procedure buf_init is
     begin
@@ -17402,6 +17600,13 @@ create or replace package body xxcr_rollout_pkg as
        order by decode(d.entity_level, 'ADDRESS_SITE', 1, 2), d.account_number, d.similarity_score desc, d.dup_id
     ) loop
       l_row_num := l_row_num + 1;
+      if r.entity_level = 'ADDRESS_SITE' then
+        l_addr_min := coalesce(l_addr_min, l_row_num);
+        l_addr_max := l_row_num;
+      else
+        l_su_min := coalesce(l_su_min, l_row_num);
+        l_su_max := l_row_num;
+      end if;
       l_rn := to_char(l_row_num);
       buf_add('<row r="' || l_rn || '">');
       add_num('A' || l_rn, r.dup_id, 6);
@@ -17433,9 +17638,18 @@ create or replace package body xxcr_rollout_pkg as
 
     buf_add('</sheetData>');
     buf_add('<autoFilter ref="A1:X' || greatest(l_row_num, 2) || '"/>');
-    if l_row_num >= 2 then
-      buf_add('<dataValidations count="1">');
-      buf_add('<dataValidation type="list" allowBlank="0" showErrorMessage="1" sqref="V2:V' || l_row_num || '"><formula1>''_Dup_LOVs''!$B$2:$B$5</formula1></dataValidation>');
+    if l_addr_min is not null or l_su_min is not null then
+      buf_add('<dataValidations count="' ||
+              (case when l_addr_min is not null then 1 else 0 end +
+               case when l_su_min is not null then 1 else 0 end) || '">');
+      if l_addr_min is not null then
+        buf_add('<dataValidation type="list" allowBlank="0" showErrorMessage="1" sqref="V' ||
+                l_addr_min || ':V' || l_addr_max || '"><formula1>''_Dup_LOVs''!$B$2:$B$5</formula1></dataValidation>');
+      end if;
+      if l_su_min is not null then
+        buf_add('<dataValidation type="list" allowBlank="0" showErrorMessage="1" sqref="V' ||
+                l_su_min || ':V' || l_su_max || '"><formula1>''_Dup_LOVs''!$A$2:$A$4</formula1></dataValidation>');
+      end if;
       buf_add('</dataValidations>');
     end if;
     buf_add('</worksheet>');
@@ -17621,7 +17835,6 @@ create or replace package body xxcr_rollout_pkg as
       select sheet_file_name
         from table(apex_data_parser.get_xlsx_worksheets(p_content => p_file_blob))
        where upper(sheet_display_name) like '0%DUP%SUMMARY%'
-          or upper(sheet_display_name) like '0%SUMMARY%'
        fetch first 1 row only
     ) loop
       l_sum_found := true;
@@ -17997,6 +18210,7 @@ create or replace package body xxcr_rollout_pkg as
       end if;
       cascade_exclusions(p_project_id => p_project_id, p_import_id => null);
       sync_deltas(p_project_id);
+      refresh_site_delivery_emails(p_project_id => p_project_id);
 
       update xxcr_projects
          set dup_xls_dl_by     = null,
@@ -18123,18 +18337,38 @@ create or replace package body xxcr_rollout_pkg as
 
     g_in_xls_import_job  := false;
     g_active_bg_job_type := null;
-    clear_bg_progress(p_project_id);
-    dbms_application_info.set_module(null, null);
+    begin
+      clear_bg_progress(p_project_id);
+    exception
+      when others then
+        null;
+    end;
+    begin
+      dbms_application_info.set_module(null, null);
+    exception
+      when others then
+        null;
+    end;
 
-    xxcr_security_pkg.log_security_event(
-      p_event_code => 'DUP_IMPORT_BG_COMPLETED',
-      p_project_id => p_project_id,
-      p_details    => 'DupImport=' || p_dup_import_id || '; Merged=' || l_merged
-                      || '; Reversed=' || l_reversed || '; Errors=' || l_errors
-    );
+    begin
+      xxcr_security_pkg.log_security_event(
+        p_event_code => 'DUP_IMPORT_BG_COMPLETED',
+        p_project_id => p_project_id,
+        p_details    => 'DupImport=' || p_dup_import_id || '; Merged=' || l_merged
+                        || '; Reversed=' || l_reversed || '; Errors=' || l_errors
+      );
+    exception
+      when others then
+        null;
+    end;
 
     if l_created then
-      apex_session.delete_session;
+      begin
+        apex_session.delete_session;
+      exception
+        when others then
+          null;
+      end;
       l_created := false;
     end if;
   exception
@@ -18191,6 +18425,7 @@ create or replace package body xxcr_rollout_pkg as
     l_job         varchar2(128);
     l_stale_cnt   pls_integer := 0;
     l_job_created boolean := false;
+    l_bg_claimed  boolean := false;
     l_ovr_yn      varchar2(1) := case when upper(trim(nvl(p_override_stale_yn, 'N'))) = 'Y' then 'Y' else 'N' end;
   begin
     p_mode          := null;
@@ -18270,9 +18505,16 @@ create or replace package body xxcr_rollout_pkg as
     l_job := dup_import_job_name(p_project_id);
     select count(*)
       into l_stale_cnt
-      from user_scheduler_jobs
-     where job_name = l_job
-       and state not in ('RUNNING', 'SCHEDULED', 'RETRY SCHEDULED');
+      from user_scheduler_jobs usj
+     where usj.job_name = l_job and
+           (usj.state not in ('RUNNING', 'SCHEDULED', 'RETRY SCHEDULED', 'DISABLED') or
+            usj.state = 'DISABLED' and not exists (
+              select 1
+                from user_objects uo
+               where uo.object_name = usj.job_name and
+                     uo.object_type = 'JOB' and
+                     uo.last_ddl_time > sysdate - (5/1440)
+            ));
     if l_stale_cnt > 0 then
       begin
         dbms_scheduler.drop_job(job_name => l_job, force => false);
@@ -18282,6 +18524,7 @@ create or replace package body xxcr_rollout_pkg as
       end;
     end if;
 
+    l_bg_claimed := true;
     set_bg_progress(
       p_project_id,
       'DUP_IMPORT',
@@ -18327,6 +18570,8 @@ create or replace package body xxcr_rollout_pkg as
       end if;
       if p_mode = 'BACKGROUND' and p_dup_import_id is not null then
         mark_dup_import_failed(p_dup_import_id, sqlerrm);
+      end if;
+      if l_bg_claimed and sqlcode <> -27477 then
         clear_bg_progress(p_project_id);
       end if;
       raise;
@@ -18677,6 +18922,11 @@ create or replace package body xxcr_rollout_pkg as
     apex_json.write('jobTitle', nvl(l_job_title, ''));
     apex_json.write('stepNote', nvl(l_step_note, ''));
     apex_json.write('elapsedSec', nvl(l_elapsed, 0));
+    apex_json.write('reloadUrl',
+      case when p_page_id is not null and sys_context('APEX$SESSION', 'APP_ID') is not null
+           then apex_page.get_url(p_page => p_page_id)
+           else ''
+      end);
 
     if p_page_id = 1 then
       apex_json.write('p1ExtractStatus', extract_status(p_project_id));

@@ -341,6 +341,7 @@ page 0 (
                   var pollTimer = null;
                   var bannerClock = null;
                   var wasRunning = false;
+                  var initErrRetries = 0;
                   var bgStartMs = 0;
 
                   function setDisplayItem(itemId, val) {
@@ -439,7 +440,11 @@ page 0 (
                         if (stepEl) { stepEl.textContent = 'Reloading page with your latest results...'; }
                         banner.classList.add('is-visible');
                         setTimeout(function() {
-                          window.location.replace(window.location.pathname + window.location.search);
+                          if (data && data.reloadUrl && window.location.pathname.indexOf('wwv_flow.accept') !== -1) {
+                            window.location.replace(data.reloadUrl);
+                          } else {
+                            window.location.replace(window.location.pathname + window.location.search);
+                          }
                         }, 700);
                       } else {
                         banner.classList.remove('is-visible');
@@ -460,12 +465,14 @@ page 0 (
                     }, {
                       dataType: 'json',
                       success: function(data) {
+                        initErrRetries = 0;
                         if (data && typeof data === 'object') {
                           updateBannerView(data);
                         }
                       },
                       error: function() {
-                        if (wasRunning) {
+                        if (wasRunning || initErrRetries < 2) {
+                          if (!wasRunning) { initErrRetries += 1; }
                           if (pollTimer) { clearTimeout(pollTimer); }
                           pollTimer = setTimeout(pollOnce, 6000);
                         }
@@ -491,11 +498,13 @@ page 0 (
 
                     var $ = window.apex && apex.jQuery ? apex.jQuery : window.jQuery;
                     if ($) {
-                      $(document).on('apexbeforepagesubmit', function(e, request) {
+                      $(document).on('apexbeforepagesubmit', function(e) {
                         if (window.xxcrProgress.isActive()) {
                           e.preventDefault();
                           return false;
                         }
+                      });
+                      $(document).on('apexpagesubmit', function(e, request) {
                         var req = String(request || '').trim();
                         var meta = REQUEST_META[req] || ['Saving & Updating...', 'Please wait while Oracle finishes processing your request...'];
                         var autoHideMs = (req === 'PREPARE_DOWNLOAD_DAT') ? 4000 : 0;

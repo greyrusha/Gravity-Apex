@@ -1,4 +1,4 @@
-# App 600 Phase 2 (`v2.7`) — EBS R12.2 Customer OU Rollout Cutover Loader & Reconciliation
+# App 600 Phase 2 (`v2.8`) — EBS R12.2 Customer OU Rollout Cutover Loader & Reconciliation
 
 Self-contained Phase 1 overlay + Phase 2 cutover loader kit for **Oracle APEX 26.2 App 600 (`CUST-ROLLOUT`)** and **Oracle EBS R12.2 (19c)** using a single **120-column UTF-8 Tab-Delimited (`X'09'`, LF-only) `.dat`** wire contract (zero JSON, zero EBS write credentials in APEX).
 
@@ -31,24 +31,24 @@ app600_ebs_cutover_loader/
 │   ├── 00_apps_seed_hz_created_by_module.sql                     (Idempotent APPS seed via FND_LOOKUP_VALUES_PKG.INSERT_ROW/UPDATE_ROW)
 │   ├── 01_bolinf_xxcr_ebs_cust_load_stg.sql                      (BOLINF.XXCR_EBS_CUST_LOAD_STG 127-col table, 'VALIDATING' CK1, indexes & grants)
 │   ├── 02_xxcr_ebs_cust_load.ctl                                 ($XBOL_TOP/bin/XXCR_EBS_CUST_LOAD.ctl 120-col LF UTF-8 NLS-safe loader)
-│   ├── 03_apps_xxcr_ebs_cust_load_pkg.sql                        (APPS.XXCR_EBS_CUST_LOAD_PKG create-only, EXTEND_OU-only importer — v2.7 with NEW_ADDRESS TX-CUS-* email auto-copy)
+│   ├── 03_apps_xxcr_ebs_cust_load_pkg.sql                        (Create-only, EXTEND_OU-only importer with NEW_ADDRESS email lookup checks and same-party copy)
 │   ├── 04_xbol_fnd_conc_prog_reg.sql                             (Idempotent XBOL FND_PROGRAM registration + incompatibilities)
 │   └── README_EBS_CUTOVER_DEPLOY.md                              (EBS deployment & operator cutover runbook)
 ├── sql/                                                          (App 600 Database Layer — deploy to GL_ACCOUNTS on APEXQ_AWS)
-│   ├── 02_xxcr_packages.sql                                      (Phase 1 overlay: v2.7 functional Open AR, wildcard Product Line, TMS scoping, 2-pass contact dedup, TX-CUS-* emails, 10-tab WB2)
-│   └── 26_xxcr_phase2_cutover_recon.sql                          (XXCR_EXPORT_BATCHES/LINES, XXCR_CUTOVER_PKG, v2.7 non-blocking VAL-404 info contact dups, Target-OU gate, 100-ID recon)
+│   ├── 02_xxcr_packages.sql                                      (Phase 1 overlay with Round 6 scope, validation, duplicate handling, and workbook safeguards)
+│   └── 26_xxcr_phase2_cutover_recon.sql                          (Phase 2 cutover package with PTRXI retry download readiness and project-first reconciliation locking)
 └── apexlang/                                                     (App 600 APEX 26.2 UI delta files — 27 files overlaid onto cust-rollout)
     └── cust-rollout/
         ├── pages/                                                (9 pages)
         │   ├── p00000-global-page.apx                            (v2.6 global smart progress modal, fetch() xlsx downloader, 4s live bg poller, [EBS_INSTANCE] switcher)
         │   ├── p00001-home.apx                                   (v2.7 prefix/wildcard Product Line filter, POLL_BG_STATUS, instance column & link-matched BU refresh)
         │   ├── p00005-bulk-remap-defaults.apx                    (v2.7 TMS BILL_TO/SHIP_TO labels & Clear Legacy Non-TMS Fields switch, link-filtered Target OU LOV)
-        │   ├── p00010-customers-sites.apx                        (v2.7 dynamic Open AR (<CURR>), Product Scope, Site Tax Reg, TX-CUS-* emails, Credit Check/Hold, 10-tab WB2, bg upload)
-        │   ├── p00040-find-duplicates.apx                        (v2.7 Party Name in grid/WB1, Contact refs/responsibilities, dynamic >1k bg Dup scan & upload)
-        │   ├── p00050-validation-phase.apx                       (v2.7 Severity/Rule/Quick-Find filter bar, Customer Name, VAL-313 1-click exclude, Stg Row ID, CSV/Excel, ACK_YN)
+        │   ├── p00010-customers-sites.apx                        (Address grid includes TX-EXL-STMT alongside invoice and statement emails)
+        │   ├── p00040-find-duplicates.apx                        (AI review checks for active duplicate scans and Excel imports)
+        │   ├── p00050-validation-phase.apx                       (Validation grid saves refresh rollups; VAL-313 confirmation explains how to re-include rows)
         │   ├── p00060-ebs-cutover-recon.apx                      (Page 60: v2.4 non-mutating download, explicit batch preservation, Target-OU gate)
         │   ├── p00080-security-admin.apx                         (Page 80: Users, Roles & Activity Log; Cell Selection + Copy)
-        │   └── p00090-about.apx                                  (Page 90: Help & Guide updated to v2.7; 21-table live inventory including XXCR_BG_PROGRESS; 10-tab download)
+        │   └── p00090-about.apx                                  (Help and Guide updated for v2.8)
         └── shared-components/
             ├── lists/
             │   └── navigation-menu.apx                           (Adds 6. EBS Cutover & Reconcile; shifts Users & Permissions to 7.)
@@ -58,7 +58,7 @@ app600_ebs_cutover_loader/
 
 ---
 
-## 3. Architecture & Safety Guarantees (`v2.7`)
+## 3. Architecture & Safety Guarantees (`v2.8`)
 
 - **1-File 120-Column UTF-8 Tab-Delimited (`.dat`, LF-only) Contract:** Row 1 = column headers (`SKIP=1`), Row 2 = `HEADER` (`seq_no = 0`, `target_org_id`, target EBS instance in `action_mode`, 32-hex `batch_uuid` in `record_ref_code`, `DRY_RUN`/`CUTOVER`/`DELTA_RETRY` in `export_mode`, expected row count in `src_ebs_id_1`), Rows 3..N = hierarchical records (`CUSTOMER` -> `SITE` -> `SITE_USE` [`BILL_TO` + `primary='Y'` first] -> `PROF_AMT` -> `CONTACT` -> `ACCT_RELATE` -> `PAYMENT_INSTR` [`order_of_pref asc nulls last`]). All 6 `DECIMAL EXTERNAL` fields use explicit locale-independent `TO_NUMBER(..., 'NLS_NUMERIC_CHARACTERS=''.,''')` expressions. `ebs/02_xxcr_ebs_cust_load.ctl` is byte-unchanged from `v2.1`.
 - **Strict Create-Only & `EXTEND_OU`-Only in Target OU (`ebs/03`):** `APPS.XXCR_EBS_CUST_LOAD_PKG` never calls `create_cust_account` or TCA `update_*` APIs and never mutates Source OU or shared account-level records. `v2.4` hardens `same_text`/`same_num` to strict 2-valued `NULL` semantics, verifies `bill_to_site_use_id` equivalence on existing non-`BILL_TO` site uses in both `VALIDATE` and `IMPORT`, checks active `HZ_PARTIES` + `hr.subject_id` on `REUSE_PERSON` contacts, checks `raw_phone_number` alongside `phone_number` on `NEW_PERSON` contacts, re-checks live active `CUSTOMER`/`SITE`/`SITE_USE` parents during `IMPORT`, and resets stranded `HEADER = 'VALIDATING'` rows to `'ERROR'` inside `main` `WHEN OTHERS` while holding the batch lock.
@@ -81,9 +81,18 @@ app600_ebs_cutover_loader/
     - **Terex Party-Site Delivery Emails & `NEW_ADDRESS` EBS Auto-Copy (`ENH-08`, `D-03`):** Added `src_invoice_email`, `src_statement_email`, and `src_excel_stmt_email` (`TX-CUS-INV`, `TX-CUS-STM`, `TX-EXL-STMT` from `HZ_CONTACT_POINTS` on `HZ_PARTY_SITES`) via `refresh_site_delivery_emails` as read-only columns in APEX (`Page 10`) and Excel (`2_Addresses_Sites` + linked formulas on `3_Site_Uses_GL` & `4_Contacts`), and added `copy_party_site_emails` (`HZ_CONTACT_POINT_V2PUB.CREATE_EMAIL_CONTACT_POINT`) in `ebs/03` when `NEW_ADDRESS` creates a new `HZ_PARTY_SITE`.
     - **10-Tab Workbook 2, Enriched Workbook 1 & Page `50` Filter Bar (`ENH-01`–`ENH-07`):** Expanded Workbook 2 to 10 tabs (adding read-only 29-rule `8_Validation_Rules` on `sheet9.xml`, moving hidden `9_EBS_LOVs` to `sheet10.xml`), added rolled-up `CHILD(...)` `Val Rules` on Tabs 1 & 2, exposed `Credit Check (Y/N)` / `Credit Hold` + `Site Tax Registration` + `Product Scope`, added `Party_Name` + Contact ref/responsibilities on Workbook 1, and added the `Severity View` / `Rule Code (VAL-*)` / `Quick Find` filter bar + `Customer Name` on Page `50`.
 
+### Round 6 hardening (`v2.8`)
+
+- The Product Line filter accepts `.*` and normalizes wildcard forms in lists. Catch-up refreshes scope on staged rows and preserves the Terex intercompany suffix. Unreconciled `PTRXI DELTA_RETRY` downloads recheck cutover readiness, and reconciliation locks the project before the batch.
+- `NEW_ADDRESS` validates delivery-email purpose and format in date-effective `AR_LOOKUPS` before creating the site. It copies deduplicated active `TX-*` emails from the active source site on the same party. Page 10 displays `TX-EXL-STMT` in the Addresses grid.
+- `VAL-401` uses a length-framed digest of all 10 address fields and a byte-bounded preview. Workbook 2 guards credit-flag changes outside `BILL_TO` and expands `8_Validation_Rules` to 31 rules, including `VAL-310` and `VAL-311`.
+- Page 0 retries initial polling failures, uses the page URL after background work completes on `wwv_flow.accept`, and starts its progress modal once submit proceeds. Page 40 checks for running duplicate scans and Excel imports before starting AI review. Page 50 refreshes validation rollups in the grid save transaction and explains how to re-include a customer excluded under `VAL-313`.
+
 ---
 
-## 4. Verification & Deployment Status (`v2.7` — 2026-12-18)
+## 4. Historical verification and deployment (`v2.7` — 2026-12-18)
+
+The deployment results and checksums below describe the `v2.7` baseline. Round 6 (`v2.8`) is a source update.
 
 - **Part A (`APEXQ_AWS` — `GL_ACCOUNTS`, PDB `QTRXAPX`, Oracle `23.26.3.0.0` + APEX `26.2` App `600`): DEPLOYED & VERIFIED.**
   - Compiled `sql/02_xxcr_packages.sql` and `sql/26_xxcr_phase2_cutover_recon.sql` (`0` `USER_ERRORS`, `0` invalid `XXCR%` objects, `SRC_INVOICE_EMAIL` / `SRC_STATEMENT_EMAIL` / `SRC_EXCEL_STMT_EMAIL` `VARCHAR2(1000)` live on `XXCR_STG_SITES`).

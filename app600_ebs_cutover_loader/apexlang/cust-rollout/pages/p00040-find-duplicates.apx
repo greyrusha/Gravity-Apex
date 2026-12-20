@@ -1203,12 +1203,12 @@ page 40 (
                 ```plsql
                 declare
                   l_proj_id number := to_number(:P0_PROJECT_ID default null on conversion error);
+                  l_active_id number := xxcr_security_pkg.resolve_active_project(l_proj_id);
                 begin
-                  xxcr_rollout_pkg.assert_no_running_dup_scan_job(
-                    xxcr_security_pkg.resolve_active_project(l_proj_id)
-                  );
+                  xxcr_rollout_pkg.assert_no_running_dup_scan_job(l_active_id);
+                  xxcr_rollout_pkg.assert_no_running_xls_import_job(l_active_id);
                   xxcr_ai_pkg.start_review_jobs(
-                    p_project_id => l_proj_id
+                    p_project_id => l_active_id
                   );
                 end;
                 ```

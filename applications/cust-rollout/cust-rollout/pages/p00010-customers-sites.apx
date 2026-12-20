@@ -3930,6 +3930,13 @@ page 10 (
             )
 
             displayColumn (
+                column: @SRC_EXCEL_STMT_EMAIL
+                layout {
+                    sequence: 149
+                }
+            )
+
+            displayColumn (
                 column: @ADDR_CHANGED_YN
                 layout {
                     sequence: 150
@@ -4126,6 +4133,21 @@ page 10 (
             }
             source {
                 databaseColumn: SRC_STATEMENT_EMAIL
+                dataType: varchar2
+                queryOnly: true
+            }
+        )
+
+        column SRC_EXCEL_STMT_EMAIL (
+            type: displayOnly
+            heading {
+                heading: Excel Stmt Email (TX-EXL-STMT)
+            }
+            layout {
+                sequence: 149
+            }
+            source {
+                databaseColumn: SRC_EXCEL_STMT_EMAIL
                 dataType: varchar2
                 queryOnly: true
             }

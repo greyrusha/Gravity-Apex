@@ -987,7 +987,12 @@ page 90 (
             htmlCode:
                 ```html
                 <div class="xxcr-doc">
-                  <h2>System Architecture &amp; Engineering Standards (<span class="xxcr-code">v2.7</span>)</h2>
+                  <h2>System Architecture &amp; Engineering Standards (<span class="xxcr-code">v2.8</span>)</h2>
+                  <ul>
+                    <li><strong>Product scope and cutover:</strong> The Product Line filter accepts <span class="xxcr-code">.*</span> and normalizes wildcard forms in filter lists. Unreconciled <span class="xxcr-code">PTRXI DELTA_RETRY</span> downloads recheck live cutover readiness.</li>
+                    <li><strong>Address changes:</strong> <span class="xxcr-code">VAL-401</span> uses a digest of all 10 address fields. For <span class="xxcr-code">NEW_ADDRESS</span>, the EBS loader checks delivery-email purposes and formats against <span class="xxcr-code">AR_LOOKUPS</span> and copies deduplicated active <span class="xxcr-code">TX-*</span> emails from an active source site on the same party. Page 10 shows <span class="xxcr-code">TX-EXL-STMT</span> in the Addresses grid.</li>
+                    <li><strong>Workbook and page safeguards:</strong> Workbook 2 guards changes to credit flags outside <span class="xxcr-code">BILL_TO</span>. Page 0 retries initial status polling and shows progress after submit proceeds. Page 40 checks for running duplicate scans and Excel imports before starting AI review. Page 50 updates validation totals when Finance saves warning acknowledgements in the grid.</li>
+                  </ul>
                   <table class="xxcr-tbl">
                     <thead>
                       <tr>
@@ -1019,7 +1024,7 @@ page 90 (
                       </tr>
                       <tr>
                         <td><strong>Two-Workbook OpenXML Engine</strong></td>
-                        <td>Custom streaming ECMA-376 OpenXML generators (<span class="xxcr-code">APEX_ZIP</span> + UTF-8 XML parts): 10-tab Master Data <span class="xxcr-code">.xlsx</span> (functional-currency <span class="xxcr-code">Open AR (&lt;CURR&gt;)</span>, rolled-up <span class="xxcr-code">CHILD(...)</span> <span class="xxcr-code">Val Rules</span>, <span class="xxcr-code">TX-CUS-*</span> Party-Site delivery email lookups, <span class="xxcr-code">Credit Check (Y/N)</span>, 29-rule <span class="xxcr-code">8_Validation_Rules</span> catalog, and hidden link-filtered <span class="xxcr-code">9_EBS_LOVs</span>) plus enriched Duplicate Review <span class="xxcr-code">.xlsx</span> (<span class="xxcr-code">Party_Name</span> + Contact refs/responsibilities), paired with 60-column (<span class="xxcr-code">col001..col060</span>) <span class="xxcr-code">APEX_DATA_PARSER</span> importers, IEEE-754 numeric snap, null-safe delta audit, row-level savepoints, project-row <span class="xxcr-code">FOR UPDATE</span> serialization, and automatic export batch superseding.</td>
+                        <td>Custom streaming ECMA-376 OpenXML generators (<span class="xxcr-code">APEX_ZIP</span> + UTF-8 XML parts): 10-tab Master Data <span class="xxcr-code">.xlsx</span> (functional-currency <span class="xxcr-code">Open AR (&lt;CURR&gt;)</span>, rolled-up <span class="xxcr-code">CHILD(...)</span> <span class="xxcr-code">Val Rules</span>, <span class="xxcr-code">TX-*</span> Party-Site delivery email lookups, <span class="xxcr-code">Credit Check (Y/N)</span>, 31-rule <span class="xxcr-code">8_Validation_Rules</span> catalog, and hidden link-filtered <span class="xxcr-code">9_EBS_LOVs</span>) plus enriched Duplicate Review <span class="xxcr-code">.xlsx</span> (<span class="xxcr-code">Party_Name</span> + Contact refs/responsibilities), paired with 60-column (<span class="xxcr-code">col001..col060</span>) <span class="xxcr-code">APEX_DATA_PARSER</span> importers, IEEE-754 numeric snap, null-safe delta audit, row-level savepoints, project-row <span class="xxcr-code">FOR UPDATE</span> serialization, and automatic export batch superseding.</td>
                       </tr>
                       <tr>
                         <td><strong>Phase 2 Cutover Export, EBS Public-API Importer &amp; Live Reconciliation</strong></td>
